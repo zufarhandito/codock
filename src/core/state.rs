@@ -1,0 +1,1111 @@
+use chrono::{DateTime, Duration as ChronoDuration, Local, NaiveDate, Timelike, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+
+use crate::core::config::GameConfig;
+use crate::core::economy;
+use crate::core::fishing::{CatchOutcome, FishingMachine};
+use crate::core::i18n::Locale;
+use crate::core::timer::{FocusTimer, TimerEvent, TimerMode};
+use crate::renderer::palette;
+use crate::sync::db::{CalendarEventRow, CalendarRow, GoogleTaskRow, TaskListRow};
+use crate::sync::{GoogleAccountView, SyncEvent, SyncFeatureFlags, SyncStatus};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimeOfDay {
+    Morning,
+    Day,
+    Evening,
+    Night,
+}
+
+impl TimeOfDay {
+    pub fn from_hour(hour: u32) -> Self {
+        match hour {
+            5..=9 => TimeOfDay::Morning,
+            10..=15 => TimeOfDay::Day,
+            16..=18 => TimeOfDay::Evening,
+            _ => TimeOfDay::Night,
+        }
+    }
+
+    pub fn from_setting(time_mode: &str, local_hour: u32) -> Self {
+        match time_mode {
+            "morning" => TimeOfDay::Morning,
+            "day" => TimeOfDay::Day,
+            "evening" => TimeOfDay::Evening,
+            "night" => TimeOfDay::Night,
+            _ => Self::from_hour(local_hour),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiMode {
+    Minimized,
+    Expanded,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveTab {
+    FocusTasks,
+    BasketMarket,
+    LogSettings,
+    Profile,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusSubView {
+    Tasks,
+    Agenda,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BasketItem {
+    pub item_id: String,
+    pub weight_g: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct CollectionEntry {
+    pub caught_count: u32,
+    pub max_weight_g: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TaskItem {
+    pub id: String,
+    pub title: String,
+    pub completed: bool,
+    pub rewarded: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct StatsData {
+    pub total_focus_minutes: u32,
+    pub completed_sessions: u32,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_focus_keywords() -> Vec<String> {
+    vec![
+        "focus".to_string(),
+        "deep work".to_string(),
+        "coding".to_string(),
+        "study".to_string(),
+        "belajar".to_string(),
+        "kerja".to_string(),
+    ]
+}
+
+fn default_meeting_keywords() -> Vec<String> {
+    vec![
+        "meeting".to_string(),
+        "sync".to_string(),
+        "standup".to_string(),
+        "call".to_string(),
+        "1:1".to_string(),
+    ]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SettingsData {
+    pub scale: u32,
+    pub sound_enabled: bool,
+    pub always_on_top: bool,
+    pub time_mode: String,
+    pub focus_minutes: u32,
+    pub break_minutes: u32,
+    #[serde(default = "default_true")]
+    pub google_calendar_enabled: bool,
+    #[serde(default = "default_true")]
+    pub google_tasks_enabled: bool,
+    #[serde(default = "default_true")]
+    pub google_auto_focus_calendar: bool,
+    #[serde(default = "default_true")]
+    pub google_cloud_save_enabled: bool,
+    #[serde(default = "default_true")]
+    pub meeting_stealth_enabled: bool,
+    #[serde(default)]
+    pub avatar_use_mascot: bool,
+    #[serde(default = "default_focus_keywords")]
+    pub focus_keywords: Vec<String>,
+    #[serde(default = "default_meeting_keywords")]
+    pub meeting_keywords: Vec<String>,
+}
+
+impl Default for SettingsData {
+    fn default() -> Self {
+        Self {
+            scale: 2,
+            sound_enabled: false, // Disabled in MVP per user preference
+            always_on_top: true,
+            time_mode: "auto".to_string(),
+            focus_minutes: 25,
+            break_minutes: 5,
+            google_calendar_enabled: true,
+            google_tasks_enabled: true,
+            google_auto_focus_calendar: true,
+            google_cloud_save_enabled: true,
+            meeting_stealth_enabled: true,
+            avatar_use_mascot: false,
+            focus_keywords: default_focus_keywords(),
+            meeting_keywords: default_meeting_keywords(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SaveData {
+    pub version: u32,
+    pub coins: u32,
+    pub rod_level: u8,
+    pub basket_level: u8,
+    pub equipped_bait: String,
+    pub bait_counts: BTreeMap<String, u32>,
+    pub basket: Vec<BasketItem>,
+    pub collection: BTreeMap<String, CollectionEntry>,
+    pub tasks: Vec<TaskItem>,
+    pub stats: StatsData,
+    pub settings: SettingsData,
+    /// Unix epoch seconds of last local save update (used for Drive AppData smart merge).
+    #[serde(default)]
+    pub updated_at: i64,
+    /// Almanac Focus Stamps keyed by `YYYY-MM-DD`.
+    #[serde(default)]
+    pub focus_stamps: BTreeMap<String, u32>,
+    /// Calendar event IDs that already awarded the +1 Star Bait / +15C Focus Block bonus.
+    #[serde(default)]
+    pub rewarded_focus_events: Vec<String>,
+}
+
+impl Default for SaveData {
+    fn default() -> Self {
+        let mut bait_counts = BTreeMap::new();
+        bait_counts.insert("bait_worm".to_string(), 3);
+        bait_counts.insert("bait_star".to_string(), 1);
+        Self {
+            version: 1,
+            coins: 25,
+            rod_level: 1,
+            basket_level: 1,
+            equipped_bait: "none".to_string(),
+            bait_counts,
+            basket: Vec::new(),
+            collection: BTreeMap::new(),
+            tasks: vec![
+                TaskItem {
+                    id: "t1".to_string(),
+                    title: "Start a focus session".to_string(),
+                    completed: false,
+                    rewarded: false,
+                },
+                TaskItem {
+                    id: "t2".to_string(),
+                    title: "Sell your first catch".to_string(),
+                    completed: false,
+                    rewarded: false,
+                },
+            ],
+            stats: StatsData::default(),
+            settings: SettingsData::default(),
+            updated_at: 0,
+            focus_stamps: BTreeMap::new(),
+            rewarded_focus_events: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SyncUiState {
+    pub account: Option<GoogleAccountView>,
+    pub status: SyncStatus,
+    pub calendars: Vec<CalendarRow>,
+    pub events: Vec<CalendarEventRow>,
+    pub task_lists: Vec<TaskListRow>,
+    pub google_tasks: Vec<GoogleTaskRow>,
+    /// `None` = Local Tasks, `Some(list_id)` = synced Google Task List.
+    pub selected_task_list_id: Option<String>,
+    pub queued_count: usize,
+    pub mock_mode: bool,
+    pub mock_offline: bool,
+}
+
+impl SyncUiState {
+    pub fn new(mock_mode: bool) -> Self {
+        Self {
+            account: None,
+            status: SyncStatus::Disconnected,
+            calendars: Vec::new(),
+            events: Vec::new(),
+            task_lists: Vec::new(),
+            google_tasks: Vec::new(),
+            selected_task_list_id: None,
+            queued_count: 0,
+            mock_mode,
+            mock_offline: false,
+        }
+    }
+
+    pub fn is_connected(&self) -> bool {
+        self.account.is_some()
+    }
+
+    pub fn active_google_tasks(&self) -> Vec<&GoogleTaskRow> {
+        let Some(list_id) = self.selected_task_list_id.as_deref() else {
+            return Vec::new();
+        };
+        self.google_tasks
+            .iter()
+            .filter(|t| t.list_id == list_id)
+            .collect()
+    }
+
+    pub fn selected_task_list_title<'a>(&'a self, local_lbl: &'a str) -> &'a str {
+        let Some(list_id) = self.selected_task_list_id.as_deref() else {
+            return local_lbl;
+        };
+        self.task_lists
+            .iter()
+            .find(|l| l.list_id == list_id)
+            .map(|l| l.title.as_str())
+            .unwrap_or("My Tasks")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AgendaEntry {
+    pub local_id: String,
+    pub summary: String,
+    pub time_label: String,
+    pub day_badge: &'static str,
+    pub color: [u8; 4],
+    pub hangout_link: Option<String>,
+    pub remaining_secs: f64,
+    pub is_live: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrogSpot {
+    LeftBoulder,
+    RightDock,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JumpingFishEvent {
+    pub x: i32,
+    pub y: i32,
+    pub flip_x: bool,
+    pub elapsed: f64,
+    pub duration: f64,
+}
+
+impl JumpingFishEvent {
+    pub fn frame_index(&self) -> usize {
+        let ratio = (self.elapsed / self.duration).clamp(0.0, 0.9999);
+        (ratio * 6.0) as usize
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrogEvent {
+    pub spot: FrogSpot,
+    pub elapsed: f64,
+    pub sit_duration: f64,
+    pub crouch_duration: f64,
+    pub jump_duration: f64,
+    pub splash_duration: f64,
+}
+
+impl FrogEvent {
+    pub fn total_duration(&self) -> f64 {
+        self.sit_duration + self.crouch_duration + self.jump_duration + self.splash_duration
+    }
+
+    /// Returns `(rel_x, rel_y, frame_idx, flip_x)` relative to diorama origin `(ox, oy)`.
+    pub fn render_pose(&self) -> (i32, i32, usize, bool) {
+        let (sx, sy, ex, ey, arc_h, flip_x) = match self.spot {
+            FrogSpot::LeftBoulder => (6.0, 62.0, 29.0, 65.0, 9.5, false),
+            FrogSpot::RightDock => (126.0, 45.0, 96.0, 61.0, 8.0, true),
+        };
+
+        let e = self.elapsed;
+        if e < self.sit_duration {
+            let croaking = (e >= 0.70 && e < 1.15) || (e >= 1.75 && e < 2.15);
+            let frame = if croaking { 1 } else { 0 };
+            return (sx as i32, sy as i32, frame, flip_x);
+        }
+
+        let t_crouch = e - self.sit_duration;
+        if t_crouch < self.crouch_duration {
+            return (sx as i32, sy as i32, 2, flip_x);
+        }
+
+        let t_jump = t_crouch - self.crouch_duration;
+        if t_jump < self.jump_duration {
+            let u = (t_jump / self.jump_duration).clamp(0.0, 1.0);
+            let x = sx + (ex - sx) * u;
+            let y = sy + (ey - sy) * u - 4.0 * arc_h * u * (1.0 - u);
+            let frame = if u < 0.48 { 3 } else { 4 };
+            return (x.round() as i32, y.round() as i32, frame, flip_x);
+        }
+
+        (ex as i32, ey as i32, 5, flip_x)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AmbientWildlife {
+    pub fish_jump: Option<JumpingFishEvent>,
+    pub fish_cooldown: f64,
+    pub frog: Option<FrogEvent>,
+    pub frog_cooldown: f64,
+}
+
+impl AmbientWildlife {
+    pub fn new(fast_demo: bool, rng: &mut fastrand::Rng) -> Self {
+        let (fish_cd, frog_cd) = if fast_demo {
+            (2.5 + rng.f64() * 3.0, 4.0 + rng.f64() * 3.5)
+        } else {
+            (5.0 + rng.f64() * 5.0, 8.0 + rng.f64() * 7.0)
+        };
+        Self {
+            fish_jump: None,
+            fish_cooldown: fish_cd,
+            frog: None,
+            frog_cooldown: frog_cd,
+        }
+    }
+
+    pub fn tick(&mut self, dt: f64, fast_demo: bool, rng: &mut fastrand::Rng) {
+        if let Some(ev) = &mut self.fish_jump {
+            ev.elapsed += dt;
+            if ev.elapsed >= ev.duration {
+                self.fish_jump = None;
+                self.fish_cooldown = if fast_demo {
+                    5.0 + rng.f64() * 6.0
+                } else {
+                    10.0 + rng.f64() * 14.0
+                };
+            }
+        } else {
+            self.fish_cooldown -= dt;
+            if self.fish_cooldown <= 0.0 {
+                if rng.f64() < 0.72 {
+                    const SPOTS: [(i32, i32); 5] = [
+                        (96, 55),
+                        (97, 64),
+                        (64, 67),
+                        (26, 67),
+                        (36, 48),
+                    ];
+                    let (bx, by) = SPOTS[rng.usize(0..SPOTS.len())];
+                    let jx = rng.i32(-2..=2);
+                    let jy = rng.i32(-1..=1);
+                    self.fish_jump = Some(JumpingFishEvent {
+                        x: bx + jx,
+                        y: by + jy,
+                        flip_x: rng.bool(),
+                        elapsed: 0.0,
+                        duration: 0.86,
+                    });
+                } else {
+                    self.fish_cooldown = if fast_demo {
+                        2.5 + rng.f64() * 2.5
+                    } else {
+                        4.5 + rng.f64() * 4.5
+                    };
+                }
+            }
+        }
+
+        if let Some(ev) = &mut self.frog {
+            ev.elapsed += dt;
+            if ev.elapsed >= ev.total_duration() {
+                self.frog = None;
+                self.frog_cooldown = if fast_demo {
+                    7.0 + rng.f64() * 7.0
+                } else {
+                    16.0 + rng.f64() * 16.0
+                };
+            }
+        } else {
+            self.frog_cooldown -= dt;
+            if self.frog_cooldown <= 0.0 {
+                if rng.f64() < 0.68 {
+                    let spot = if rng.bool() {
+                        FrogSpot::LeftBoulder
+                    } else {
+                        FrogSpot::RightDock
+                    };
+                    self.frog = Some(FrogEvent {
+                        spot,
+                        elapsed: 0.0,
+                        sit_duration: 2.2 + rng.f64() * 0.9,
+                        crouch_duration: 0.28,
+                        jump_duration: 0.62,
+                        splash_duration: 0.30,
+                    });
+                } else {
+                    self.frog_cooldown = if fast_demo {
+                        3.0 + rng.f64() * 3.0
+                    } else {
+                        6.0 + rng.f64() * 5.0
+                    };
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct GameState {
+    pub cfg: GameConfig,
+    pub save: SaveData,
+    pub timer: FocusTimer,
+    pub fishing: FishingMachine,
+    pub wildlife: AmbientWildlife,
+    pub sync_ui: SyncUiState,
+    pub locale: Locale,
+    pub ui_mode: UiMode,
+    pub active_tab: ActiveTab,
+    pub focus_sub_view: FocusSubView,
+    pub hovered: bool,
+    pub hidden_to_tray: bool,
+    pub anim_time: f64,
+    pub task_input: String,
+    pub task_input_focused: bool,
+    pub selected_basket_idx: usize,
+    pub basket_scroll: usize,
+    pub task_scroll: usize,
+    pub agenda_scroll: usize,
+    pub last_bottle_quote: Option<String>,
+    pub toast_text: Option<String>,
+    pub toast_timer: f64,
+    pub external_sparkle_timer: f64,
+    pub meeting_stealth_active: bool,
+    pub active_meeting_title: Option<String>,
+    auto_started_events: HashSet<String>,
+    cal_hook_accum: f64,
+    pub dirty_save: bool,
+    pub today_date: String,
+    pub featured_fish_id: String,
+    pub rng: fastrand::Rng,
+}
+
+impl GameState {
+    pub fn new(cfg: GameConfig, mut save: SaveData, fast_demo: bool, locale: Locale) -> Self {
+        save.settings.scale = save.settings.scale.clamp(1, 3);
+        save.settings.sound_enabled = false; // Audio disabled for MVP
+        let timer = FocusTimer::new(
+            save.settings.focus_minutes,
+            save.settings.break_minutes,
+            fast_demo,
+            &cfg,
+        );
+        let today = Local::now().format("%Y-%m-%d").to_string();
+        let featured = economy::daily_featured_fish_id(&today, &cfg);
+        let mut rng = fastrand::Rng::new();
+        let wildlife = AmbientWildlife::new(fast_demo, &mut rng);
+        Self {
+            cfg,
+            save,
+            timer,
+            fishing: FishingMachine::default(),
+            wildlife,
+            sync_ui: SyncUiState::new(false),
+            locale,
+            ui_mode: UiMode::Minimized,
+            active_tab: ActiveTab::FocusTasks,
+            focus_sub_view: FocusSubView::Tasks,
+            hovered: false,
+            hidden_to_tray: false,
+            anim_time: 0.0,
+            task_input: String::new(),
+            task_input_focused: false,
+            selected_basket_idx: 0,
+            basket_scroll: 0,
+            task_scroll: 0,
+            agenda_scroll: 0,
+            last_bottle_quote: None,
+            toast_text: if fast_demo {
+                Some("FAST DEMO: 8s fish / 60s focus".to_string())
+            } else {
+                None
+            },
+            toast_timer: if fast_demo { 4.0 } else { 0.0 },
+            external_sparkle_timer: 0.0,
+            meeting_stealth_active: false,
+            active_meeting_title: None,
+            auto_started_events: HashSet::new(),
+            cal_hook_accum: 0.0,
+            dirty_save: false,
+            today_date: today,
+            featured_fish_id: featured,
+            rng,
+        }
+    }
+
+    pub fn sync_feature_flags(&self) -> SyncFeatureFlags {
+        SyncFeatureFlags {
+            calendar_enabled: self.save.settings.google_calendar_enabled,
+            tasks_enabled: self.save.settings.google_tasks_enabled,
+            cloud_save_enabled: self.save.settings.google_cloud_save_enabled,
+        }
+    }
+
+    pub fn current_time_of_day(&self) -> TimeOfDay {
+        let hour = Local::now().hour();
+        TimeOfDay::from_setting(&self.save.settings.time_mode, hour)
+    }
+
+    pub fn item_display_name<'a>(&'a self, item_id: &'a str) -> &'a str {
+        if let Some(it) = self.cfg.find_item(item_id) {
+            match self.locale {
+                Locale::En => &it.name_en,
+                Locale::Id => &it.name_id,
+            }
+        } else {
+            item_id
+        }
+    }
+
+    pub fn bait_count(&self, bait_id: &str) -> u32 {
+        *self.save.bait_counts.get(bait_id).unwrap_or(&0)
+    }
+
+    pub fn basket_capacity(&self) -> usize {
+        self.cfg.basket_for_level(self.save.basket_level).capacity
+    }
+
+    pub fn set_toast(&mut self, msg: impl Into<String>) {
+        self.toast_text = Some(msg.into());
+        self.toast_timer = 3.5;
+    }
+
+    pub fn toggle_focus(&mut self) {
+        self.timer.toggle();
+    }
+
+    pub fn reset_focus(&mut self) {
+        self.timer.reset(&self.cfg);
+    }
+
+    pub fn set_timer_mode(&mut self, mode: TimerMode) {
+        self.timer.set_mode(mode, &self.cfg);
+    }
+
+    pub fn start_focus_for_event(&mut self, local_id: &str) {
+        if let Some(entry) = self
+            .today_and_tomorrow_events()
+            .into_iter()
+            .find(|e| e.local_id == local_id)
+        {
+            let dur = if entry.remaining_secs >= 60.0 {
+                entry.remaining_secs
+            } else {
+                25.0 * 60.0
+            };
+            self.timer.start_calendar_focus(
+                dur,
+                entry.local_id.clone(),
+                entry.summary.clone(),
+                &self.cfg,
+            );
+            self.auto_started_events.insert(entry.local_id);
+            let mins = (dur / 60.0).round() as u32;
+            self.set_toast(format!("Focus: {} ({}m)", entry.summary, mins));
+        }
+    }
+
+    pub fn toggle_expand(&mut self) {
+        self.ui_mode = match self.ui_mode {
+            UiMode::Minimized => UiMode::Expanded,
+            UiMode::Expanded => {
+                self.task_input_focused = false;
+                UiMode::Minimized
+            }
+        };
+    }
+
+    pub fn set_scale(&mut self, scale: u32) {
+        let clamped = scale.clamp(1, 3);
+        if self.save.settings.scale != clamped {
+            self.save.settings.scale = clamped;
+            self.dirty_save = true;
+        }
+    }
+
+    pub fn cycle_time_mode(&mut self) {
+        self.save.settings.time_mode = match self.save.settings.time_mode.as_str() {
+            "auto" => "day",
+            "day" => "evening",
+            "evening" => "night",
+            _ => "auto",
+        }
+        .to_string();
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_always_on_top(&mut self) {
+        self.save.settings.always_on_top = !self.save.settings.always_on_top;
+        self.dirty_save = true;
+    }
+
+    pub fn equip_bait(&mut self, bait_id: &str) {
+        if bait_id == "none" || self.bait_count(bait_id) > 0 {
+            self.save.equipped_bait = bait_id.to_string();
+            self.dirty_save = true;
+        }
+    }
+
+    pub fn cycle_task_list(&mut self, delta: i32) {
+        if !self.sync_ui.is_connected() || self.sync_ui.task_lists.is_empty() {
+            self.sync_ui.selected_task_list_id = None;
+            return;
+        }
+        let total = 1 + self.sync_ui.task_lists.len(); // 0 = Local, 1.. = Google Lists
+        let cur_idx = match self.sync_ui.selected_task_list_id.as_deref() {
+            None => 0usize,
+            Some(id) => self
+                .sync_ui
+                .task_lists
+                .iter()
+                .position(|l| l.list_id == id)
+                .map(|i| i + 1)
+                .unwrap_or(0),
+        };
+        let next = ((cur_idx as i32 + delta).rem_euclid(total as i32)) as usize;
+        self.sync_ui.selected_task_list_id = if next == 0 {
+            None
+        } else {
+            self.sync_ui
+                .task_lists
+                .get(next - 1)
+                .map(|l| l.list_id.clone())
+        };
+        self.task_scroll = 0;
+    }
+
+    pub fn add_task_from_input(&mut self) {
+        let trimmed = self.task_input.trim().to_string();
+        if trimmed.is_empty() {
+            return;
+        }
+        let next_num = self.save.tasks.len() + 1;
+        let id = format!("t{}_{}", next_num, self.rng.u32(100..999));
+        self.save.tasks.push(TaskItem {
+            id,
+            title: trimmed,
+            completed: false,
+            rewarded: false,
+        });
+        self.task_input.clear();
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_task(&mut self, idx: usize) {
+        if let Some(id) = self.save.tasks.get(idx).map(|t| t.id.clone()) {
+            let rewarded = economy::toggle_task_complete(&mut self.save, &id, &self.cfg);
+            if rewarded {
+                self.set_toast("+1 Star Bait, +5 Coins!");
+            }
+            self.dirty_save = true;
+        }
+    }
+
+    pub fn delete_task(&mut self, idx: usize) {
+        if idx < self.save.tasks.len() {
+            self.save.tasks.remove(idx);
+            self.dirty_save = true;
+        }
+    }
+
+    pub fn apply_sync_event(&mut self, ev: SyncEvent) {
+        match ev {
+            SyncEvent::Snapshot(snap) => {
+                let was_connected = self.sync_ui.is_connected();
+                self.sync_ui.account = snap.account;
+                self.sync_ui.status = snap.status;
+                self.sync_ui.calendars = snap.calendars;
+                self.sync_ui.events = snap.events;
+                self.sync_ui.task_lists = snap.task_lists;
+                self.sync_ui.google_tasks = snap.google_tasks;
+                self.sync_ui.queued_count = snap.queued_count;
+                self.sync_ui.mock_offline = snap.mock_offline;
+
+                // Validate selected Google Task List still exists; default to primary list on first connect
+                if let Some(sel) = &self.sync_ui.selected_task_list_id {
+                    if !self.sync_ui.task_lists.iter().any(|l| &l.list_id == sel) {
+                        self.sync_ui.selected_task_list_id = None;
+                    }
+                } else if !was_connected && self.sync_ui.is_connected() {
+                    if let Some(first) = self.sync_ui.task_lists.first() {
+                        self.sync_ui.selected_task_list_id = Some(first.list_id.clone());
+                    }
+                }
+                if !self.sync_ui.is_connected() {
+                    self.sync_ui.selected_task_list_id = None;
+                    self.meeting_stealth_active = false;
+                    self.active_meeting_title = None;
+                }
+                self.evaluate_calendar_hooks();
+            }
+            SyncEvent::StatusChanged(st) => {
+                self.sync_ui.status = st;
+            }
+            SyncEvent::Toast(msg) => {
+                self.set_toast(msg);
+            }
+            SyncEvent::ExternalTaskRewarded { count } => {
+                if count > 0 {
+                    *self
+                        .save
+                        .bait_counts
+                        .entry("bait_star".to_string())
+                        .or_insert(0) += count;
+                    let coins = count.saturating_mul(self.cfg.task_reward_coins);
+                    self.save.coins = self.save.coins.saturating_add(coins);
+                    self.external_sparkle_timer = 2.6;
+                    self.set_toast(format!("Google Task done! +{} Star, +{}C", count, coins));
+                    self.dirty_save = true;
+                }
+            }
+            SyncEvent::CloudSavePulled(cloud) => {
+                self.save = cloud;
+                self.save.settings.scale = self.save.settings.scale.clamp(1, 3);
+                self.save.settings.sound_enabled = false;
+                self.dirty_save = false;
+            }
+        }
+    }
+
+    pub fn calendar_color(&self, calendar_id: &str) -> [u8; 4] {
+        let hex = self
+            .sync_ui
+            .calendars
+            .iter()
+            .find(|c| c.calendar_id == calendar_id)
+            .and_then(|c| c.background_color.as_deref())
+            .unwrap_or("#79A368");
+        map_hex_to_cozy_accent(hex)
+    }
+
+    /// Returns Today & Tomorrow's chronological events for the `360x240` Compact Agenda.
+    pub fn today_and_tomorrow_events(&self) -> Vec<AgendaEntry> {
+        let now = Local::now();
+        let today = now.date_naive();
+        let tomorrow = today + ChronoDuration::days(1);
+        let mut out = Vec::new();
+
+        for ev in &self.sync_ui.events {
+            if ev.status == "cancelled" {
+                continue;
+            }
+            if ev.is_all_day {
+                if let Ok(d) = NaiveDate::parse_from_str(&ev.start_iso, "%Y-%m-%d") {
+                    if d == today || d == tomorrow {
+                        out.push(AgendaEntry {
+                            local_id: ev.local_id.clone(),
+                            summary: ev.summary.clone(),
+                            time_label: "ALL".to_string(),
+                            day_badge: if d == today { "TDY" } else { "TMR" },
+                            color: self.calendar_color(&ev.calendar_id),
+                            hangout_link: ev.hangout_link.clone(),
+                            remaining_secs: 25.0 * 60.0,
+                            is_live: d == today,
+                        });
+                    }
+                }
+            } else if let Ok(st) = DateTime::parse_from_rfc3339(&ev.start_iso) {
+                let st_local = st.with_timezone(&Local);
+                let en_local = DateTime::parse_from_rfc3339(&ev.end_iso)
+                    .map(|e| e.with_timezone(&Local))
+                    .unwrap_or_else(|_| st_local + ChronoDuration::minutes(30));
+
+                let d = st_local.date_naive();
+                if d != today && d != tomorrow {
+                    continue;
+                }
+                // Skip events that already ended more than 5 minutes ago
+                if en_local < now - ChronoDuration::minutes(5) {
+                    continue;
+                }
+                let is_live = st_local <= now && en_local >= now;
+                let rem = if is_live {
+                    (en_local - now).num_seconds().max(60) as f64
+                } else {
+                    (en_local - st_local).num_seconds().max(60) as f64
+                };
+                out.push(AgendaEntry {
+                    local_id: ev.local_id.clone(),
+                    summary: ev.summary.clone(),
+                    time_label: st_local.format("%H:%M").to_string(),
+                    day_badge: if d == today { "TDY" } else { "TMR" },
+                    color: self.calendar_color(&ev.calendar_id),
+                    hangout_link: ev.hangout_link.clone(),
+                    remaining_secs: rem,
+                    is_live,
+                });
+            }
+        }
+        out
+    }
+
+    fn evaluate_calendar_hooks(&mut self) {
+        if !self.sync_ui.is_connected() || !self.save.settings.google_calendar_enabled {
+            self.meeting_stealth_active = false;
+            self.active_meeting_title = None;
+            return;
+        }
+        let now = Local::now();
+        let mut live_meeting: Option<String> = None;
+        let mut live_focus: Option<(String, String, f64)> = None;
+
+        for ev in &self.sync_ui.events {
+            if ev.is_all_day || ev.status == "cancelled" {
+                continue;
+            }
+            let Ok(st) = DateTime::parse_from_rfc3339(&ev.start_iso) else {
+                continue;
+            };
+            let Ok(en) = DateTime::parse_from_rfc3339(&ev.end_iso) else {
+                continue;
+            };
+            let st_l = st.with_timezone(&Local);
+            let en_l = en.with_timezone(&Local);
+            if now < st_l || now > en_l {
+                continue;
+            }
+            let lower = ev.summary.to_ascii_lowercase();
+            let is_meeting = ev.hangout_link.is_some()
+                || self
+                    .save
+                    .settings
+                    .meeting_keywords
+                    .iter()
+                    .any(|kw| !kw.is_empty() && lower.contains(&kw.to_ascii_lowercase()));
+            if is_meeting {
+                live_meeting = Some(ev.summary.clone());
+                break;
+            }
+            let is_focus = self
+                .save
+                .settings
+                .focus_keywords
+                .iter()
+                .any(|kw| !kw.is_empty() && lower.contains(&kw.to_ascii_lowercase()));
+            if is_focus {
+                let rem = (en_l - now).num_seconds().max(60) as f64;
+                live_focus = Some((ev.local_id.clone(), ev.summary.clone(), rem));
+            }
+        }
+
+        if let Some(title) = live_meeting {
+            if self.save.settings.meeting_stealth_enabled {
+                self.meeting_stealth_active = true;
+                self.active_meeting_title = Some(title);
+                return;
+            }
+        }
+        self.meeting_stealth_active = false;
+        self.active_meeting_title = None;
+
+        if self.save.settings.google_auto_focus_calendar && !self.timer.running {
+            if let Some((ev_id, title, rem)) = live_focus {
+                if !self.auto_started_events.contains(&ev_id) {
+                    self.auto_started_events.insert(ev_id.clone());
+                    self.timer
+                        .start_calendar_focus(rem, ev_id, title.clone(), &self.cfg);
+                    self.set_toast(format!("Auto-Focus: {}", title));
+                }
+            }
+        }
+    }
+
+    pub fn handle_catch(&mut self, outcome: CatchOutcome) {
+        if self.save.equipped_bait == "bait_star" && self.bait_count("bait_star") > 0 {
+            let entry = self
+                .save
+                .bait_counts
+                .entry("bait_star".to_string())
+                .or_insert(0);
+            *entry = entry.saturating_sub(1);
+            if *entry == 0 {
+                self.save.equipped_bait = "none".to_string();
+            }
+        } else if self.save.equipped_bait == "bait_worm" && self.bait_count("bait_worm") > 0 {
+            let entry = self
+                .save
+                .bait_counts
+                .entry("bait_worm".to_string())
+                .or_insert(0);
+            *entry = entry.saturating_sub(1);
+            if *entry == 0 {
+                self.save.equipped_bait = "none".to_string();
+            }
+        }
+
+        let col = self
+            .save
+            .collection
+            .entry(outcome.item_id.clone())
+            .or_default();
+        col.caught_count = col.caught_count.saturating_add(1);
+        if outcome.weight_g > col.max_weight_g {
+            col.max_weight_g = outcome.weight_g;
+        }
+
+        if outcome.item_id == "loot_bottle" {
+            let quotes = match self.locale {
+                Locale::En => &self.cfg.bottle_quotes_en,
+                Locale::Id => &self.cfg.bottle_quotes_id,
+            };
+            if !quotes.is_empty() {
+                let q = quotes[self.rng.usize(0..quotes.len())].clone();
+                self.last_bottle_quote = Some(q);
+            }
+        }
+
+        let cap = self.basket_capacity();
+        if self.save.basket.len() < cap {
+            self.save.basket.push(BasketItem {
+                item_id: outcome.item_id.clone(),
+                weight_g: outcome.weight_g,
+            });
+            let name = self.item_display_name(&outcome.item_id).to_string();
+            self.set_toast(format!("Caught {} ({}g)", name, outcome.weight_g));
+        } else {
+            let coins = economy::overflow_auto_sell_price(&outcome.item_id, &self.cfg);
+            self.save.coins = self.save.coins.saturating_add(coins);
+            self.set_toast(format!("Basket full! Auto-sold +{}C", coins));
+        }
+        self.dirty_save = true;
+    }
+
+    pub fn tick(&mut self, dt: f64) {
+        let dt = dt.clamp(0.0, 0.5);
+        self.anim_time += dt;
+
+        if self.toast_timer > 0.0 {
+            self.toast_timer = (self.toast_timer - dt).max(0.0);
+            if self.toast_timer <= 0.0 {
+                self.toast_text = None;
+            }
+        }
+        if self.external_sparkle_timer > 0.0 {
+            self.external_sparkle_timer = (self.external_sparkle_timer - dt).max(0.0);
+        }
+
+        // Refresh daily market date if midnight crossed
+        let now = Local::now();
+        let today = now.format("%Y-%m-%d").to_string();
+        if today != self.today_date {
+            self.today_date = today;
+            self.featured_fish_id = economy::daily_featured_fish_id(&self.today_date, &self.cfg);
+        }
+
+        // Evaluate Calendar -> Gameplay hooks every 5 seconds
+        self.cal_hook_accum += dt;
+        if self.cal_hook_accum >= 5.0 {
+            self.cal_hook_accum = 0.0;
+            self.evaluate_calendar_hooks();
+        }
+
+        // Tick Focus Timer
+        let events = self.timer.tick(dt, &self.cfg);
+        for ev in events {
+            match ev {
+                TimerEvent::FocusMinuteTicked => {
+                    self.save.stats.total_focus_minutes =
+                        self.save.stats.total_focus_minutes.saturating_add(1);
+                    self.dirty_save = true;
+                }
+                TimerEvent::FocusSessionCompleted {
+                    bonus_coins,
+                    linked_event_id,
+                } => {
+                    self.save.coins = self.save.coins.saturating_add(bonus_coins);
+                    self.save.stats.completed_sessions =
+                        self.save.stats.completed_sessions.saturating_add(1);
+                    *self
+                        .save
+                        .focus_stamps
+                        .entry(self.today_date.clone())
+                        .or_insert(0) += 1;
+
+                    // Calendar-linked Focus Block bonus: Almanac Stamp + +1 Star Bait + +15C (once per event)
+                    if let Some(ev_id) = linked_event_id {
+                        if !self.save.rewarded_focus_events.contains(&ev_id) {
+                            self.save.rewarded_focus_events.push(ev_id);
+                            *self
+                                .save
+                                .bait_counts
+                                .entry("bait_star".to_string())
+                                .or_insert(0) += 1;
+                            self.save.coins = self.save.coins.saturating_add(15);
+                            self.external_sparkle_timer = 2.6;
+                            self.set_toast("Focus Block done! +1 Star, +15C +Stamp");
+                        } else {
+                            self.set_toast(format!("Focus done! +{}C Break time", bonus_coins));
+                        }
+                    } else {
+                        self.set_toast(format!("Focus done! +{}C Break time", bonus_coins));
+                    }
+                    self.save.updated_at = Utc::now().timestamp();
+                    self.dirty_save = true;
+                }
+                TimerEvent::BreakCompleted => {
+                    self.set_toast("Break done! Ready to focus");
+                }
+            }
+        }
+
+        // Tick Auto-Fishing (Meeting Stealth pauses active fishing -> cozy BreakCoffee!)
+        let rod = self.cfg.rod_for_level(self.save.rod_level).clone();
+        let worm_avail =
+            self.save.equipped_bait == "bait_worm" && self.bait_count("bait_worm") > 0;
+        let star_avail =
+            self.save.equipped_bait == "bait_star" && self.bait_count("bait_star") > 0;
+        let tod = TimeOfDay::from_setting(&self.save.settings.time_mode, now.hour());
+        let active_fishing = self.timer.is_actively_focusing() && !self.meeting_stealth_active;
+
+        let outcome = self.fishing.tick(
+            dt,
+            active_fishing,
+            &self.cfg,
+            tod,
+            rod.speed_multiplier,
+            rod.base_luck,
+            self.timer.focus_luck_bonus(),
+            worm_avail,
+            star_avail,
+            self.timer.fast_demo,
+            &mut self.rng,
+        );
+        if let Some(caught) = outcome {
+            self.handle_catch(caught);
+        }
+
+        // Tick chance-based ambient river wildlife (jumping fish + mascot frog "Si Kodock")
+        self.wildlife.tick(dt, self.timer.fast_demo, &mut self.rng);
+    }
+}
+
+/// Map any hex calendar color into a harmonious `Cozy Riverbank 24` accent swatch.
+pub fn map_hex_to_cozy_accent(hex: &str) -> [u8; 4] {
+    let clean = hex.trim().trim_start_matches('#');
+    if clean.len() == 6 {
+        if let (Ok(r), Ok(g), Ok(b)) = (
+            u8::from_str_radix(&clean[0..2], 16),
+            u8::from_str_radix(&clean[2..4], 16),
+            u8::from_str_radix(&clean[4..6], 16),
+        ) {
+            return crate::sync::profile::quantize_to_cozy_palette(r, g, b);
+        }
+    }
+    palette::SAGE_LEAF
+}

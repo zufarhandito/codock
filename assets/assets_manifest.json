@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "palette": "palette/cozy_riverbank_24.hex",
+  "viewport": {
+    "minimized": { "width": 180, "height": 90 },
+    "expanded": { "width": 360, "height": 240 }
+  },
+  "sprites": {
+    "char_angler_idle": {
+      "path": "sprites/char/char_angler_idle_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 4,
+      "fps": 4,
+      "category": "char"
+    },
+    "char_angler_cast": {
+      "path": "sprites/char/char_angler_cast_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 4,
+      "fps": 8,
+      "category": "char"
+    },
+    "char_angler_reel": {
+      "path": "sprites/char/char_angler_reel_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 4,
+      "fps": 8,
+      "category": "char"
+    },
+    "char_angler_catch": {
+      "path": "sprites/char/char_angler_catch_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 4,
+      "fps": 6,
+      "category": "char"
+    },
+    "char_angler_break": {
+      "path": "sprites/char/char_angler_break_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 4,
+      "fps": 3,
+      "category": "char"
+    },
+    "rod_twig": {
+      "path": "sprites/rods/rod_twig_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 20,
+      "fps": 4,
+      "category": "rods"
+    },
+    "rod_wooden": {
+      "path": "sprites/rods/rod_wooden_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 20,
+      "fps": 4,
+      "category": "rods"
+    },
+    "rod_bamboo": {
+      "path": "sprites/rods/rod_bamboo_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 20,
+      "fps": 4,
+      "category": "rods"
+    },
+    "fish_carp": {
+      "path": "sprites/fish/fish_carp_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_catfish": {
+      "path": "sprites/fish/fish_catfish_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_snakehead": {
+      "path": "sprites/fish/fish_snakehead_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_koi": {
+      "path": "sprites/fish/fish_koi_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_golden_carp": {
+      "path": "sprites/fish/fish_golden_carp_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "boat_starter_bob": {
+      "path": "sprites/boats/boat_starter_bob_48x24.png",
+      "frame_width": 48,
+      "frame_height": 24,
+      "frames": 2,
+      "fps": 2,
+      "category": "boats"
+    },
+    "scenery_river_mountains": {
+      "path": "sprites/scenery/scenery_river_mountains_180x44.png",
+      "frame_width": 180,
+      "frame_height": 44,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_river_bg": {
+      "path": "sprites/scenery/scenery_river_bg_180x90.png",
+      "frame_width": 180,
+      "frame_height": 90,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_river_water": {
+      "path": "sprites/scenery/scenery_river_water_180x32.png",
+      "frame_width": 180,
+      "frame_height": 32,
+      "frames": 4,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_river_dock": {
+      "path": "sprites/scenery/scenery_river_dock_64x48.png",
+      "frame_width": 64,
+      "frame_height": 48,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_tree_cozy": {
+      "path": "sprites/scenery/scenery_tree_cozy_32x40.png",
+      "frame_width": 32,
+      "frame_height": 40,
+      "frames": 4,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_tree_pine": {
+      "path": "sprites/scenery/scenery_tree_pine_28x44.png",
+      "frame_width": 28,
+      "frame_height": 44,
+      "frames": 4,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_bush_lush": {
+      "path": "sprites/scenery/scenery_bush_lush_24x16.png",
+      "frame_width": 24,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_bamboo": {
+      "path": "sprites/scenery/scenery_bamboo_24x44.png",
+      "frame_width": 24,
+      "frame_height": 44,
+      "frames": 4,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_reeds": {
+      "path": "sprites/scenery/scenery_reeds_16x24.png",
+      "frame_width": 16,
+      "frame_height": 24,
+      "frames": 4,
+      "fps": 3,
+      "category": "scenery"
+    },
+    "scenery_rock_mossy": {
+      "path": "sprites/scenery/scenery_rock_mossy_20x16.png",
+      "frame_width": 20,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_sky_celestials": {
+      "path": "sprites/scenery/scenery_sky_celestials_24x24.png",
+      "frame_width": 24,
+      "frame_height": 24,
+      "frames": 4,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_sky_cloud": {
+      "path": "sprites/scenery/scenery_sky_cloud_24x12.png",
+      "frame_width": 24,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "prop_bobber": {
+      "path": "sprites/props/prop_bobber_8x8.png",
+      "frame_width": 8,
+      "frame_height": 8,
+      "frames": 2,
+      "fps": 3,
+      "category": "props"
+    },
+    "prop_lantern": {
+      "path": "sprites/props/prop_lantern_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 3,
+      "fps": 4,
+      "category": "props"
+    },
+    "bait_worm": {
+      "path": "sprites/props/bait_worm_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "props"
+    },
+    "bait_star": {
+      "path": "sprites/props/bait_star_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "props"
+    },
+    "loot_bottle": {
+      "path": "sprites/props/loot_bottle_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "props"
+    },
+    "vfx_splash": {
+      "path": "sprites/vfx/vfx_splash_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 4,
+      "fps": 10,
+      "category": "vfx"
+    },
+    "vfx_alert": {
+      "path": "sprites/vfx/vfx_alert_8x12.png",
+      "frame_width": 8,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 6,
+      "category": "vfx"
+    },
+    "vfx_sparkle": {
+      "path": "sprites/vfx/vfx_sparkle_12x12.png",
+      "frame_width": 12,
+      "frame_height": 12,
+      "frames": 4,
+      "fps": 8,
+      "category": "vfx"
+    },
+    "fx_firefly": {
+      "path": "sprites/vfx/fx_firefly_4x4.png",
+      "frame_width": 4,
+      "frame_height": 4,
+      "frames": 2,
+      "fps": 3,
+      "category": "vfx"
+    },
+    "fx_raindrop": {
+      "path": "sprites/vfx/fx_raindrop_4x8.png",
+      "frame_width": 4,
+      "frame_height": 8,
+      "frames": 1,
+      "fps": 0,
+      "category": "vfx"
+    },
+    "fx_leaf": {
+      "path": "sprites/vfx/fx_leaf_6x6.png",
+      "frame_width": 6,
+      "frame_height": 6,
+      "frames": 2,
+      "fps": 3,
+      "category": "vfx"
+    },
+    "fx_fish_jump": {
+      "path": "sprites/vfx/fx_fish_jump_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 6,
+      "fps": 7,
+      "category": "vfx"
+    },
+    "fx_frog": {
+      "path": "sprites/vfx/fx_frog_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 6,
+      "fps": 6,
+      "category": "vfx"
+    },
+    "ui_panel_9slice": {
+      "path": "ui/ui_panel_9slice_24x24.png",
+      "frame_width": 24,
+      "frame_height": 24,
+      "frames": 1,
+      "fps": 0,
+      "category": "ui"
+    },
+    "ui_icons": {
+      "path": "ui/ui_icons_12x12.png",
+      "frame_width": 12,
+      "frame_height": 12,
+      "frames": 8,
+      "fps": 0,
+      "category": "ui"
+    }
+  }
+}

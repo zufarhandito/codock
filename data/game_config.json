@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "base_catch_interval_secs": 120.0,
+  "fast_demo_catch_interval_secs": 8.0,
+  "fast_demo_focus_secs": 60,
+  "fast_demo_break_secs": 20,
+  "session_completion_bonus_coins": 20,
+  "task_reward_coins": 5,
+  "daily_market_bonus_multiplier": 1.3,
+  "overflow_auto_sell_ratio": 0.8,
+  "bait_worm_pack_price": 5,
+  "bait_worm_pack_qty": 5,
+  "bait_worm_speed_reduction": 0.10,
+  "bait_star_price": 30,
+  "bait_star_luck_bonus": 0.35,
+  "items": [
+    {
+      "id": "fish_carp",
+      "sprite_id": "fish_carp",
+      "name_en": "River Carp (Ikan Mas)",
+      "name_id": "Ikan Mas Sungai",
+      "rarity": "Common",
+      "base_weight": 38.0,
+      "base_price": 10,
+      "min_weight_g": 280,
+      "max_weight_g": 780,
+      "is_fish": true,
+      "time_bonus": "none"
+    },
+    {
+      "id": "fish_catfish",
+      "sprite_id": "fish_catfish",
+      "name_en": "Whiskered Catfish (Lele)",
+      "name_id": "Ikan Lele Berkumis",
+      "rarity": "Common",
+      "base_weight": 28.0,
+      "base_price": 12,
+      "min_weight_g": 350,
+      "max_weight_g": 1150,
+      "is_fish": true,
+      "time_bonus": "night_15"
+    },
+    {
+      "id": "fish_snakehead",
+      "sprite_id": "fish_snakehead",
+      "name_en": "Moss Snakehead (Gabus)",
+      "name_id": "Ikan Gabus Lumut",
+      "rarity": "Common",
+      "base_weight": 18.0,
+      "base_price": 15,
+      "min_weight_g": 450,
+      "max_weight_g": 1450,
+      "is_fish": true,
+      "time_bonus": "morning_10"
+    },
+    {
+      "id": "fish_koi",
+      "sprite_id": "fish_koi",
+      "name_en": "Crimson Koi",
+      "name_id": "Koi Merah",
+      "rarity": "Uncommon",
+      "base_weight": 10.0,
+      "base_price": 35,
+      "min_weight_g": 520,
+      "max_weight_g": 1600,
+      "is_fish": true,
+      "time_bonus": "luck_boosted"
+    },
+    {
+      "id": "fish_golden_carp",
+      "sprite_id": "fish_golden_carp",
+      "name_en": "Golden Carp",
+      "name_id": "Ikan Mas Emas",
+      "rarity": "Rare",
+      "base_weight": 3.0,
+      "base_price": 120,
+      "min_weight_g": 650,
+      "max_weight_g": 2100,
+      "is_fish": true,
+      "time_bonus": "luck_strong"
+    },
+    {
+      "id": "loot_bottle",
+      "sprite_id": "loot_bottle",
+      "name_en": "Message Bottle",
+      "name_id": "Botol Pesan",
+      "rarity": "Bonus",
+      "base_weight": 3.0,
+      "base_price": 45,
+      "min_weight_g": 180,
+      "max_weight_g": 260,
+      "is_fish": false,
+      "time_bonus": "none"
+    }
+  ],
+  "rod_upgrades": [
+    { "level": 1, "sprite_id": "rod_twig", "name_en": "Twig Rod Lv.1", "name_id": "Joran Ranting Lv.1", "cost": 0, "speed_multiplier": 1.0, "base_luck": 0.0 },
+    { "level": 2, "sprite_id": "rod_wooden", "name_en": "Wooden Rod Lv.2", "name_id": "Joran Kayu Lv.2", "cost": 100, "speed_multiplier": 1.25, "base_luck": 0.0 },
+    { "level": 3, "sprite_id": "rod_bamboo", "name_en": "Bamboo Rod Lv.3", "name_id": "Joran Bambu Lv.3", "cost": 300, "speed_multiplier": 1.55, "base_luck": 0.10 }
+  ],
+  "basket_upgrades": [
+    { "level": 1, "name_en": "Starter Basket Lv.1", "name_id": "Keranjang Awal Lv.1", "cost": 0, "capacity": 12 },
+    { "level": 2, "name_en": "Woven Basket Lv.2", "name_id": "Keranjang Anyam Lv.2", "cost": 80, "capacity": 24 },
+    { "level": 3, "name_en": "Cedar Basket Lv.3", "name_id": "Keranjang Cedar Lv.3", "cost": 220, "capacity": 48 }
+  ],
+  "bottle_quotes_en": [
+    "Small steady steps finish great journeys.",
+    "Take a deep breath and sip some water.",
+    "The quiet river never rushes, yet arrives.",
+    "One focused block beats an hour of worry.",
+    "You are doing better than you think.",
+    "Rest well on your break; fish will wait."
+  ],
+  "bottle_quotes_id": [
+    "Langkah kecil yang konsisten selalu sampai.",
+    "Tarik napas dulu dan minum air putih ya.",
+    "Sungai tenang tidak terburu, tapi tetap mengalir.",
+    "Satu sesi fokus jauh lebih baik dari menunda.",
+    "Kamu sudah berproses dengan sangat baik.",
+    "Istirahat sebentar, ikan tetap menunggumu."
+  ]
+}

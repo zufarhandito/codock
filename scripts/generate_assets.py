@@ -1,0 +1,129 @@
+"""Master generator for all 41 Codock modular pixel art PNG assets."""
+
+from __future__ import annotations
+from pathlib import Path
+import sys
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT_DIR = SCRIPT_DIR.parent
+ASSETS_DIR = ROOT_DIR / "assets"
+sys.path.insert(0, str(SCRIPT_DIR))
+
+from art_char import (
+    make_char_angler_idle,
+    make_char_angler_cast,
+    make_char_angler_reel,
+    make_char_angler_catch,
+    make_char_angler_break,
+)
+from art_fish_props import (
+    make_fish_carp,
+    make_fish_catfish,
+    make_fish_snakehead,
+    make_fish_koi,
+    make_fish_golden_carp,
+    make_prop_bobber,
+    make_prop_lantern,
+    make_bait_worm,
+    make_bait_star,
+    make_loot_bottle,
+    make_vfx_splash,
+    make_vfx_alert,
+    make_vfx_sparkle,
+    make_fx_firefly,
+    make_fx_raindrop,
+    make_fx_leaf,
+    make_ui_panel_9slice,
+    make_ui_icons,
+)
+from art_scenery import (
+    make_boat_starter_bob,
+    make_scenery_river_mountains,
+    make_scenery_river_bg,
+    make_scenery_river_water,
+    make_scenery_river_dock,
+)
+from art_foliage import (
+    make_scenery_tree_cozy,
+    make_scenery_tree_pine,
+    make_scenery_bush_lush,
+    make_scenery_bamboo,
+    make_scenery_reeds,
+    make_scenery_rock_mossy,
+    make_scenery_sky_celestials,
+    make_scenery_sky_cloud,
+    make_fx_fish_jump,
+    make_fx_frog,
+)
+from art_rods import (
+    make_rod_twig,
+    make_rod_wooden,
+    make_rod_bamboo,
+)
+
+
+ASSET_BUILDERS = {
+    # A. Character (rod-free modular sprites)
+    "sprites/char/char_angler_idle_32x32.png": make_char_angler_idle,
+    "sprites/char/char_angler_cast_32x32.png": make_char_angler_cast,
+    "sprites/char/char_angler_reel_32x32.png": make_char_angler_reel,
+    "sprites/char/char_angler_catch_32x32.png": make_char_angler_catch,
+    "sprites/char/char_angler_break_32x32.png": make_char_angler_break,
+    # A2. Modular Separated Rods (20f = 4 idle + 4 cast + 4 reel + 4 catch + 4 break)
+    "sprites/rods/rod_twig_32x32.png": make_rod_twig,
+    "sprites/rods/rod_wooden_32x32.png": make_rod_wooden,
+    "sprites/rods/rod_bamboo_32x32.png": make_rod_bamboo,
+    # B. Fish
+    "sprites/fish/fish_carp_16x16.png": make_fish_carp,
+    "sprites/fish/fish_catfish_16x16.png": make_fish_catfish,
+    "sprites/fish/fish_snakehead_16x16.png": make_fish_snakehead,
+    "sprites/fish/fish_koi_16x16.png": make_fish_koi,
+    "sprites/fish/fish_golden_carp_16x16.png": make_fish_golden_carp,
+    # C. Boat
+    "sprites/boats/boat_starter_bob_48x24.png": make_boat_starter_bob,
+    # D. Modular Scenery & Animated Foliage
+    "sprites/scenery/scenery_river_mountains_180x44.png": make_scenery_river_mountains,
+    "sprites/scenery/scenery_river_bg_180x90.png": make_scenery_river_bg,
+    "sprites/scenery/scenery_river_water_180x32.png": make_scenery_river_water,
+    "sprites/scenery/scenery_river_dock_64x48.png": make_scenery_river_dock,
+    "sprites/scenery/scenery_tree_cozy_32x40.png": make_scenery_tree_cozy,
+    "sprites/scenery/scenery_tree_pine_28x44.png": make_scenery_tree_pine,
+    "sprites/scenery/scenery_bush_lush_24x16.png": make_scenery_bush_lush,
+    "sprites/scenery/scenery_bamboo_24x44.png": make_scenery_bamboo,
+    "sprites/scenery/scenery_reeds_16x24.png": make_scenery_reeds,
+    "sprites/scenery/scenery_rock_mossy_20x16.png": make_scenery_rock_mossy,
+    "sprites/scenery/scenery_sky_celestials_24x24.png": make_scenery_sky_celestials,
+    "sprites/scenery/scenery_sky_cloud_24x12.png": make_scenery_sky_cloud,
+    # E. Props & Bait
+    "sprites/props/prop_bobber_8x8.png": make_prop_bobber,
+    "sprites/props/prop_lantern_16x16.png": make_prop_lantern,
+    "sprites/props/bait_worm_16x16.png": make_bait_worm,
+    "sprites/props/bait_star_16x16.png": make_bait_star,
+    "sprites/props/loot_bottle_16x16.png": make_loot_bottle,
+    # F. VFX & Ambient Wildlife
+    "sprites/vfx/vfx_splash_16x16.png": make_vfx_splash,
+    "sprites/vfx/vfx_alert_8x12.png": make_vfx_alert,
+    "sprites/vfx/vfx_sparkle_12x12.png": make_vfx_sparkle,
+    "sprites/vfx/fx_firefly_4x4.png": make_fx_firefly,
+    "sprites/vfx/fx_raindrop_4x8.png": make_fx_raindrop,
+    "sprites/vfx/fx_leaf_6x6.png": make_fx_leaf,
+    "sprites/vfx/fx_fish_jump_16x16.png": make_fx_fish_jump,
+    "sprites/vfx/fx_frog_16x16.png": make_fx_frog,
+    # G. UI Kit
+    "ui/ui_panel_9slice_24x24.png": make_ui_panel_9slice,
+    "ui/ui_icons_12x12.png": make_ui_icons,
+}
+
+
+def main() -> None:
+    print(f"Generating {len(ASSET_BUILDERS)} Codock MVP pixel art assets...")
+    for rel_path, builder in ASSET_BUILDERS.items():
+        canvas = builder()
+        out_path = ASSETS_DIR / rel_path
+        canvas.save(out_path)
+        print(f"  [OK] {rel_path} ({canvas.w}x{canvas.h})")
+    print(f"Done generating all {len(ASSET_BUILDERS)} assets.")
+
+
+if __name__ == "__main__":
+    main()

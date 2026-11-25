@@ -1,0 +1,501 @@
+use crate::assets::AssetBank;
+use crate::core::fishing::FishingPhase;
+use crate::core::state::{GameState, TimeOfDay, UiMode};
+use crate::core::timer::TimerMode;
+use crate::renderer::font;
+use crate::renderer::palette;
+use crate::renderer::ui::{HitRect, UiAction};
+use crate::renderer::Framebuffer;
+
+pub const MIN_W: u32 = 180;
+pub const MIN_H: u32 = 90;
+
+/// Render the modular organic 180x90 Starter Riverbank diorama at logical offset `(ox, oy)`.
+///
+/// Edge design:
+/// - Top, Left, and Right edges are 100% organic (layered mountains, swaying trees/bamboo/reeds,
+///   mossy boulders, floating sky celestials — ZERO rectangular box crop!).
+/// - Bottom edge rests flat and grounded cleanly on top of the Windows taskbar.
+pub fn render_diorama(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    ox: i32,
+    oy: i32,
+    hits: &mut Vec<HitRect>,
+    allow_peek_toolbar: bool,
+) {
+    let tod = state.current_time_of_day();
+    let t = state.anim_time;
+
+    // -------------------------------------------------------------------------
+    // Layer 0 — Floating Sky Celestials & Drifting Clouds (NO sky rectangle!)
+    // Placed BEFORE mountains so sunrise/sunset peeks organically over the valley!
+    // -------------------------------------------------------------------------
+    let celestials = assets.get("scenery_sky_celestials");
+    let clouds = assets.get("scenery_sky_cloud");
+
+    match tod {
+        TimeOfDay::Morning => {
+            // Warm sunrise sun peeking inside the off-center left-mid rocky river gorge (FULL BRIGHT)
+            fb.blit_sprite(celestials, 0, ox + 38, oy + 23, None);
+            // Two soft slow-drifting morning clouds (clear of pine spire & top-right Peek Mode clock!)
+            let c1_x = ox + 30 + ((t * 0.20).sin() * 5.0).round() as i32;
+            let c2_x = ox + 74 + ((t * 0.16).cos() * 6.0).round() as i32;
+            fb.blit_sprite(clouds, 0, c1_x, oy + 2, Some(tod));
+            fb.blit_sprite(clouds, 1, c2_x, oy + 6, Some(tod));
+        }
+        TimeOfDay::Day => {
+            // Crisp cozy daytime clouds drifting gently above the gorge & peaks
+            let c1_x = ox + 32 + ((t * 0.20).sin() * 6.0).round() as i32;
+            let c2_x = ox + 74 + ((t * 0.15).cos() * 6.0).round() as i32;
+            fb.blit_sprite(clouds, 0, c1_x, oy + 2, None);
+            fb.blit_sprite(clouds, 1, c2_x, oy + 6, None);
+        }
+        TimeOfDay::Evening => {
+            // Rich golden-coral sunset sun sinking into the off-center rocky gorge (FULL BRIGHT)
+            fb.blit_sprite(celestials, 1, ox + 38, oy + 25, None);
+            // Warm sunset-tinted clouds
+            let c1_x = ox + 29 + ((t * 0.18).sin() * 5.0).round() as i32;
+            let c2_x = ox + 73 + ((t * 0.14).cos() * 6.0).round() as i32;
+            fb.blit_sprite(clouds, 0, c1_x, oy + 3, Some(tod));
+            fb.blit_sprite(clouds, 1, c2_x, oy + 7, Some(tod));
+        }
+        TimeOfDay::Night => {
+            // Luminous crescent moon & companion stars floating above the gorge (FULL BRIGHT)
+            let moon_frame = 2 + (((t * 1.2) as usize) % 2);
+            fb.blit_sprite(celestials, moon_frame, ox + 42, oy + 3, None);
+            // Scattered subtle twinkling pixel stars above the peaks
+            let stars: [(i32, i32, usize); 5] = [
+                (18, 12, 0),
+                (72, 7, 1),
+                (88, 11, 2),
+                (126, 8, 1),
+                (140, 14, 0),
+            ];
+            let twinkle_tick = (t * 2.0) as usize;
+            for (sx, sy, phase) in stars {
+                let st = (twinkle_tick + phase) % 4;
+                if st == 0 {
+                    fb.put_pixel(ox + sx, oy + sy, palette::CREAM_PAPER);
+                } else if st == 1 || st == 2 {
+                    fb.put_pixel(ox + sx, oy + sy, palette::HONEY_GLOW);
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 1 — Craggy Rocky Cliff Mountains & Off-Center Gorge (180x44 at (0, 14))
+    // -------------------------------------------------------------------------
+    fb.blit_sprite(
+        assets.get("scenery_river_mountains"),
+        0,
+        ox,
+        oy + 14,
+        Some(tod),
+    );
+
+    // -------------------------------------------------------------------------
+    // Layer 2 — Organic Midground Riverbanks & Off-Center Winding Gorge (180x90)
+    // -------------------------------------------------------------------------
+    fb.blit_sprite(assets.get("scenery_river_bg"), 0, ox, oy, Some(tod));
+
+    // -------------------------------------------------------------------------
+    // Layer 3 — Dense Multi-Layered Animated Foliage (reusable & gently swaying!)
+    // Combines pine conifers, lush leafy trees, bamboo, shrubs & reeds with phase offsets.
+    // -------------------------------------------------------------------------
+    let tree_sheet = assets.get("scenery_tree_cozy");
+    let pine_sheet = assets.get("scenery_tree_pine");
+    let bamboo_sheet = assets.get("scenery_bamboo");
+    let reeds_sheet = assets.get("scenery_reeds");
+    let bush_sheet = assets.get("scenery_bush_lush");
+
+    let left_pine_f = (((t * 1.3) as usize) + 1) % pine_sheet.frames.max(1);
+    let right_pine_f = (((t * 1.2) as usize) + 3) % pine_sheet.frames.max(1);
+    let left_tree_f = ((t * 1.4) as usize) % tree_sheet.frames.max(1);
+    let right_tree_f = (((t * 1.25) as usize) + 2) % tree_sheet.frames.max(1);
+    let bamboo_f = (((t * 1.6) as usize) + 1) % bamboo_sheet.frames.max(1);
+    let left_reeds_f = ((t * 2.0) as usize) % reeds_sheet.frames.max(1);
+    let mid_reeds_f = (((t * 1.9) as usize) + 1) % reeds_sheet.frames.max(1);
+    let right_reeds_f = (((t * 2.15) as usize) + 2) % reeds_sheet.frames.max(1);
+    let bush_a_f = ((t * 1.3) as usize) % bush_sheet.frames.max(1);
+    let bush_b_f = (((t * 1.15) as usize) + 1) % bush_sheet.frames.max(1);
+
+    // Left dense lush forest framing left cliff & river gorge
+    fb.blit_sprite(pine_sheet, left_pine_f, ox + 14, oy + 11, Some(tod));
+    fb.blit_sprite(tree_sheet, left_tree_f, ox + 1, oy + 17, Some(tod));
+    fb.blit_sprite(bush_sheet, bush_a_f, ox + 18, oy + 41, Some(tod));
+    fb.blit_sprite(reeds_sheet, left_reeds_f, ox + 25, oy + 35, Some(tod));
+
+    // Center-right & far-right lush forest carpeting base of craggy cliffs & framing dock
+    // (All top tips stay cleanly below Peek Mode clock/buttons at y=2..14!)
+    fb.blit_sprite(bush_sheet, bush_b_f, ox + 85, oy + 40, Some(tod));
+    fb.blit_sprite(reeds_sheet, mid_reeds_f, ox + 99, oy + 35, Some(tod));
+    fb.blit_sprite(pine_sheet, right_pine_f, ox + 119, oy + 15, Some(tod));
+    fb.blit_sprite(bamboo_sheet, bamboo_f, ox + 135, oy + 14, Some(tod));
+    fb.blit_sprite(tree_sheet, right_tree_f, ox + 146, oy + 19, Some(tod));
+    fb.blit_sprite(reeds_sheet, right_reeds_f, ox + 113, oy + 35, Some(tod));
+    fb.blit_sprite(bush_sheet, bush_a_f, ox + 152, oy + 43, Some(tod));
+
+    // -------------------------------------------------------------------------
+    // Layer 4 — Organic-Masked Calm River Water (4 frames @ 2 FPS)
+    // + Subtle Celestial Water Shimmer + Occasional Jumping River Fish!
+    // -------------------------------------------------------------------------
+    let water_frame = ((t * 2.0) as usize) % 4;
+    fb.blit_sprite(
+        assets.get("scenery_river_water"),
+        water_frame,
+        ox,
+        oy + 54,
+        Some(tod),
+    );
+    render_river_bend_shimmer(fb, ox, oy, tod, t);
+
+    // Occasional jumping river fish arcing above calm water surface
+    if let Some(fj) = state.wildlife.fish_jump {
+        fb.blit_sprite_flipped(
+            assets.get("fx_fish_jump"),
+            fj.frame_index(),
+            ox + fj.x,
+            oy + fj.y,
+            Some(tod),
+            fj.flip_x,
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 5 — Ambient Particles Behind (drifting river leaf + optional Deep Work rain)
+    // -------------------------------------------------------------------------
+    let leaf_sheet = assets.get("fx_leaf");
+    let leaf_frame = ((t * 3.0) as usize) % leaf_sheet.frames.max(1);
+    let leaf_cycle = (t * 8.0) % 140.0;
+    let leaf_x = ox + 146 - (leaf_cycle as i32);
+    let leaf_y = oy + 18 + (((t * 2.2).sin() * 4.0) as i32) + ((leaf_cycle * 0.12) as i32);
+    if leaf_x >= ox + 14 && leaf_x <= ox + 160 && leaf_y < oy + 52 {
+        fb.blit_sprite(leaf_sheet, leaf_frame, leaf_x, leaf_y, Some(tod));
+    }
+
+    if state.timer.is_actively_focusing() && state.timer.mode == TimerMode::DeepWork {
+        let rain = assets.get("fx_raindrop");
+        for i in 0..5 {
+            let phase = (t * 68.0 + (i as f64) * 23.0) % 62.0;
+            let rx = ox + 20 + ((i * 33 + ((t * 14.0) as usize)) % 136) as i32 - (phase * 0.35) as i32;
+            let ry = oy + (phase as i32);
+            if rx >= ox + 8 && rx < ox + 168 && ry < oy + 54 {
+                fb.blit_sprite(rain, 0, rx, ry, Some(tod));
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 6 — Starter Boat, Angler + Modular Rod, Fishing Line, Bobber & Splash
+    // -------------------------------------------------------------------------
+    let boat_frame = ((t * 2.0) as usize) % 2;
+    let boat_bob = boat_frame as i32;
+    fb.blit_sprite(
+        assets.get("boat_starter_bob"),
+        boat_frame,
+        ox + 48,
+        oy + 48,
+        Some(tod),
+    );
+
+    // Rod strip frame layout: 0..3 idle, 4..7 cast, 8..11 reel, 12..15 catch, 16..19 break (behind)
+    let (char_id, char_fps, rod_state_base, rod_behind, rod_tip_local) = match &state.fishing.phase {
+        FishingPhase::BreakCoffee => ("char_angler_break", 3.0, 16usize, true, None),
+        FishingPhase::Casting => {
+            let f = ((state.fishing.phase_elapsed * 8.0) as usize).min(3);
+            let tip = match f {
+                0 => (28, 4),
+                1 => (7, 2),
+                2 => (1, 17),
+                _ => (1, 11),
+            };
+            ("char_angler_cast", 8.0, 4usize, false, Some(tip))
+        }
+        FishingPhase::Waiting => {
+            let f = ((t * 4.0) as usize) % 4;
+            let dy = [0, -1, 0, 1][f];
+            ("char_angler_idle", 4.0, 0usize, false, Some((1, 11 + dy)))
+        }
+        FishingPhase::Reeling => {
+            let f = ((t * 8.0) as usize) % 4;
+            let tips = [(1, 16), (2, 17), (1, 15), (2, 18)];
+            ("char_angler_reel", 8.0, 8usize, false, Some(tips[f]))
+        }
+        FishingPhase::Caught { .. } => ("char_angler_catch", 6.0, 12usize, false, None),
+    };
+    let char_sheet = assets.get(char_id);
+    let char_frame = match &state.fishing.phase {
+        FishingPhase::Casting => ((state.fishing.phase_elapsed * char_fps) as usize).min(3),
+        _ => ((t * char_fps) as usize) % char_sheet.frames.max(1),
+    };
+    let char_x = ox + 56;
+    let char_y = oy + 26 + boat_bob;
+
+    let rod_sprite_id = &state.cfg.rod_for_level(state.save.rod_level).sprite_id;
+    let rod_sheet = assets.get(rod_sprite_id);
+    let rod_frame = rod_state_base + (char_frame % 4);
+
+    if rod_behind {
+        fb.blit_sprite(rod_sheet, rod_frame, char_x, char_y, Some(tod));
+    }
+    fb.blit_sprite(char_sheet, char_frame, char_x, char_y, Some(tod));
+    if !rod_behind {
+        fb.blit_sprite(rod_sheet, rod_frame, char_x, char_y, Some(tod));
+    }
+
+    // Procedural 1px crisp fishing line connecting rod tip to prop_bobber
+    // Bobber shifted slightly right to (30, 63) for clean clearance from lush left bank boulders!
+    let bobber_frame = ((t * 3.0) as usize) % 2;
+    let bite_dip = if state.fishing.is_biting() { 2 } else { 0 };
+    let bobber_x = ox + 30;
+    let bobber_y = oy + 63 + bite_dip;
+
+    if state.fishing.bobber_visible() {
+        if let Some((tx, ty)) = rod_tip_local {
+            let line_col = if tod == TimeOfDay::Night {
+                palette::PARCHMENT_MID
+            } else {
+                palette::DEEP_SLATE
+            };
+            fb.draw_line(
+                char_x + tx,
+                char_y + ty,
+                bobber_x + 4,
+                bobber_y + 1 + bobber_frame as i32,
+                line_col,
+            );
+        }
+    }
+
+    if state.fishing.bobber_visible() {
+        fb.blit_sprite(
+            assets.get("prop_bobber"),
+            bobber_frame,
+            bobber_x,
+            bobber_y,
+            Some(tod),
+        );
+    }
+    if let Some(sf) = state.fishing.splash_frame() {
+        fb.blit_sprite(
+            assets.get("vfx_splash"),
+            sf,
+            ox + 26,
+            oy + 57,
+            Some(tod),
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 7 — Foreground Organic Shoreline Framing (Left Bush/Boulders + Right Dock)
+    // Eliminates flat vertical side cuts completely while keeping bottom flat!
+    // -------------------------------------------------------------------------
+    let left_bush_f = ((t * 1.5) as usize) % bush_sheet.frames.max(1);
+    fb.blit_sprite(bush_sheet, left_bush_f, ox + 1, oy + 55, Some(tod));
+    fb.blit_sprite(
+        assets.get("scenery_rock_mossy"),
+        0,
+        ox + 2,
+        oy + 70,
+        Some(tod),
+    );
+
+    // Wooden Dock with fully rounded right stone abutment (anchored at (114, 38))
+    fb.blit_sprite(assets.get("scenery_river_dock"), 0, ox + 114, oy + 38, Some(tod));
+
+    // Layer 7b — Mascot Frog "Si Kodock" perched on left boulder or wooden dock, leaping into river!
+    if let Some(frog) = state.wildlife.frog {
+        let (fx, fy, f_frame, flip_x) = frog.render_pose();
+        fb.blit_sprite_flipped(
+            assets.get("fx_frog"),
+            f_frame,
+            ox + fx,
+            oy + fy,
+            Some(tod),
+            flip_x,
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 8 — Dock Lantern at (152, 28): Day=Frame 0 (tinted), Night=Frames 1..2 FULL BRIGHT
+    // -------------------------------------------------------------------------
+    let lantern_sheet = assets.get("prop_lantern");
+    if tod == TimeOfDay::Night {
+        let lf = 1 + (((t * 4.0) as usize) % 2);
+        fb.blit_sprite(lantern_sheet, lf, ox + 152, oy + 28, None);
+    } else {
+        fb.blit_sprite(lantern_sheet, 0, ox + 152, oy + 28, Some(tod));
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 9 — Reaction, Celebration VFX & Nighttime Fireflies (FULL BRIGHT)
+    // -------------------------------------------------------------------------
+    if state.fishing.is_biting() {
+        let af = ((t * 6.0) as usize) % 2;
+        fb.blit_sprite(assets.get("vfx_alert"), af, ox + 68, oy + 12, None);
+    }
+
+    if let FishingPhase::Caught {
+        sprite_id,
+        rarity,
+        used_star_bait,
+        ..
+    } = &state.fishing.phase
+    {
+        let float_dy = -((state.fishing.phase_elapsed * 4.0).min(4.0) as i32);
+        fb.blit_sprite(
+            assets.get(sprite_id),
+            0,
+            ox + 64,
+            oy + 8 + float_dy,
+            None,
+        );
+        if *used_star_bait || rarity == "Uncommon" || rarity == "Rare" || rarity == "Bonus" {
+            let spf = ((t * 8.0) as usize) % 4;
+            fb.blit_sprite(
+                assets.get("vfx_sparkle"),
+                spf,
+                ox + 66,
+                oy + 2 + float_dy,
+                None,
+            );
+        }
+    }
+
+    if state.external_sparkle_timer > 0.0 {
+        let spf = ((t * 8.0) as usize) % 4;
+        fb.blit_sprite(assets.get("vfx_sparkle"), spf, ox + 66, oy + 14, None);
+    }
+
+    if tod == TimeOfDay::Night {
+        let ff_sheet = assets.get("fx_firefly");
+        let base_pts = [(130, 30), (144, 20), (108, 38), (22, 42)];
+        for (i, (bx, by)) in base_pts.iter().enumerate() {
+            let phase = t * 1.4 + (i as f64) * 2.1;
+            let fx = ox + bx + (phase.sin() * 3.0) as i32;
+            let fy = oy + by + ((phase * 1.3).cos() * 2.5) as i32;
+            let ff_idx = ((t * 3.0) as usize + i) % 2;
+            fb.blit_sprite(ff_sheet, ff_idx, fx, fy, None);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 10 — Flat Grounded 4px Bottom Focus Progress Bar (y = 86..89)
+    // Spans x = 3..176 (width 174) so it sits cleanly under left & right mossy stones!
+    // -------------------------------------------------------------------------
+    let bar_x = ox + 3;
+    let bar_w = 174;
+    let bar_y = oy + 86;
+    fb.fill_rect(bar_x, bar_y, bar_w, 4, palette::INK_PLUM);
+    fb.fill_rect(bar_x + 1, bar_y + 1, bar_w - 2, 2, palette::DEEP_SLATE);
+    let fill_col = if !state.timer.running {
+        palette::MUTED_STONE
+    } else if state.timer.is_on_break() {
+        palette::AMBER_GOLD
+    } else {
+        palette::SAGE_LEAF
+    };
+    let ratio = state.timer.progress_ratio(&state.cfg);
+    let inner_w = bar_w - 2;
+    let fill_w = ((inner_w as f64) * ratio).round() as i32;
+    if fill_w > 0 {
+        fb.fill_rect(bar_x + 1, bar_y + 1, fill_w.min(inner_w), 2, fill_col);
+    }
+
+    // Peek Mode micro-toolbar on mouse hover in Minimized 180x90 mode
+    if allow_peek_toolbar && state.ui_mode == UiMode::Minimized && state.hovered {
+        let icons = assets.get("ui_icons");
+        let clock = state.timer.display_clock();
+
+        let clock_w = font::measure_text(&clock);
+        let clock_x = ox + 144 - clock_w - 4;
+        font::draw_text_outlined(
+            fb,
+            clock_x,
+            oy + 5,
+            &clock,
+            palette::CREAM_PAPER,
+            palette::INK_PLUM,
+        );
+
+        let pp_x = ox + 146;
+        let pp_y = oy + 2;
+        fb.fill_rect(pp_x, pp_y, 14, 14, palette::CEDAR_BASE);
+        fb.stroke_rect(pp_x, pp_y, 14, 14, palette::INK_PLUM);
+        let pp_icon = if state.timer.running { 1 } else { 0 };
+        fb.blit_sprite(icons, pp_icon, pp_x + 1, pp_y + 1, None);
+        hits.push(HitRect::new(pp_x, pp_y, 14, 14, UiAction::ToggleFocus));
+
+        let ex_x = ox + 162;
+        let ex_y = oy + 2;
+        fb.fill_rect(ex_x, ex_y, 14, 14, palette::CEDAR_BASE);
+        fb.stroke_rect(ex_x, ex_y, 14, 14, palette::INK_PLUM);
+        fb.blit_sprite(icons, 2, ex_x + 1, ex_y + 1, None);
+        hits.push(HitRect::new(ex_x, ex_y, 14, 14, UiAction::ToggleExpand));
+    }
+}
+
+/// Subtle animated celestial shimmer trailing down the upper S-curve river gorge
+/// for Morning (sunrise), Evening (sunset), and Night (moonbeam), feeding smoothly
+/// into the mirror-reflection river water below.
+fn render_river_bend_shimmer(
+    fb: &mut Framebuffer,
+    ox: i32,
+    oy: i32,
+    tod: TimeOfDay,
+    t: f64,
+) {
+    if tod == TimeOfDay::Day {
+        return;
+    }
+    let tick = (t * 2.0) as i32;
+    let (primary, secondary) = match tod {
+        TimeOfDay::Morning => (palette::HONEY_GLOW, palette::AMBER_GOLD),
+        TimeOfDay::Evening => (palette::AMBER_GOLD, palette::CORAL_FISH),
+        TimeOfDay::Night => (palette::CREAM_PAPER, palette::WATER_FOAM),
+        TimeOfDay::Day => unreachable!(),
+    };
+
+    // Upper gorge reflection streaks (y=47..53) joining sunrise/sunset/moon into mirror corridor
+    let bands: [(i32, i32, i32, i32); 4] = [
+        (47, 49, 5, 0),
+        (49, 49, 6, 1),
+        (51, 50, 7, 2),
+        (53, 50, 8, 3),
+    ];
+
+    for (idx, (ry, cx, base_len, phase)) in bands.iter().enumerate() {
+        let wobble = ((tick + phase) % 4) - 1;
+        let len = (base_len + if (tick + idx as i32) % 2 == 0 { 1 } else { -1 }).max(2);
+        let x0 = cx - (len / 2) + wobble;
+        let col = if idx < 2 || (tod == TimeOfDay::Evening && idx == 2) {
+            primary
+        } else {
+            secondary
+        };
+        fb.fill_rect(ox + x0, oy + ry, len, 1, col);
+        if tod == TimeOfDay::Evening && idx < 3 {
+            fb.put_pixel(ox + cx + wobble, oy + ry, palette::HONEY_GLOW);
+        }
+    }
+
+    // Nighttime warm golden dock-lantern reflection shimmering gently in the dark water bay under the dock!
+    if tod == TimeOfDay::Night {
+        let w1 = if (tick % 2) == 0 { 0 } else { 1 };
+        let w2 = if ((tick + 1) % 4) < 2 { 0 } else { -1 };
+        let lantern_rows: [(i32, i32, i32, [u8; 4]); 6] = [
+            (70, 150 + w1, 6, palette::AMBER_GOLD),
+            (72, 151 + w2, 5, palette::HONEY_GLOW),
+            (74, 149 + w1, 7, palette::AMBER_GOLD),
+            (77, 151 + w2, 5, palette::HONEY_GLOW),
+            (80, 150 + w1, 5, palette::AMBER_GOLD),
+            (83, 152 + w2, 3, palette::AMBER_GOLD),
+        ];
+        for (ry, rx, rlen, col) in lantern_rows {
+            fb.fill_rect(ox + rx, oy + ry, rlen, 1, col);
+        }
+    }
+}
