@@ -17,7 +17,16 @@ pub fn daily_featured_fish_id(date_yyyy_mm_dd: &str, cfg: &GameConfig) -> String
     fishes[idx].id.clone()
 }
 
-/// Compute sell price for an item, applying +30% bonus if it is today's featured fish.
+/// Trophy Star Grade price multiplier (`1* = 1.0x`, `2* = 1.25x`, `3* = 1.6x`).
+pub fn grade_multiplier(grade: u8) -> f64 {
+    match grade {
+        3 => 1.6,
+        2 => 1.25,
+        _ => 1.0,
+    }
+}
+
+/// Compute base sell price for an item, applying +30% bonus if it is today's featured fish.
 pub fn sell_price_for_item(item_id: &str, featured_fish_id: &str, cfg: &GameConfig) -> u32 {
     let base = cfg.find_item(item_id).map(|i| i.base_price).unwrap_or(10);
     if item_id == featured_fish_id {
@@ -27,10 +36,27 @@ pub fn sell_price_for_item(item_id: &str, featured_fish_id: &str, cfg: &GameConf
     }
 }
 
+/// Compute Trophy-grade sell price, stacking grade multiplier on top of today's +30% bonus.
+pub fn sell_price_with_grade(
+    item_id: &str,
+    grade: u8,
+    featured_fish_id: &str,
+    cfg: &GameConfig,
+) -> u32 {
+    let base = sell_price_for_item(item_id, featured_fish_id, cfg);
+    ((base as f64) * grade_multiplier(grade)).round() as u32
+}
+
 /// Overflow auto-sell value when basket is full during focus (80% base value).
 pub fn overflow_auto_sell_price(item_id: &str, cfg: &GameConfig) -> u32 {
     let base = cfg.find_item(item_id).map(|i| i.base_price).unwrap_or(10);
     (((base as f64) * cfg.overflow_auto_sell_ratio).round() as u32).max(1)
+}
+
+/// Overflow auto-sell value accounting for Trophy star grade.
+pub fn overflow_auto_sell_price_with_grade(item_id: &str, grade: u8, cfg: &GameConfig) -> u32 {
+    let base = overflow_auto_sell_price(item_id, cfg);
+    (((base as f64) * grade_multiplier(grade)).round() as u32).max(1)
 }
 
 /// Sell a single item at index from basket; returns earned coins if sold.
@@ -44,7 +70,7 @@ pub fn sell_one(
         return None;
     }
     let item = save.basket.remove(index);
-    let coins = sell_price_for_item(&item.item_id, featured_fish_id, cfg);
+    let coins = sell_price_with_grade(&item.item_id, item.effective_grade(), featured_fish_id, cfg);
     save.coins = save.coins.saturating_add(coins);
     Some((item, coins))
 }
@@ -61,7 +87,12 @@ pub fn sell_all(
     }
     let mut total = 0u32;
     for item in save.basket.drain(..) {
-        total = total.saturating_add(sell_price_for_item(&item.item_id, featured_fish_id, cfg));
+        total = total.saturating_add(sell_price_with_grade(
+            &item.item_id,
+            item.effective_grade(),
+            featured_fish_id,
+            cfg,
+        ));
     }
     save.coins = save.coins.saturating_add(total);
     (count, total)

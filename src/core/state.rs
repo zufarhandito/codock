@@ -60,16 +60,30 @@ pub enum FocusSubView {
     Agenda,
 }
 
+fn default_grade() -> u8 {
+    1
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BasketItem {
     pub item_id: String,
     pub weight_g: u32,
+    #[serde(default = "default_grade")]
+    pub grade: u8,
+}
+
+impl BasketItem {
+    pub fn effective_grade(&self) -> u8 {
+        self.grade.clamp(1, 3)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct CollectionEntry {
     pub caught_count: u32,
     pub max_weight_g: u32,
+    #[serde(default)]
+    pub best_grade: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -84,6 +98,8 @@ pub struct TaskItem {
 pub struct StatsData {
     pub total_focus_minutes: u32,
     pub completed_sessions: u32,
+    #[serde(default)]
+    pub perfect_hooks: u32,
 }
 
 fn default_true() -> bool {
@@ -482,6 +498,7 @@ pub struct GameState {
     pub basket_scroll: usize,
     pub task_scroll: usize,
     pub agenda_scroll: usize,
+    pub log_page: usize,
     pub last_bottle_quote: Option<String>,
     pub toast_text: Option<String>,
     pub toast_timer: f64,
@@ -530,6 +547,7 @@ impl GameState {
             basket_scroll: 0,
             task_scroll: 0,
             agenda_scroll: 0,
+            log_page: 0,
             last_bottle_quote: None,
             toast_text: if fast_demo {
                 Some("FAST DEMO: 8s fish / 60s focus".to_string())
@@ -926,6 +944,53 @@ impl GameState {
         }
     }
 
+    pub fn log_page_count(&self) -> usize {
+        self.cfg.items.len().div_ceil(6).max(1)
+    }
+
+    pub fn cycle_log_page(&mut self, delta: i32) {
+        let total = self.log_page_count() as i32;
+        self.log_page = ((self.log_page as i32 + delta).rem_euclid(total)) as usize;
+    }
+
+    pub fn discovered_species_count(&self) -> usize {
+        self.cfg
+            .items
+            .iter()
+            .filter(|it| {
+                self.save
+                    .collection
+                    .get(&it.id)
+                    .map(|e| e.caught_count > 0)
+                    .unwrap_or(false)
+            })
+            .count()
+    }
+
+    /// Optional active Quick-Hook click during `Reeling` (`!` bite window).
+    pub fn trigger_quick_hook(&mut self) -> bool {
+        if let Some(outcome) = self.fishing.try_quick_hook(&self.cfg, &mut self.rng) {
+            self.handle_catch(outcome);
+            return true;
+        }
+        false
+    }
+
+    /// Optional cozy manual cast when idle/on break (`BreakCoffee`), respecting Meeting Stealth.
+    pub fn trigger_manual_cast(&mut self) -> bool {
+        if self.meeting_stealth_active {
+            return false;
+        }
+        if self
+            .fishing
+            .trigger_manual_cast(self.timer.fast_demo, &mut self.rng)
+        {
+            self.set_toast("Relaxed cast! Click ! to hook");
+            return true;
+        }
+        false
+    }
+
     pub fn handle_catch(&mut self, outcome: CatchOutcome) {
         if self.save.equipped_bait == "bait_star" && self.bait_count("bait_star") > 0 {
             let entry = self
@@ -949,14 +1014,39 @@ impl GameState {
             }
         }
 
-        let col = self
-            .save
-            .collection
-            .entry(outcome.item_id.clone())
-            .or_default();
-        col.caught_count = col.caught_count.saturating_add(1);
-        if outcome.weight_g > col.max_weight_g {
-            col.max_weight_g = outcome.weight_g;
+        let (is_new_species, is_new_record) = {
+            let col = self
+                .save
+                .collection
+                .entry(outcome.item_id.clone())
+                .or_default();
+            let was_new = col.caught_count == 0;
+            let was_rec = !was_new && outcome.weight_g > col.max_weight_g;
+            col.caught_count = col.caught_count.saturating_add(1);
+            if outcome.weight_g > col.max_weight_g {
+                col.max_weight_g = outcome.weight_g;
+            }
+            if outcome.grade > col.best_grade {
+                col.best_grade = outcome.grade;
+            }
+            (was_new, was_rec)
+        };
+        self.fishing
+            .mark_catch_celebration(is_new_species, is_new_record);
+
+        if outcome.perfect_hook {
+            self.save.stats.perfect_hooks = self.save.stats.perfect_hooks.saturating_add(1);
+            if outcome.bonus_coins > 0 {
+                self.save.coins = self.save.coins.saturating_add(outcome.bonus_coins);
+            }
+            if outcome.bonus_star_bait {
+                *self
+                    .save
+                    .bait_counts
+                    .entry("bait_star".to_string())
+                    .or_insert(0) += 1;
+            }
+            self.external_sparkle_timer = 1.8;
         }
 
         if outcome.item_id == "loot_bottle" {
@@ -970,16 +1060,39 @@ impl GameState {
             }
         }
 
+        let stars = match outcome.grade {
+            3 => "***",
+            2 => "**",
+            _ => "*",
+        };
         let cap = self.basket_capacity();
         if self.save.basket.len() < cap {
             self.save.basket.push(BasketItem {
                 item_id: outcome.item_id.clone(),
                 weight_g: outcome.weight_g,
+                grade: outcome.grade.clamp(1, 3),
             });
             let name = self.item_display_name(&outcome.item_id).to_string();
-            self.set_toast(format!("Caught {} ({}g)", name, outcome.weight_g));
+            let toast = if outcome.perfect_hook {
+                if outcome.bonus_star_bait {
+                    format!("HOOK! {} {} +{}C +1*", name, stars, outcome.bonus_coins)
+                } else {
+                    format!("HOOK! {} {} +{}C", name, stars, outcome.bonus_coins)
+                }
+            } else if is_new_species {
+                format!("NEW! {} {} ({}g)", name, stars, outcome.weight_g)
+            } else if is_new_record {
+                format!("REC! {} {} ({}g)", name, stars, outcome.weight_g)
+            } else {
+                format!("{} {} ({}g)", name, stars, outcome.weight_g)
+            };
+            self.set_toast(toast);
         } else {
-            let coins = economy::overflow_auto_sell_price(&outcome.item_id, &self.cfg);
+            let coins = economy::overflow_auto_sell_price_with_grade(
+                &outcome.item_id,
+                outcome.grade,
+                &self.cfg,
+            );
             self.save.coins = self.save.coins.saturating_add(coins);
             self.set_toast(format!("Basket full! Auto-sold +{}C", coins));
         }

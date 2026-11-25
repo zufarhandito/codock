@@ -110,6 +110,62 @@
       "fps": 0,
       "category": "fish"
     },
+    "fish_loach": {
+      "path": "sprites/fish/fish_loach_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_bluegill": {
+      "path": "sprites/fish/fish_bluegill_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_trout": {
+      "path": "sprites/fish/fish_trout_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_eel": {
+      "path": "sprites/fish/fish_eel_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_arowana": {
+      "path": "sprites/fish/fish_arowana_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_turtle": {
+      "path": "sprites/fish/fish_turtle_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_spirit_koi": {
+      "path": "sprites/fish/fish_spirit_koi_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
     "boat_starter_bob": {
       "path": "sprites/boats/boat_starter_bob_48x24.png",
       "frame_width": 48,

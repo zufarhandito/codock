@@ -1,4 +1,4 @@
-"""Automated QA validator for all 41 Codock modular pixel art assets."""
+"""Automated QA validator for all 48 Codock modular pixel art assets."""
 
 from __future__ import annotations
 import json
@@ -26,6 +26,13 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/fish/fish_snakehead_16x16.png": (16, 16),
     "sprites/fish/fish_koi_16x16.png": (16, 16),
     "sprites/fish/fish_golden_carp_16x16.png": (16, 16),
+    "sprites/fish/fish_loach_16x16.png": (16, 16),
+    "sprites/fish/fish_bluegill_16x16.png": (16, 16),
+    "sprites/fish/fish_trout_16x16.png": (16, 16),
+    "sprites/fish/fish_eel_16x16.png": (16, 16),
+    "sprites/fish/fish_arowana_16x16.png": (16, 16),
+    "sprites/fish/fish_turtle_16x16.png": (16, 16),
+    "sprites/fish/fish_spirit_koi_16x16.png": (16, 16),
     "sprites/boats/boat_starter_bob_48x24.png": (96, 24),
     "sprites/scenery/scenery_river_mountains_180x44.png": (180, 44),
     "sprites/scenery/scenery_river_bg_180x90.png": (180, 90),

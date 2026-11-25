@@ -1,6 +1,9 @@
 use crate::core::config::{GameConfig, ItemDef};
 use crate::core::state::TimeOfDay;
 
+pub const BITE_WINDOW_SECS: f64 = 2.2;
+pub const CAUGHT_CELEBRATION_SECS: f64 = 2.0;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FishingPhase {
     BreakCoffee,
@@ -12,6 +15,10 @@ pub enum FishingPhase {
         sprite_id: String,
         rarity: String,
         used_star_bait: bool,
+        grade: u8,
+        perfect_hook: bool,
+        is_new_species: bool,
+        is_new_record: bool,
     },
 }
 
@@ -21,7 +28,11 @@ pub struct CatchOutcome {
     pub sprite_id: String,
     pub rarity: String,
     pub weight_g: u32,
+    pub grade: u8,
     pub used_star_bait: bool,
+    pub perfect_hook: bool,
+    pub bonus_coins: u32,
+    pub bonus_star_bait: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -30,6 +41,7 @@ pub struct FishingMachine {
     pub phase_elapsed: f64,
     pub wait_target_secs: f64,
     pub splash_timer: f64,
+    pub manual_cast_active: bool,
     pending_catch: Option<CatchOutcome>,
 }
 
@@ -40,12 +52,32 @@ impl Default for FishingMachine {
             phase_elapsed: 0.0,
             wait_target_secs: 10.0,
             splash_timer: 0.0,
+            manual_cast_active: false,
             pending_catch: None,
         }
     }
 }
 
 impl FishingMachine {
+    /// Compute Trophy Star Grade (`1..=3`) from catch weight within species `[min, max]`.
+    /// - `< 60%` of span => `1` star
+    /// - `60%..84%`      => `2` stars
+    /// - `>= 85%`        => `3` stars (Trophy!)
+    pub fn compute_grade(item: &ItemDef, weight_g: u32) -> u8 {
+        if !item.is_fish {
+            return 1;
+        }
+        let span = item.max_weight_g.saturating_sub(item.min_weight_g).max(1) as f64;
+        let ratio = (weight_g.saturating_sub(item.min_weight_g) as f64) / span;
+        if ratio >= 0.85 {
+            3
+        } else if ratio >= 0.60 {
+            2
+        } else {
+            1
+        }
+    }
+
     pub fn compute_catch_interval(
         cfg: &GameConfig,
         rod_speed_mult: f64,
@@ -78,8 +110,12 @@ impl FishingMachine {
             .map(|item| {
                 let mut w = item.base_weight;
                 match item.time_bonus.as_str() {
-                    "night_15" if tod == TimeOfDay::Night => w *= 1.15,
                     "morning_10" if tod == TimeOfDay::Morning => w *= 1.10,
+                    "morning_20" if tod == TimeOfDay::Morning => w *= 1.25,
+                    "day_15" if tod == TimeOfDay::Day => w *= 1.20,
+                    "evening_25" if tod == TimeOfDay::Evening => w *= 1.35,
+                    "night_15" if tod == TimeOfDay::Night => w *= 1.15,
+                    "night_25" if tod == TimeOfDay::Night => w *= 1.35,
                     "luck_boosted" => w *= 1.0 + luck * 2.0,
                     "luck_strong" => w *= 1.0 + luck * 4.5,
                     _ => {}
@@ -109,12 +145,85 @@ impl FishingMachine {
         }
         let span = chosen.max_weight_g.saturating_sub(chosen.min_weight_g).max(1);
         let weight_g = chosen.min_weight_g + rng.u32(0..=span);
+        let grade = Self::compute_grade(chosen, weight_g);
         CatchOutcome {
             item_id: chosen.id.clone(),
             sprite_id: chosen.sprite_id.clone(),
             rarity: chosen.rarity.clone(),
             weight_g,
+            grade,
             used_star_bait,
+            perfect_hook: false,
+            bonus_coins: 0,
+            bonus_star_bait: false,
+        }
+    }
+
+    /// Optional active click during the `Reeling` (`!`) bite window.
+    /// Boosts weight by +25% (higher Trophy chance), grants +5C bonus & 20% chance for +1 Star Bait,
+    /// and lands the fish immediately with extra splash! Ignoring `!` still auto-catches cleanly.
+    pub fn try_quick_hook(
+        &mut self,
+        cfg: &GameConfig,
+        rng: &mut fastrand::Rng,
+    ) -> Option<CatchOutcome> {
+        if self.phase != FishingPhase::Reeling {
+            return None;
+        }
+        let mut outcome = self.pending_catch.take()?;
+        if let Some(item) = cfg.find_item(&outcome.item_id) {
+            if item.is_fish {
+                let max_jumbo = ((item.max_weight_g as f64) * 1.15).round() as u32;
+                let boosted = ((outcome.weight_g as f64) * 1.25).round() as u32;
+                outcome.weight_g = boosted.min(max_jumbo).max(outcome.weight_g);
+                outcome.grade = Self::compute_grade(item, outcome.weight_g);
+            }
+        }
+        outcome.perfect_hook = true;
+        outcome.bonus_coins = 5;
+        outcome.bonus_star_bait = rng.f64() < 0.20;
+
+        self.splash_timer = 0.45;
+        self.phase = FishingPhase::Caught {
+            item_id: outcome.item_id.clone(),
+            sprite_id: outcome.sprite_id.clone(),
+            rarity: outcome.rarity.clone(),
+            used_star_bait: outcome.used_star_bait,
+            grade: outcome.grade,
+            perfect_hook: true,
+            is_new_species: false,
+            is_new_record: false,
+        };
+        self.phase_elapsed = 0.0;
+        Some(outcome)
+    }
+
+    /// Trigger one relaxed manual cast while resting in `BreakCoffee` (paused or on break).
+    pub fn trigger_manual_cast(&mut self, fast_demo: bool, rng: &mut fastrand::Rng) -> bool {
+        if self.phase != FishingPhase::BreakCoffee {
+            return false;
+        }
+        self.manual_cast_active = true;
+        self.phase = FishingPhase::Casting;
+        self.phase_elapsed = 0.0;
+        self.wait_target_secs = if fast_demo {
+            2.5 + rng.f64() * 1.5
+        } else {
+            4.5 + rng.f64() * 2.5
+        };
+        true
+    }
+
+    /// Stamp `NEW!` and `REC!` celebration badges onto the current `Caught` phase.
+    pub fn mark_catch_celebration(&mut self, is_new_species: bool, is_new_record: bool) {
+        if let FishingPhase::Caught {
+            is_new_species: ref mut ns,
+            is_new_record: ref mut nr,
+            ..
+        } = self.phase
+        {
+            *ns = is_new_species;
+            *nr = is_new_record;
         }
     }
 
@@ -138,7 +247,9 @@ impl FishingMachine {
             self.splash_timer = (self.splash_timer - dt).max(0.0);
         }
 
-        if !is_actively_focusing {
+        if is_actively_focusing {
+            self.manual_cast_active = false;
+        } else if !self.manual_cast_active {
             self.phase = FishingPhase::BreakCoffee;
             self.phase_elapsed = 0.0;
             self.pending_catch = None;
@@ -185,8 +296,8 @@ impl FishingMachine {
                 None
             }
             FishingPhase::Reeling => {
-                // Bite / Reel plays for 1.5s, then transitions to Caught & awards fish!
-                if self.phase_elapsed >= 1.5 {
+                // Bite / Reel plays for 2.2s (cozy optional Quick-Hook window), then auto-catches!
+                if self.phase_elapsed >= BITE_WINDOW_SECS {
                     self.splash_timer = 0.4;
                     if let Some(outcome) = self.pending_catch.take() {
                         self.phase = FishingPhase::Caught {
@@ -194,6 +305,10 @@ impl FishingMachine {
                             sprite_id: outcome.sprite_id.clone(),
                             rarity: outcome.rarity.clone(),
                             used_star_bait: outcome.used_star_bait,
+                            grade: outcome.grade,
+                            perfect_hook: false,
+                            is_new_species: false,
+                            is_new_record: false,
                         };
                         self.phase_elapsed = 0.0;
                         return Some(outcome);
@@ -204,17 +319,23 @@ impl FishingMachine {
                 None
             }
             FishingPhase::Caught { .. } => {
-                // Celebrate for 1.5s, then cast again seamlessly
-                if self.phase_elapsed >= 1.5 {
-                    self.phase = FishingPhase::Casting;
-                    self.phase_elapsed = 0.0;
-                    self.wait_target_secs = Self::compute_catch_interval(
-                        cfg,
-                        rod_speed_mult,
-                        worm_available,
-                        fast_demo,
-                        rng,
-                    );
+                // Celebrate for 2.0s, then either return to BreakCoffee (manual cast) or cast again seamlessly
+                if self.phase_elapsed >= CAUGHT_CELEBRATION_SECS {
+                    if !is_actively_focusing {
+                        self.manual_cast_active = false;
+                        self.phase = FishingPhase::BreakCoffee;
+                        self.phase_elapsed = 0.0;
+                    } else {
+                        self.phase = FishingPhase::Casting;
+                        self.phase_elapsed = 0.0;
+                        self.wait_target_secs = Self::compute_catch_interval(
+                            cfg,
+                            rod_speed_mult,
+                            worm_available,
+                            fast_demo,
+                            rng,
+                        );
+                    }
                 }
                 None
             }
@@ -233,7 +354,8 @@ impl FishingMachine {
         if self.splash_timer <= 0.0 {
             return None;
         }
-        let progress = 1.0 - (self.splash_timer / 0.4).clamp(0.0, 1.0);
+        let progress = 1.0 - (self.splash_timer / 0.45).clamp(0.0, 1.0);
         Some(((progress * 4.0).floor() as usize).min(3))
     }
 }
+

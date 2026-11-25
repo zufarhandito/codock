@@ -271,6 +271,20 @@ pub fn render_diorama(
     }
 
     if state.fishing.bobber_visible() {
+        if state.fishing.is_biting() {
+            // Animated water-foam bite ripples around dipping bobber
+            let rtick = ((t * 8.0) as i32) % 3;
+            let rad = 5 + rtick * 2;
+            let rcol = if rtick == 0 {
+                palette::HONEY_GLOW
+            } else {
+                palette::WATER_FOAM
+            };
+            fb.fill_rect(bobber_x + 4 - rad, bobber_y + 5, 2, 1, rcol);
+            fb.fill_rect(bobber_x + 3 + rad, bobber_y + 5, 2, 1, rcol);
+            fb.put_pixel(bobber_x + 4 - rad + 1, bobber_y + 6, palette::WATER_FOAM);
+            fb.put_pixel(bobber_x + 3 + rad, bobber_y + 6, palette::WATER_FOAM);
+        }
         fb.blit_sprite(
             assets.get("prop_bobber"),
             bobber_frame,
@@ -331,17 +345,27 @@ pub fn render_diorama(
     }
 
     // -------------------------------------------------------------------------
-    // Layer 9 — Reaction, Celebration VFX & Nighttime Fireflies (FULL BRIGHT)
+    // Layer 9 — Reaction, Interactive Fishing Hitboxes, Celebration VFX & Fireflies
     // -------------------------------------------------------------------------
     if state.fishing.is_biting() {
         let af = ((t * 6.0) as usize) % 2;
         fb.blit_sprite(assets.get("vfx_alert"), af, ox + 68, oy + 12, None);
+        // Optional Quick-Hook hitboxes (clicking !, angler, or bobber during bite window)
+        hits.push(HitRect::new(ox + 22, oy + 54, 24, 20, UiAction::QuickHook));
+        hits.push(HitRect::new(ox + 56, oy + 10, 28, 44, UiAction::QuickHook));
+    } else if state.fishing.phase == FishingPhase::BreakCoffee && !state.meeting_stealth_active {
+        // Optional cozy manual cast by clicking the calm river casting zone while resting
+        hits.push(HitRect::new(ox + 22, oy + 54, 30, 22, UiAction::ManualCast));
     }
 
     if let FishingPhase::Caught {
         sprite_id,
         rarity,
         used_star_bait,
+        grade,
+        perfect_hook,
+        is_new_species,
+        is_new_record,
         ..
     } = &state.fishing.phase
     {
@@ -353,7 +377,15 @@ pub fn render_diorama(
             oy + 8 + float_dy,
             None,
         );
-        if *used_star_bait || rarity == "Uncommon" || rarity == "Rare" || rarity == "Bonus" {
+
+        let high_tier = *perfect_hook
+            || *grade >= 3
+            || *used_star_bait
+            || rarity == "Uncommon"
+            || rarity == "Rare"
+            || rarity == "Mythic"
+            || rarity == "Bonus";
+        if high_tier {
             let spf = ((t * 8.0) as usize) % 4;
             fb.blit_sprite(
                 assets.get("vfx_sparkle"),
@@ -362,6 +394,48 @@ pub fn render_diorama(
                 oy + 2 + float_dy,
                 None,
             );
+            if *perfect_hook || *grade >= 3 || rarity == "Mythic" {
+                let spf2 = (spf + 2) % 4;
+                fb.blit_sprite(
+                    assets.get("vfx_sparkle"),
+                    spf2,
+                    ox + 55,
+                    oy + 10 + float_dy,
+                    None,
+                );
+            }
+        }
+
+        // Crisp celebration micro-badge (HOOK! / NEW! / REC!) + Trophy star pips
+        let badge = if *perfect_hook {
+            Some(("HOOK!", palette::HONEY_GLOW))
+        } else if *is_new_species {
+            Some(("NEW!", palette::AMBER_GOLD))
+        } else if *is_new_record {
+            Some(("REC!", palette::SPROUT_TIP))
+        } else {
+            None
+        };
+        if let Some((lbl, col)) = badge {
+            font::draw_text_outlined(fb, ox + 82, oy + 6 + float_dy, lbl, col, palette::INK_PLUM);
+        }
+        if *grade >= 1 && rarity != "Bonus" {
+            let stars = match *grade {
+                3 => "***",
+                2 => "**",
+                _ => "*",
+            };
+            let star_col = match *grade {
+                3 => palette::HONEY_GLOW,
+                2 => palette::AMBER_GOLD,
+                _ => palette::CREAM_PAPER,
+            };
+            let sy = if badge.is_some() {
+                oy + 15 + float_dy
+            } else {
+                oy + 11 + float_dy
+            };
+            font::draw_text_outlined(fb, ox + 82, sy, stars, star_col, palette::INK_PLUM);
         }
     }
 

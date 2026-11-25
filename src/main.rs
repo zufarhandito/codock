@@ -90,39 +90,38 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     let mut hits = Vec::new();
     let preview_dir = root.join("preview");
 
-    // Seed sample catches for visual inspection without mutating user save
+    // Seed sample catches (including Phase 3A Trophy grades & new species) for visual inspection
     state.save.basket.push(core::state::BasketItem {
         item_id: "fish_carp".to_string(),
         weight_g: 460,
+        grade: 1,
     });
     state.save.basket.push(core::state::BasketItem {
-        item_id: "fish_koi".to_string(),
+        item_id: "fish_trout".to_string(),
         weight_g: 910,
+        grade: 2,
     });
-    state
-        .save
-        .collection
-        .entry("fish_carp".to_string())
-        .or_default()
-        .caught_count = 3;
-    state
-        .save
-        .collection
-        .entry("fish_carp".to_string())
-        .or_default()
-        .max_weight_g = 520;
-    state
-        .save
-        .collection
-        .entry("fish_koi".to_string())
-        .or_default()
-        .caught_count = 1;
-    state
-        .save
-        .collection
-        .entry("fish_koi".to_string())
-        .or_default()
-        .max_weight_g = 910;
+    state.save.basket.push(core::state::BasketItem {
+        item_id: "fish_spirit_koi".to_string(),
+        weight_g: 3120,
+        grade: 3,
+    });
+    for (id, cnt, max_w, best_g) in [
+        ("fish_carp", 4, 620, 2),
+        ("fish_loach", 3, 215, 3),
+        ("fish_bluegill", 2, 380, 2),
+        ("fish_trout", 2, 910, 2),
+        ("fish_eel", 1, 980, 2),
+        ("fish_arowana", 1, 2380, 3),
+        ("fish_turtle", 1, 1850, 2),
+        ("fish_spirit_koi", 1, 3120, 3),
+    ] {
+        let e = state.save.collection.entry(id.to_string()).or_default();
+        e.caught_count = cnt;
+        e.max_weight_g = max_w;
+        e.best_grade = best_g;
+    }
+    state.save.stats.perfect_hooks = 5;
     state.timer.running = true;
     state.tick(0.6);
 
@@ -132,6 +131,23 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_peek_2x.png"));
 
+    // 1b. Phase 3A — Trophy Mythic Catch Celebration (Quick-Hook + *** + sparkles!)
+    state.hovered = false;
+    state.fishing.phase = core::fishing::FishingPhase::Caught {
+        item_id: "fish_spirit_koi".to_string(),
+        sprite_id: "fish_spirit_koi".to_string(),
+        rarity: "Mythic".to_string(),
+        used_star_bait: true,
+        grade: 3,
+        perfect_hook: true,
+        is_new_species: true,
+        is_new_record: false,
+    };
+    state.fishing.phase_elapsed = 0.7;
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_catch_trophy_2x.png"));
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+
     // 2. Expanded Tab 1 (Focus & Local Tasks)
     state.ui_mode = UiMode::Expanded;
     state.active_tab = ActiveTab::FocusTasks;
@@ -139,15 +155,21 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_focus_2x.png"));
 
-    // 3. Expanded Tab 2 (Basket & Market)
+    // 3. Expanded Tab 2 (Basket & Market with Trophy Stars)
     state.active_tab = ActiveTab::BasketMarket;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_market_2x.png"));
 
-    // 4. Expanded Tab 3 (Log & Settings)
+    // 4. Expanded Tab 3 (Fishpedia Page 1 & Page 2 + Settings)
     state.active_tab = ActiveTab::LogSettings;
+    state.log_page = 0;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_log_2x.png"));
+
+    state.log_page = 1;
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_tab_log_p2_2x.png"));
+    state.log_page = 0;
 
     // 5. Phase 2A — Tab 4 Profile (Guest / Logged-Out)
     state.sync_ui.mock_mode = true;
@@ -362,6 +384,7 @@ mod tests {
         save.basket.push(core::state::BasketItem {
             item_id: "fish_golden_carp".to_string(),
             weight_g: 1540,
+            grade: 2,
         });
 
         let tmp = std::env::temp_dir().join("codock_test_roundtrip_save.json");
@@ -377,8 +400,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            41,
-            "All 41 modular MVP sprites (including jumping fish & mascot frog Si Kodock) must load"
+            48,
+            "All 48 modular sprites (12 fish species + scenery + wildlife + UI) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -734,5 +757,129 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    // =========================================================================
+    // Build 3 Phase 3A Tests — Species Expansion, Trophy Grades, Quick-Hook & Manual Cast
+    // =========================================================================
+
+    #[test]
+    fn test_trophy_grade_computation_and_sell_pricing() {
+        let cfg = GameConfig::embedded_default();
+        assert_eq!(cfg.items.len(), 13, "12 fish + 1 Message Bottle expected");
+        assert_eq!(cfg.fish_items().len(), 12);
+
+        let carp = cfg.find_item("fish_carp").unwrap(); // 280..780g (span 500)
+        assert_eq!(FishingMachine::compute_grade(carp, 280), 1);
+        assert_eq!(FishingMachine::compute_grade(carp, 579), 1);
+        assert_eq!(FishingMachine::compute_grade(carp, 580), 2); // 60%
+        assert_eq!(FishingMachine::compute_grade(carp, 704), 2);
+        assert_eq!(FishingMachine::compute_grade(carp, 705), 3); // 85% Trophy!
+
+        let bottle = cfg.find_item("loot_bottle").unwrap();
+        assert_eq!(FishingMachine::compute_grade(bottle, 260), 1);
+
+        // 3-star Trophy sells for 1.6x base, stacked with +30% daily featured bonus
+        let base_spirit = cfg.find_item("fish_spirit_koi").unwrap().base_price;
+        assert_eq!(
+            economy::sell_price_with_grade("fish_spirit_koi", 1, "fish_carp", &cfg),
+            base_spirit
+        );
+        assert_eq!(
+            economy::sell_price_with_grade("fish_spirit_koi", 2, "fish_carp", &cfg),
+            ((base_spirit as f64) * 1.25).round() as u32
+        );
+        assert_eq!(
+            economy::sell_price_with_grade("fish_spirit_koi", 3, "fish_carp", &cfg),
+            ((base_spirit as f64) * 1.6).round() as u32
+        );
+
+        // Backward-compatible deserialization when legacy BasketItem lacks `grade`
+        let legacy: core::state::BasketItem =
+            serde_json::from_str(r#"{"item_id":"fish_carp","weight_g":400}"#).unwrap();
+        assert_eq!(legacy.effective_grade(), 1);
+    }
+
+    #[test]
+    fn test_optional_quick_hook_bonus_and_passive_autofish() {
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg.clone(), SaveData::default(), true, Locale::En);
+        state.save.coins = 50;
+        state.timer.running = true;
+
+        // Drive state machine into Reeling (bite window)
+        for _ in 0..40 {
+            state.tick(0.35);
+            if state.fishing.is_biting() {
+                break;
+            }
+        }
+        assert!(state.fishing.is_biting(), "Auto-fishing must reach bite window");
+
+        // Case A: User clicks Quick-Hook -> immediate catch + +5C bonus + perfect_hook counter
+        let hooked = state.trigger_quick_hook();
+        assert!(hooked);
+        assert_eq!(state.save.stats.perfect_hooks, 1);
+        assert!(state.save.coins >= 55, "Perfect Hook must grant +5C bonus");
+        assert_eq!(state.save.basket.len(), 1);
+        assert!(matches!(
+            state.fishing.phase,
+            core::fishing::FishingPhase::Caught {
+                perfect_hook: true,
+                is_new_species: true,
+                ..
+            }
+        ));
+
+        // Case B: User ignores `!` -> passive auto-fishing still catches cleanly after 2.2s!
+        let mut passive_caught = false;
+        for _ in 0..80 {
+            state.tick(0.35);
+            if state.save.basket.len() >= 2 {
+                passive_caught = true;
+                break;
+            }
+        }
+        assert!(passive_caught, "Ignoring bite must still auto-catch stress-free");
+        assert_eq!(state.save.stats.perfect_hooks, 1);
+    }
+
+    #[test]
+    fn test_manual_break_cast_and_new_time_of_day_species_weights() {
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg.clone(), SaveData::default(), true, Locale::En);
+        assert!(!state.timer.running);
+        assert_eq!(state.fishing.phase, core::fishing::FishingPhase::BreakCoffee);
+
+        // Meeting Stealth blocks manual cast politely
+        state.meeting_stealth_active = true;
+        assert!(!state.trigger_manual_cast());
+        state.meeting_stealth_active = false;
+
+        // Relaxed manual cast plays full cycle and returns to BreakCoffee afterward
+        assert!(state.trigger_manual_cast());
+        assert_eq!(state.fishing.phase, core::fishing::FishingPhase::Casting);
+        for _ in 0..50 {
+            state.tick(0.25);
+        }
+        assert_eq!(state.save.basket.len(), 1, "Manual cast must land 1 fish");
+        assert_eq!(
+            state.fishing.phase,
+            core::fishing::FishingPhase::BreakCoffee,
+            "After manual catch celebration, angler returns to BreakCoffee"
+        );
+
+        // Verify new time-of-day species niches
+        let morn = FishingMachine::effective_weights(&cfg, TimeOfDay::Morning, 0.0);
+        let day = FishingMachine::effective_weights(&cfg, TimeOfDay::Day, 0.0);
+        let eve = FishingMachine::effective_weights(&cfg, TimeOfDay::Evening, 0.0);
+        let night = FishingMachine::effective_weights(&cfg, TimeOfDay::Night, 0.0);
+        let get_w = |tbl: &[(&core::config::ItemDef, f64)], id: &str| {
+            tbl.iter().find(|(it, _)| it.id == id).unwrap().1
+        };
+        assert!(get_w(&day, "fish_bluegill") > get_w(&night, "fish_bluegill"));
+        assert!(get_w(&morn, "fish_trout") > get_w(&day, "fish_trout"));
+        assert!(get_w(&night, "fish_eel") > get_w(&day, "fish_eel"));
+        assert!(get_w(&eve, "fish_arowana") > get_w(&day, "fish_arowana"));
     }
 }

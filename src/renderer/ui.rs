@@ -61,6 +61,9 @@ pub enum UiAction {
     ToggleMockOffline,
     ToggleSyncSetting(SyncSettingKind),
     ToggleAvatarMascot,
+    QuickHook,
+    ManualCast,
+    CycleLogPage(i32),
 }
 
 #[derive(Debug, Clone)]
@@ -818,16 +821,40 @@ fn render_tab_market(
             fb.blit_sprite(assets.get(sprite_id), 0, 12, ry + 2, None);
 
             let name = state.item_display_name(&item.item_id);
-            let price =
-                economy::sell_price_for_item(&item.item_id, &state.featured_fish_id, &state.cfg);
+            let grade = item.effective_grade();
+            let price = economy::sell_price_with_grade(
+                &item.item_id,
+                grade,
+                &state.featured_fish_id,
+                &state.cfg,
+            );
             let bonus_mark = if item.item_id == state.featured_fish_id {
                 "+"
             } else {
                 ""
             };
             font::draw_text_clipped(fb, 30, ry + 3, w_row - 60, name, palette::INK_PLUM);
+            let is_fish = state
+                .cfg
+                .find_item(&item.item_id)
+                .map(|i| i.is_fish)
+                .unwrap_or(true);
             let sub = format!("{}g", item.weight_g);
             font::draw_text(fb, 30, ry + 11, &sub, palette::MUTED_STONE);
+            if is_fish {
+                let stars = match grade {
+                    3 => "***",
+                    2 => "**",
+                    _ => "*",
+                };
+                let star_col = match grade {
+                    3 => palette::TERRACOTTA,
+                    2 => palette::CEDAR_BASE,
+                    _ => palette::MUTED_STONE,
+                };
+                let sx = 30 + font::measure_text(&sub) + 4;
+                font::draw_text(fb, sx, ry + 11, stars, star_col);
+            }
             let price_str = format!("{}{}C", bonus_mark, price);
             font::draw_text(
                 fb,
@@ -1062,6 +1089,28 @@ fn render_tab_market(
     }
 }
 
+fn rarity_color(rarity: &str) -> [u8; 4] {
+    match rarity {
+        "Common" => palette::PINE_BASE,
+        "Uncommon" => palette::DENIM_COZY,
+        "Rare" => palette::TERRACOTTA,
+        "Mythic" => palette::SOFT_BERRY,
+        "Bonus" => palette::OAK_WARM,
+        _ => palette::BARK_DARK,
+    }
+}
+
+fn time_bonus_hint(time_bonus: &str) -> &'static str {
+    match time_bonus {
+        "morning_10" | "morning_20" => "MORN",
+        "day_15" => "DAY",
+        "evening_25" => "EVE",
+        "night_15" | "night_25" => "NIGHT",
+        "luck_boosted" | "luck_strong" => "LUCK+",
+        _ => "ANY",
+    }
+}
+
 fn render_tab_log(
     fb: &mut Framebuffer,
     assets: &AssetBank,
@@ -1070,39 +1119,118 @@ fn render_tab_log(
 ) {
     let s = i18n::strings(state.locale);
 
-    font::draw_text(fb, 10, 29, s.log_title, palette::CEDAR_BASE);
+    let total_items = state.cfg.items.len();
+    let discovered = state.discovered_species_count();
+    let hdr = format!("{} {}/{}", s.log_title, discovered, total_items);
+    font::draw_text_clipped(fb, 10, 29, 140, &hdr, palette::CEDAR_BASE);
 
-    for (idx, item) in state.cfg.items.iter().take(6).enumerate() {
+    let total_pages = state.log_page_count();
+    let page = state.log_page.min(total_pages.saturating_sub(1));
+    if total_pages > 1 {
+        draw_button(
+            fb,
+            152,
+            27,
+            14,
+            11,
+            "<",
+            palette::PARCHMENT_MID,
+            palette::INK_PLUM,
+            hits,
+            UiAction::CycleLogPage(-1),
+        );
+        let pg_lbl = format!("{}/{}", page + 1, total_pages);
+        let pg_w = font::measure_text(&pg_lbl);
+        font::draw_text(fb, 168 + ((22 - pg_w) / 2).max(0), 29, &pg_lbl, palette::BARK_DARK);
+        draw_button(
+            fb,
+            192,
+            27,
+            14,
+            11,
+            ">",
+            palette::PARCHMENT_MID,
+            palette::INK_PLUM,
+            hits,
+            UiAction::CycleLogPage(1),
+        );
+    }
+
+    let start = page * 6;
+    for (idx, item) in state.cfg.items.iter().skip(start).take(6).enumerate() {
         let col = (idx % 2) as i32;
         let row = (idx / 2) as i32;
         let cx = 10 + col * 100;
         let cy = 40 + row * 33;
 
-        fb.fill_rect(cx, cy, 96, 30, palette::PARCHMENT_MID);
-        fb.stroke_rect(cx, cy, 96, 30, palette::CEDAR_BASE);
-
         let entry = state.save.collection.get(&item.id);
         let caught = entry.map(|e| e.caught_count > 0).unwrap_or(false);
+        let best_grade = entry.map(|e| e.best_grade).unwrap_or(0);
+        let card_bg = if caught && best_grade >= 3 {
+            palette::SAND_HIGHLIGHT
+        } else {
+            palette::PARCHMENT_MID
+        };
+        fb.fill_rect(cx, cy, 96, 30, card_bg);
+        fb.stroke_rect(cx, cy, 96, 30, palette::CEDAR_BASE);
+
         let sheet = assets.get(&item.sprite_id);
 
         if caught {
             fb.blit_sprite(sheet, 0, cx + 3, cy + 7, None);
             let name = state.item_display_name(&item.id);
-            font::draw_text_clipped(fb, cx + 22, cy + 4, 72, name, palette::INK_PLUM);
+            font::draw_text_clipped(fb, cx + 22, cy + 3, 71, name, palette::INK_PLUM);
             if let Some(e) = entry {
-                font::draw_text(
+                font::draw_text_clipped(
                     fb,
                     cx + 22,
-                    cy + 13,
-                    &format!("x{} max{}g", e.caught_count, e.max_weight_g),
+                    cy + 12,
+                    71,
+                    &format!("x{} {}g", e.caught_count, e.max_weight_g),
                     palette::BARK_DARK,
                 );
             }
-            font::draw_text(fb, cx + 22, cy + 21, &item.rarity, palette::PINE_BASE);
+            font::draw_text_clipped(
+                fb,
+                cx + 22,
+                cy + 21,
+                48,
+                &item.rarity,
+                rarity_color(&item.rarity),
+            );
+            if item.is_fish {
+                let g = best_grade.clamp(1, 3);
+                let stars = match g {
+                    3 => "***",
+                    2 => "**",
+                    _ => "*",
+                };
+                let scol = if g >= 3 {
+                    palette::TERRACOTTA
+                } else {
+                    palette::BARK_DARK
+                };
+                let sw = font::measure_text(stars);
+                font::draw_text(fb, cx + 93 - sw, cy + 21, stars, scol);
+            }
         } else {
             fb.blit_sprite_silhouette(sheet, 0, cx + 3, cy + 7, palette::DEEP_SLATE);
-            font::draw_text(fb, cx + 22, cy + 7, "???", palette::MUTED_STONE);
-            font::draw_text(fb, cx + 22, cy + 17, &item.rarity, palette::MUTED_STONE);
+            font::draw_text(fb, cx + 22, cy + 4, "???", palette::MUTED_STONE);
+            font::draw_text_clipped(
+                fb,
+                cx + 22,
+                cy + 13,
+                71,
+                &item.rarity,
+                rarity_color(&item.rarity),
+            );
+            font::draw_text(
+                fb,
+                cx + 22,
+                cy + 21,
+                time_bonus_hint(&item.time_bonus),
+                palette::CEDAR_BASE,
+            );
         }
     }
 
@@ -1176,20 +1304,22 @@ fn render_tab_log(
 
     fb.fill_rect(218, 116, 130, 24, palette::PARCHMENT_MID);
     fb.stroke_rect(218, 116, 130, 24, palette::CEDAR_BASE);
-    font::draw_text(
+    font::draw_text_clipped(
         fb,
         222,
         120,
+        122,
         &format!("{}: {}m", s.mins_lbl, state.save.stats.total_focus_minutes),
         palette::INK_PLUM,
     );
-    font::draw_text(
+    font::draw_text_clipped(
         fb,
         222,
         130,
+        122,
         &format!(
-            "{}: {}",
-            s.sessions_lbl, state.save.stats.completed_sessions
+            "{}:{} | Hook:{}",
+            s.sessions_lbl, state.save.stats.completed_sessions, state.save.stats.perfect_hooks
         ),
         palette::BARK_DARK,
     );
@@ -1265,10 +1395,12 @@ fn render_companion_card(
         font::draw_text(fb, 14, 207, s.bottle_lbl, palette::DENIM_COZY);
         font::draw_text_clipped(fb, 14, 218, 152, quote, palette::INK_PLUM);
     } else {
-        let hint = if state.timer.is_actively_focusing() {
+        let hint = if state.fishing.is_biting() {
+            "Bite! Click ! for bonus"
+        } else if state.timer.is_actively_focusing() {
             "Auto-fishing active..."
         } else {
-            "Start focus to cast!"
+            "Click river or Start!"
         };
         font::draw_text_clipped(fb, 14, 213, 152, hint, palette::MUTED_STONE);
     }
@@ -1460,6 +1592,15 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::ToggleAvatarMascot => {
             state.save.settings.avatar_use_mascot = !state.save.settings.avatar_use_mascot;
             state.dirty_save = true;
+        }
+        UiAction::QuickHook => {
+            state.trigger_quick_hook();
+        }
+        UiAction::ManualCast => {
+            state.trigger_manual_cast();
+        }
+        UiAction::CycleLogPage(delta) => {
+            state.cycle_log_page(delta);
         }
     }
     cmds

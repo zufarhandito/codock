@@ -1,4 +1,4 @@
-"""Hand-crafted pixel art for Fish (5), Props/Bait (5), VFX (6), and UI Kit (2)."""
+"""Hand-crafted pixel art for Fish (12), Props/Bait (5), VFX (6), and UI Kit (2)."""
 
 from __future__ import annotations
 from typing import List
@@ -164,6 +164,235 @@ def make_fish_golden_carp() -> Canvas:
     c.put(14, 6, "honey_glow")
     c.put(13, 9, "amber_gold")
     return c
+
+
+def make_fish_loach() -> Canvas:
+    """Slender River Loach (Ikan Seluang): darting silver-cream minnow with shallow-river stripe."""
+    grid = [
+        "................",
+        "................",
+        "................",
+        "................",
+        "......KKKK......",
+        "...KKKwwwwKK..KK",
+        "..KwwWWWWWWwKKWK",
+        ".KwKWWPPPPPPwWWK",
+        "KwwWPPrrrrrPPwK.",
+        ".KPPPPPNNNNPPWK.",
+        "..KKPNNNNNPPKKWK",
+        "....KKKKKKKK..KK",
+        "................",
+        "................",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    c.put(3, 7, "ink_plum")
+    c.put(4, 6, "cream_paper")
+    c.put(13, 7, "river_shallow")
+    c.put(13, 9, "river_shallow")
+    return c
+
+
+def make_fish_bluegill() -> Canvas:
+    """Sunlit Bluegill (Ikan Sepat): tall round panfish with blue-teal bars and warm amber belly."""
+    grid = [
+        "................",
+        ".....KKKKKK.....",
+        "....KrwrwrwK....",
+        "...KrwWwrWwrK.KK",
+        "..KrwWwrrWwrrKAK",
+        ".KrKwWrwwrWrrKAK",
+        ".KrwKwrrwwrwrAAK",
+        "KrwWTrwrwwrwrAAK",
+        ".KwWAArrwrwrAAK.",
+        "..KAAAArrAAAKAK.",
+        "...KAAHHAAAK.KK.",
+        "....KKAAAKK.....",
+        ".....KKKKK......",
+        "................",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    c.put(3, 5, "ink_plum")
+    c.put(4, 5, "cream_paper")
+    c.put(5, 7, "terracotta")  # distinctive gill spot
+    c.put(13, 6, "amber_gold")
+    c.put(14, 7, "oak_warm")
+    return c
+
+
+def make_fish_trout() -> Canvas:
+    """Morning Trout: spotted pine-sage back, rainbow coral/berry stripe, cream belly."""
+    grid = [
+        "................",
+        "................",
+        "......KKKK......",
+        ".....KGGGGK...KK",
+        "...KKGLgLLGKKKGK",
+        "..KGLgLLlLgGKKLK",
+        ".KGLKLLLLLLgLKLK",
+        "KGfKffEffEffEfGK",
+        ".KffPPffEffPPfGK",
+        "..KPPPPPPPPPKKLK",
+        "...KKppppppKKKGK",
+        ".....KppKK....KK",
+        "......KK........",
+        "................",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    c.put(3, 6, "ink_plum")
+    c.put(4, 5, "cream_paper")
+    c.put(6, 5, "moss_shadow")
+    c.put(9, 5, "moss_shadow")
+    c.put(11, 6, "sprout_tip")
+    return c
+
+
+def make_fish_eel() -> Canvas:
+    """Lantern Eel (Belut Lentera): sleek sinuous S-wave eel with glowing amber lantern spots."""
+    grid = [
+        "................",
+        "................",
+        "................",
+        "................",
+        ".......KKKKK....",
+        "......KRRRRRK...",
+        ".KKKKKRRrAHRRK..",
+        "KRHKKRRrKKRRrRK.",
+        "KRRRRRrK..KRRrKK",
+        ".KKKKKK....KRAHK",
+        "............KKRK",
+        ".............KK.",
+        "................",
+        "................",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    c.put(2, 7, "honey_glow")   # bright glowing eye
+    c.put(3, 7, "ink_plum")
+    c.put(5, 7, "amber_gold")   # first lantern spot near neck
+    c.put(9, 6, "amber_gold")   # mid-crest lantern spot
+    c.put(10, 6, "honey_glow")
+    c.put(13, 9, "amber_gold")  # tail lantern spot
+    c.put(14, 9, "honey_glow")
+    c.put(8, 4, "river_shallow")  # subtle dorsal crest glint
+    return c
+
+
+def make_fish_arowana() -> Canvas:
+    """Silver Arowana (Arwana Perak): regal elongated dragon-fish with metallic scales & berry fins."""
+    grid = [
+        "................",
+        "................",
+        "................",
+        "......KKKKKK....",
+        "..KKKKfEfEfEKK.K",
+        ".KWwKWPPPPPPwKKK",
+        "KWWwKWWwWPwWPwEK",
+        "KPPWWPWwWPwWPPfK",
+        ".KKPPWWPPPPWPPKK",
+        "...KKfEfEfEfKK.K",
+        ".....KKKKKKK....",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    # Upturned dragon jaw with twin golden barbels
+    c.put(0, 7, "amber_gold")
+    c.put(1, 8, "amber_gold")
+    # Crisp eye & metallic dragon scale glints
+    c.put(3, 6, "ink_plum")
+    c.put(4, 5, "cream_paper")
+    c.put(7, 6, "river_shallow")
+    c.put(10, 6, "river_shallow")
+    # Sweeping berry-coral tail fan
+    c.put(14, 5, "soft_berry")
+    c.put(15, 5, "ink_plum")
+    c.put(15, 6, "coral_fish")
+    c.put(15, 7, "coral_fish")
+    c.put(14, 8, "soft_berry")
+    c.put(15, 8, "ink_plum")
+    c.put(14, 9, "ink_plum")
+    return c
+
+
+def make_fish_turtle() -> Canvas:
+    """Jade River Turtle (Kura Giok): domed hexagonal jade shell with cozy head & flippers."""
+    grid = [
+        "................",
+        "................",
+        "......KKKKK.....",
+        ".....KGLlLGK....",
+        "....KGLgLgLGK...",
+        ".KKKGLgLLLgLGK..",
+        "KLlKGGgLLLgGGGK.",
+        "KLLKllLLLLLlllKK",
+        "KLLKKKKggggKKKK.",
+        ".KKKNNNNNNNNNK..",
+        "...KLLKNNKKLLK..",
+        "..KLLK.KK..KLLK.",
+        "..KKK.......KKK.",
+        "................",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    # Cute dark eye + happy cheek highlight
+    c.put(2, 6, "ink_plum")
+    c.put(1, 6, "sprout_tip")
+    # Crisp hexagonal shell highlights
+    c.put(7, 4, "sprout_tip")
+    c.put(9, 4, "sprout_tip")
+    c.put(8, 6, "sage_leaf")
+    c.put(13, 7, "pine_base")  # tiny tail
+    return c
+
+
+def make_fish_spirit_koi() -> Canvas:
+    """Mythic River Spirit Koi: luminous water-foam & cream body, berry/gold markings, veil tail."""
+    grid = [
+        "....H...........",
+        "......KKKK...KK.",
+        ".....KWWWWK.KWHK",
+        "...KKWWEEWWKKWWK",
+        "..KWWPEEPPWWKWHK",
+        ".KWKWPPPHHPWKPPK",
+        ".KWWKWPPHHPPKWPK",
+        ".KWWPWEEPPWWKHHK",
+        "..KWWPWEEWWWKWWK",
+        "...KKWWPPWWK.KPK",
+        ".....KWHWK...KHK",
+        "......KKK.....KK",
+        "...........H....",
+        "................",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    c.put(3, 5, "ink_plum")
+    c.put(4, 4, "cream_paper")
+    c.put(8, 5, "honey_glow")
+    c.put(9, 5, "amber_gold")
+    c.put(13, 3, "soft_berry")
+    c.put(14, 7, "honey_glow")
+    c.put(1, 10, "honey_glow")  # floating spirit wisp
+    return c
+
 
 
 # =============================================================================

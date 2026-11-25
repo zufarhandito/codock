@@ -1,4 +1,4 @@
-"""Master generator for all 41 Codock modular pixel art PNG assets."""
+"""Master generator for all 48 Codock modular pixel art PNG assets."""
 
 from __future__ import annotations
 from pathlib import Path
@@ -22,6 +22,13 @@ from art_fish_props import (
     make_fish_snakehead,
     make_fish_koi,
     make_fish_golden_carp,
+    make_fish_loach,
+    make_fish_bluegill,
+    make_fish_trout,
+    make_fish_eel,
+    make_fish_arowana,
+    make_fish_turtle,
+    make_fish_spirit_koi,
     make_prop_bobber,
     make_prop_lantern,
     make_bait_worm,
@@ -73,12 +80,19 @@ ASSET_BUILDERS = {
     "sprites/rods/rod_twig_32x32.png": make_rod_twig,
     "sprites/rods/rod_wooden_32x32.png": make_rod_wooden,
     "sprites/rods/rod_bamboo_32x32.png": make_rod_bamboo,
-    # B. Fish
+    # B. Fish (12 species)
     "sprites/fish/fish_carp_16x16.png": make_fish_carp,
     "sprites/fish/fish_catfish_16x16.png": make_fish_catfish,
     "sprites/fish/fish_snakehead_16x16.png": make_fish_snakehead,
     "sprites/fish/fish_koi_16x16.png": make_fish_koi,
     "sprites/fish/fish_golden_carp_16x16.png": make_fish_golden_carp,
+    "sprites/fish/fish_loach_16x16.png": make_fish_loach,
+    "sprites/fish/fish_bluegill_16x16.png": make_fish_bluegill,
+    "sprites/fish/fish_trout_16x16.png": make_fish_trout,
+    "sprites/fish/fish_eel_16x16.png": make_fish_eel,
+    "sprites/fish/fish_arowana_16x16.png": make_fish_arowana,
+    "sprites/fish/fish_turtle_16x16.png": make_fish_turtle,
+    "sprites/fish/fish_spirit_koi_16x16.png": make_fish_spirit_koi,
     # C. Boat
     "sprites/boats/boat_starter_bob_48x24.png": make_boat_starter_bob,
     # D. Modular Scenery & Animated Foliage
