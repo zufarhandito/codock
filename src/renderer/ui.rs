@@ -42,6 +42,7 @@ pub enum UiAction {
     OpenMeetLink(String),
     StartEventFocus(String),
     OpenAlmanac,
+    QuickNewEvent,
     SelectBasket(usize),
     ScrollBasket(i32),
     SellOne,
@@ -388,7 +389,19 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
 
         render_tasks_subview(fb, state, s, hits);
     } else {
-        font::draw_text_clipped(fb, 114, 49, 166, "Today & Tomorrow", palette::CEDAR_BASE);
+        font::draw_text_clipped(fb, 114, 49, 122, "Today & Tomorrow", palette::CEDAR_BASE);
+        draw_button(
+            fb,
+            240,
+            47,
+            40,
+            11,
+            "+ EV",
+            palette::SAGE_LEAF,
+            palette::INK_PLUM,
+            hits,
+            UiAction::QuickNewEvent,
+        );
         draw_button(
             fb,
             284,
@@ -1328,8 +1341,10 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::StartEventFocus(local_id) => {
             state.start_focus_for_event(&local_id);
         }
-        UiAction::OpenAlmanac => {
-            state.set_toast("Angler's Almanac 720x480: Phase 2B!");
+        UiAction::OpenAlmanac | UiAction::QuickNewEvent => {
+            if state.sync_ui.is_connected() {
+                cmds.push(SyncCommand::SyncNow);
+            }
         }
         UiAction::SelectBasket(idx) => {
             if idx < state.save.basket.len() {

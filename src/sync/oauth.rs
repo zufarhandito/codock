@@ -56,23 +56,37 @@ impl GoogleOAuthConfig {
         }
 
         let cfg_path = resource_root.join("config").join("google_oauth.json");
-        let raw = std::fs::read_to_string(&cfg_path).map_err(|_| {
-            format!(
-                "Missing {}. Copy config/google_oauth.example.json or run with --mock-google.",
-                cfg_path.display()
-            )
-        })?;
-        let mut parsed: GoogleOAuthConfig =
-            serde_json::from_str(&raw).map_err(|e| format!("Invalid google_oauth.json: {e}"))?;
-        parsed.client_id = parsed.client_id.trim().to_string();
-        if parsed.client_id.is_empty() || parsed.client_id.contains("YOUR_DESKTOP_CLIENT_ID") {
-            return Err("Set real client_id in config/google_oauth.json".to_string());
+        if let Ok(raw) = std::fs::read_to_string(&cfg_path) {
+            let mut parsed: GoogleOAuthConfig = serde_json::from_str(&raw)
+                .map_err(|e| format!("Invalid google_oauth.json: {e}"))?;
+            parsed.client_id = parsed.client_id.trim().to_string();
+            if parsed.client_id.is_empty() || parsed.client_id.contains("YOUR_DESKTOP_CLIENT_ID") {
+                return Err("Set real client_id in config/google_oauth.json".to_string());
+            }
+            parsed.client_secret = parsed
+                .client_secret
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty() && !s.contains("OPTIONAL_DESKTOP_CLIENT_SECRET"));
+            return Ok(parsed);
         }
-        parsed.client_secret = parsed
-            .client_secret
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty() && !s.contains("OPTIONAL_DESKTOP_CLIENT_SECRET"));
-        Ok(parsed)
+
+        if let Some(baked_id) = option_env!("CODOCK_GOOGLE_CLIENT_ID") {
+            let trimmed = baked_id.trim();
+            if !trimmed.is_empty() && !trimmed.contains("YOUR_DESKTOP_CLIENT_ID") {
+                let secret = option_env!("CODOCK_GOOGLE_CLIENT_SECRET")
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty() && !s.contains("OPTIONAL_DESKTOP_CLIENT_SECRET"));
+                return Ok(Self {
+                    client_id: trimmed.to_string(),
+                    client_secret: secret,
+                });
+            }
+        }
+
+        Err(format!(
+            "Missing {}. Copy config/google_oauth.example.json or run with --mock-google.",
+            cfg_path.display()
+        ))
     }
 }
 

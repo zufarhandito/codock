@@ -1,4 +1,5 @@
 pub mod account_ui;
+pub mod almanac_ui;
 pub mod font;
 pub mod palette;
 pub mod scene;

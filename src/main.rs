@@ -187,6 +187,50 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.focus_sub_view = FocusSubView::Tasks;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_gtasks_2x.png"));
+
+    // 9. Phase 2B — Angler's Almanac (Month Grid, Week Schedule, Event Editor Modal)
+    let today = chrono::Local::now().date_naive();
+    state
+        .save
+        .focus_stamps
+        .insert(today.format("%Y-%m-%d").to_string(), 3);
+    state.save.focus_stamps.insert(
+        (today - chrono::Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string(),
+        1,
+    );
+    state.save.focus_stamps.insert(
+        (today - chrono::Duration::days(3))
+            .format("%Y-%m-%d")
+            .to_string(),
+        2,
+    );
+
+    let mut almanac = renderer::almanac_ui::AlmanacState::new(2);
+    let mut almanac_fb = Framebuffer::new(
+        renderer::almanac_ui::ALMANAC_W,
+        renderer::almanac_ui::ALMANAC_H,
+    );
+    let mut almanac_hits = Vec::new();
+
+    // 9a. Month View
+    almanac.view = renderer::almanac_ui::AlmanacView::Month;
+    renderer::almanac_ui::render_almanac(&mut almanac_fb, assets, state, &almanac, &mut almanac_hits);
+    save_fb_png_2x(&almanac_fb, &preview_dir.join("rust_almanac_month_2x.png"));
+
+    // 9b. Week View (scroll to include current mock events neatly)
+    almanac.view = renderer::almanac_ui::AlmanacView::Week;
+    let now_h = chrono::Timelike::hour(&chrono::Local::now());
+    almanac.week_start_hour = now_h.saturating_sub(2).min(13);
+    renderer::almanac_ui::render_almanac(&mut almanac_fb, assets, state, &almanac, &mut almanac_hits);
+    save_fb_png_2x(&almanac_fb, &preview_dir.join("rust_almanac_week_2x.png"));
+
+    // 9c. Event Editor Modal (editing the mock Team Standup with Google Meet + Recurring flag)
+    almanac.view = renderer::almanac_ui::AlmanacView::Month;
+    almanac.open_edit_event(state, "gcal:work@codock.dev:mock_ev_2");
+    renderer::almanac_ui::render_almanac(&mut almanac_fb, assets, state, &almanac, &mut almanac_hits);
+    save_fb_png_2x(&almanac_fb, &preview_dir.join("rust_almanac_editor_2x.png"));
 }
 
 #[cfg(test)]
@@ -564,5 +608,131 @@ mod tests {
 
         // Verify email masking for Meeting Stealth mode
         assert_eq!(mask_email("angler@gmail.com"), "a***@gmail.com");
+    }
+
+    #[test]
+    fn test_almanac_calendar_math_and_event_draft_validation() {
+        use crate::renderer::almanac_ui::{
+            build_event_row_from_draft, days_in_month, month_grid_dates, week_dates_for,
+            EditorField, EventEditorDraft,
+        };
+        use chrono::{Datelike, NaiveDate, Weekday};
+
+        assert_eq!(days_in_month(2024, 2), 29); // leap year
+        assert_eq!(days_in_month(2026, 2), 28);
+        assert_eq!(days_in_month(2026, 11), 30);
+
+        let grid = month_grid_dates(2026, 11);
+        assert_eq!(grid.len(), 42);
+        assert_eq!(grid[0].weekday(), Weekday::Sun);
+        assert_eq!(grid[0], NaiveDate::from_ymd_opt(2026, 11, 1).unwrap());
+
+        let wk = week_dates_for(NaiveDate::from_ymd_opt(2026, 11, 25).unwrap());
+        assert_eq!(wk[0], NaiveDate::from_ymd_opt(2026, 11, 22).unwrap());
+        assert_eq!(wk[6], NaiveDate::from_ymd_opt(2026, 11, 28).unwrap());
+
+        let mut draft = EventEditorDraft {
+            is_new: true,
+            local_id: "local:ev:1".to_string(),
+            google_event_id: None,
+            recurring_event_id: None,
+            etag: None,
+            hangout_link: None,
+            calendar_id: "primary".to_string(),
+            read_only: false,
+            title: "   ".to_string(),
+            date_str: "2026-11-25".to_string(),
+            all_day: false,
+            start_time: "09:00".to_string(),
+            end_time: "10:00".to_string(),
+            description: "Notes".to_string(),
+            focused_field: EditorField::Title,
+        };
+        assert!(build_event_row_from_draft(&draft, "sub1").is_err());
+
+        draft.title = "Deep Focus".to_string();
+        draft.end_time = "08:30".to_string();
+        assert!(build_event_row_from_draft(&draft, "sub1").is_err());
+
+        draft.end_time = "10:30".to_string();
+        let ev = build_event_row_from_draft(&draft, "sub1").unwrap();
+        assert_eq!(ev.summary, "Deep Focus");
+        assert!(!ev.is_all_day);
+        assert!(ev.start_iso.starts_with("2026-11-25T09:00"));
+        assert!(ev.end_iso.starts_with("2026-11-25T10:30"));
+
+        draft.all_day = true;
+        let all_day_ev = build_event_row_from_draft(&draft, "sub1").unwrap();
+        assert!(all_day_ev.is_all_day);
+        assert_eq!(all_day_ev.start_iso, "2026-11-25");
+        assert_eq!(all_day_ev.end_iso, "2026-11-26");
+    }
+
+    #[test]
+    fn test_almanac_recurring_event_confirm_and_visibility_toggle() {
+        use crate::renderer::almanac_ui::{
+            apply_almanac_action, AlmanacAction, AlmanacModal, AlmanacState,
+        };
+        use crate::sync::SyncCommand;
+
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        let mock = sync::mock::MockGoogleBackend::new();
+        state.sync_ui.account = Some(sync::GoogleAccountView {
+            sub: sync::mock::MOCK_SUB.to_string(),
+            email: "angler@example.com".to_string(),
+            display_name: "Codock Angler".to_string(),
+            granted_scopes: sync::oauth::GrantedScopes::full_mock(),
+            avatar_rgba_24x24: None,
+            last_sync_at: None,
+        });
+        state.sync_ui.calendars = mock.calendars;
+        state.sync_ui.events = mock.events;
+
+        let mut almanac = AlmanacState::new(2);
+
+        // Toggle visibility of Work calendar -> emits ToggleCalendarVisible
+        let vis_out = apply_almanac_action(
+            &mut state,
+            &mut almanac,
+            AlmanacAction::ToggleCalendar("work@codock.dev".to_string()),
+        );
+        assert!(matches!(
+            vis_out.commands.first(),
+            Some(SyncCommand::ToggleCalendarVisible {
+                calendar_id,
+                visible: false
+            }) if calendar_id == "work@codock.dev"
+        ));
+
+        // Open recurring event (mock_ev_2) and click Save -> must prompt RecurringConfirm first!
+        almanac.open_edit_event(&state, "gcal:work@codock.dev:mock_ev_2");
+        let save_out = apply_almanac_action(&mut state, &mut almanac, AlmanacAction::ModalSave);
+        assert!(save_out.commands.is_empty());
+        assert!(matches!(
+            almanac.modal,
+            Some(AlmanacModal::RecurringConfirm {
+                is_delete: false,
+                ..
+            })
+        ));
+
+        // Confirm "All in Series" -> emits UpsertCalendarEvent with apply_to_series = true
+        let conf_out = apply_almanac_action(
+            &mut state,
+            &mut almanac,
+            AlmanacAction::RecurringConfirm {
+                apply_to_series: true,
+            },
+        );
+        assert!(almanac.modal.is_none());
+        assert!(matches!(
+            conf_out.commands.first(),
+            Some(SyncCommand::UpsertCalendarEvent {
+                is_new: false,
+                apply_to_series: true,
+                ..
+            })
+        ));
     }
 }

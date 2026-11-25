@@ -6,6 +6,10 @@ use crate::platform::tray::{
     TrayHandle, IDM_QUIT, IDM_RESET_POS, IDM_SCALE_1X, IDM_SCALE_2X, IDM_SCALE_3X,
     IDM_TOGGLE_EXPAND, IDM_TOGGLE_FOCUS, IDM_TOGGLE_HIDE, WM_TRAY_ICON,
 };
+use crate::renderer::almanac_ui::{
+    self, AlmanacAction, AlmanacHitRect, AlmanacModal, AlmanacState, AlmanacView, ALMANAC_H,
+    ALMANAC_W,
+};
 use crate::renderer::scene::{MIN_H, MIN_W};
 use crate::renderer::ui::{self, HitRect, UiAction, EXP_H, EXP_W};
 use crate::renderer::Framebuffer;
@@ -14,7 +18,7 @@ use crate::sync::{SyncCommand, SyncHandle};
 use std::path::PathBuf;
 use std::ptr;
 use std::time::Instant;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
     AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION,
@@ -23,27 +27,29 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_ESCAPE,
-    VK_RETURN,
+    VK_LEFT, VK_RETURN, VK_RIGHT, VK_TAB,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
-    GetWindowLongPtrW, LoadCursorW, PostQuitMessage, RegisterClassExW, SetTimer, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage, UpdateLayeredWindow,
-    CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW,
-    MSG, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, ULW_ALPHA,
-    WM_CHAR, WM_COMMAND, WM_DESTROY, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_RBUTTONUP, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    GetWindowLongPtrW, LoadCursorW, PostQuitMessage, RegisterClassExW, SetForegroundWindow,
+    SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW,
+    TranslateMessage, UpdateLayeredWindow, CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA,
+    HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, MSG, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SW_HIDE, SW_SHOW, ULW_ALPHA, WM_CHAR, WM_CLOSE, WM_COMMAND, WM_DESTROY,
+    WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_RBUTTONUP, WM_TIMER, WNDCLASSEXW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU,
 };
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const TIMER_ID: usize = 1;
+const ALMANAC_CLASS_NAME: &str = "CodockAlmanacWindowClass";
 
 fn wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-fn work_area_bottom_right() -> (i32, i32) {
+fn work_area_rect() -> RECT {
     let mut rc = RECT {
         left: 0,
         top: 0,
@@ -53,6 +59,11 @@ fn work_area_bottom_right() -> (i32, i32) {
     unsafe {
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut rc as *mut _ as *mut _, 0);
     }
+    rc
+}
+
+fn work_area_bottom_right() -> (i32, i32) {
+    let rc = work_area_rect();
     (rc.right, rc.bottom)
 }
 
@@ -136,7 +147,22 @@ impl Drop for DibSurface {
     }
 }
 
+struct AlmanacWindow {
+    hwnd: HWND,
+    ui_state: AlmanacState,
+    fb: Framebuffer,
+    scaled_bgra: Vec<u8>,
+    dib: DibSurface,
+    hits: Vec<AlmanacHitRect>,
+    pos_x: i32,
+    pos_y: i32,
+    dragging: bool,
+    drag_start_cursor: POINT,
+    drag_start_pos: (i32, i32),
+}
+
 struct AppRuntime {
+    hinstance: HINSTANCE,
     hwnd: HWND,
     state: GameState,
     assets: AssetBank,
@@ -146,6 +172,7 @@ struct AppRuntime {
     scaled_bgra: Vec<u8>,
     dib: DibSurface,
     hits: Vec<HitRect>,
+    almanac: Option<AlmanacWindow>,
     anchor_right: i32,
     anchor_bottom: i32,
     dragging: bool,
@@ -207,7 +234,9 @@ impl AppRuntime {
     }
 
     fn desired_timer_ms(&self) -> u32 {
-        if self.state.hidden_to_tray {
+        if self.almanac.is_some() {
+            33 // ~30 FPS while Angler's Almanac is open for smooth cursor/sync feedback
+        } else if self.state.hidden_to_tray {
             1000 // 1 FPS logic-only when hidden to tray
         } else if self.state.ui_mode == UiMode::Expanded || self.state.hovered || self.dragging {
             33 // ~30 FPS for responsive hover/UI interaction
@@ -320,6 +349,232 @@ impl AppRuntime {
         self.render_and_present();
     }
 
+    fn open_almanac(&mut self, open_new_event: bool) {
+        if let Some(win) = &mut self.almanac {
+            if open_new_event {
+                let today = chrono::Local::now().date_naive();
+                if self.state.sync_ui.is_connected() {
+                    win.ui_state.open_new_event(&self.state, today, None);
+                } else {
+                    win.ui_state.notice =
+                        Some("Connect Google in USER tab to sync events".to_string());
+                }
+            }
+            let hwnd = win.hwnd;
+            unsafe {
+                ShowWindow(hwnd, SW_SHOW);
+                SetForegroundWindow(hwnd);
+            }
+            self.render_and_present_almanac();
+            return;
+        }
+
+        let init_scale = self.state.save.settings.scale.clamp(1, 2);
+        let mut ui_state = AlmanacState::new(init_scale);
+        if open_new_event {
+            let today = chrono::Local::now().date_naive();
+            if self.state.sync_ui.is_connected() {
+                ui_state.open_new_event(&self.state, today, None);
+            } else {
+                ui_state.notice = Some("Connect Google in USER tab to sync events".to_string());
+            }
+        }
+
+        let ww = (ALMANAC_W * ui_state.scale) as i32;
+        let wh = (ALMANAC_H * ui_state.scale) as i32;
+        let rc = work_area_rect();
+        let pos_x = rc.left + ((rc.right - rc.left) - ww) / 2;
+        let pos_y = rc.top + ((rc.bottom - rc.top) - wh) / 2;
+
+        let class_name = wide_null(ALMANAC_CLASS_NAME);
+        let title = wide_null("Codock - Angler's Almanac");
+
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_APPWINDOW,
+                class_name.as_ptr(),
+                title.as_ptr(),
+                WS_POPUP | WS_SYSMENU,
+                pos_x,
+                pos_y,
+                ww,
+                wh,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                self.hinstance,
+                ptr::null(),
+            )
+        };
+        if hwnd.is_null() {
+            self.state.set_toast("Failed to open Almanac window");
+            return;
+        }
+
+        let raw_ptr: *mut AppRuntime = self as *mut AppRuntime;
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, raw_ptr as isize);
+        }
+
+        self.almanac = Some(AlmanacWindow {
+            hwnd,
+            ui_state,
+            fb: Framebuffer::new(ALMANAC_W, ALMANAC_H),
+            scaled_bgra: Vec::new(),
+            dib: DibSurface::new(),
+            hits: Vec::with_capacity(128),
+            pos_x,
+            pos_y,
+            dragging: false,
+            drag_start_cursor: POINT { x: 0, y: 0 },
+            drag_start_pos: (pos_x, pos_y),
+        });
+
+        self.render_and_present_almanac();
+        unsafe {
+            ShowWindow(hwnd, SW_SHOW);
+            SetForegroundWindow(hwnd);
+        }
+        self.sync_adaptive_timer();
+    }
+
+    /// Closes Angler's Almanac and immediately drops its Framebuffer, BGRA vec, and DIBSurface
+    /// so all secondary-window pixel memory is reclaimed cleanly back to the OS.
+    fn close_almanac(&mut self) {
+        let Some(win) = self.almanac.take() else {
+            return;
+        };
+        unsafe {
+            SetWindowLongPtrW(win.hwnd, GWLP_USERDATA, 0);
+            DestroyWindow(win.hwnd);
+        }
+        drop(win);
+        self.sync_adaptive_timer();
+    }
+
+    fn render_and_present_almanac(&mut self) {
+        let Some(win) = &mut self.almanac else {
+            return;
+        };
+        almanac_ui::render_almanac(
+            &mut win.fb,
+            &self.assets,
+            &self.state,
+            &win.ui_state,
+            &mut win.hits,
+        );
+        let scale = win.ui_state.scale.clamp(1, 2);
+        win.fb.scale_to_bgra_premul(scale, &mut win.scaled_bgra);
+
+        let ww = (ALMANAC_W * scale) as i32;
+        let wh = (ALMANAC_H * scale) as i32;
+        win.dib.ensure_size(ww, wh);
+        if win.dib.bits.is_null() {
+            return;
+        }
+
+        unsafe {
+            let len = (ww * wh * 4) as usize;
+            if win.scaled_bgra.len() == len {
+                ptr::copy_nonoverlapping(win.scaled_bgra.as_ptr(), win.dib.bits, len);
+            }
+            let screen_dc = GetDC(ptr::null_mut());
+            let pt_dst = POINT {
+                x: win.pos_x,
+                y: win.pos_y,
+            };
+            let sz = SIZE { cx: ww, cy: wh };
+            let pt_src = POINT { x: 0, y: 0 };
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
+            UpdateLayeredWindow(
+                win.hwnd,
+                screen_dc,
+                &pt_dst,
+                &sz,
+                win.dib.hdc,
+                &pt_src,
+                0,
+                &blend,
+                ULW_ALPHA,
+            );
+            ReleaseDC(ptr::null_mut(), screen_dc);
+        }
+    }
+
+    fn handle_almanac_click(&mut self, client_x: i32, client_y: i32) {
+        let matched = {
+            let Some(win) = &self.almanac else {
+                return;
+            };
+            let s = win.ui_state.scale.clamp(1, 2) as i32;
+            let lx = client_x / s;
+            let ly = client_y / s;
+            win.hits
+                .iter()
+                .rev()
+                .find(|hr| hr.contains(lx, ly))
+                .map(|hr| hr.action.clone())
+        };
+
+        let Some(action) = matched else {
+            return;
+        };
+
+        let outcome = {
+            let Some(win) = &mut self.almanac else {
+                return;
+            };
+            almanac_ui::apply_almanac_action(&mut self.state, &mut win.ui_state, action)
+        };
+
+        for cmd in outcome.commands {
+            self.sync.send(cmd);
+        }
+
+        if outcome.close_window {
+            self.close_almanac();
+            if outcome.redraw_main_widget {
+                self.render_and_present();
+                self.flush_save(false);
+            }
+            return;
+        }
+
+        if outcome.start_drag {
+            if let Some(win) = &mut self.almanac {
+                let mut pt = POINT { x: 0, y: 0 };
+                unsafe {
+                    GetCursorPos(&mut pt);
+                    SetCapture(win.hwnd);
+                }
+                win.dragging = true;
+                win.drag_start_cursor = pt;
+                win.drag_start_pos = (win.pos_x, win.pos_y);
+            }
+            return;
+        }
+
+        if outcome.scale_changed {
+            if let Some(win) = &mut self.almanac {
+                let ww = (ALMANAC_W * win.ui_state.scale) as i32;
+                let wh = (ALMANAC_H * win.ui_state.scale) as i32;
+                let rc = work_area_rect();
+                win.pos_x = win.pos_x.clamp(rc.left, (rc.right - ww).max(rc.left));
+                win.pos_y = win.pos_y.clamp(rc.top, (rc.bottom - wh).max(rc.top));
+            }
+        }
+
+        self.render_and_present_almanac();
+        if outcome.redraw_main_widget {
+            self.render_and_present();
+            self.flush_save(false);
+        }
+    }
+
     fn handle_click(&mut self, client_x: i32, client_y: i32) {
         let s = self.state.save.settings.scale.clamp(1, 3) as i32;
         let lx = client_x / s;
@@ -334,6 +589,11 @@ impl AppRuntime {
             .map(|hr| hr.action.clone());
 
         if let Some(action) = matched {
+            let open_almanac_mode = match &action {
+                UiAction::OpenAlmanac => Some(false),
+                UiAction::QuickNewEvent => Some(true),
+                _ => None,
+            };
             let prev_top = self.state.save.settings.always_on_top;
             let cmds = ui::apply_ui_action(&mut self.state, action);
             for cmd in cmds {
@@ -341,6 +601,9 @@ impl AppRuntime {
             }
             if self.state.save.settings.always_on_top != prev_top {
                 self.update_topmost();
+            }
+            if let Some(open_new_event) = open_almanac_mode {
+                self.open_almanac(open_new_event);
             }
             self.sync_adaptive_timer();
             self.render_and_present();
@@ -366,6 +629,184 @@ fn lparam_xy(lparam: LPARAM) -> (i32, i32) {
     let x = (lparam & 0xFFFF) as i16 as i32;
     let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
     (x, y)
+}
+
+unsafe extern "system" fn almanac_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut AppRuntime;
+    if ptr.is_null() {
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    }
+    let app = &mut *ptr;
+
+    match msg {
+        WM_CLOSE => {
+            app.close_almanac();
+            0
+        }
+        WM_LBUTTONDOWN => {
+            let (x, y) = lparam_xy(lparam);
+            app.handle_almanac_click(x, y);
+            0
+        }
+        WM_MOUSEMOVE => {
+            let dragging = app.almanac.as_ref().map(|w| w.dragging).unwrap_or(false);
+            if dragging {
+                let mut pt = POINT { x: 0, y: 0 };
+                GetCursorPos(&mut pt);
+                if let Some(win) = &mut app.almanac {
+                    win.pos_x = win.drag_start_pos.0 + (pt.x - win.drag_start_cursor.x);
+                    win.pos_y = win.drag_start_pos.1 + (pt.y - win.drag_start_cursor.y);
+                }
+                app.render_and_present_almanac();
+            }
+            0
+        }
+        WM_LBUTTONUP => {
+            if let Some(win) = &mut app.almanac {
+                if win.dragging {
+                    win.dragging = false;
+                    ReleaseCapture();
+                }
+            }
+            0
+        }
+        WM_MOUSEWHEEL => {
+            let delta = ((wparam >> 16) as i16) as i32;
+            if delta != 0 {
+                let step = if delta > 0 { -1 } else { 1 };
+                let is_week_no_modal = app
+                    .almanac
+                    .as_ref()
+                    .map(|w| w.ui_state.modal.is_none() && w.ui_state.view == AlmanacView::Week)
+                    .unwrap_or(false);
+                if is_week_no_modal {
+                    if let Some(win) = &mut app.almanac {
+                        let _ = almanac_ui::apply_almanac_action(
+                            &mut app.state,
+                            &mut win.ui_state,
+                            AlmanacAction::ScrollWeekHours(step),
+                        );
+                    }
+                    app.render_and_present_almanac();
+                }
+            }
+            0
+        }
+        WM_CHAR => {
+            if let Some(ch) = char::from_u32(wparam as u32) {
+                let changed = app
+                    .almanac
+                    .as_mut()
+                    .map(|w| almanac_ui::handle_almanac_char(&mut w.ui_state, ch))
+                    .unwrap_or(false);
+                if changed {
+                    app.render_and_present_almanac();
+                }
+            }
+            0
+        }
+        WM_KEYDOWN => {
+            let vk = wparam as u16;
+            if vk == VK_BACK {
+                let changed = app
+                    .almanac
+                    .as_mut()
+                    .map(|w| almanac_ui::handle_almanac_backspace(&mut w.ui_state))
+                    .unwrap_or(false);
+                if changed {
+                    app.render_and_present_almanac();
+                }
+            } else if vk == VK_TAB {
+                let changed = app
+                    .almanac
+                    .as_mut()
+                    .map(|w| almanac_ui::handle_almanac_tab(&mut w.ui_state))
+                    .unwrap_or(false);
+                if changed {
+                    app.render_and_present_almanac();
+                }
+            } else if vk == VK_RETURN {
+                let is_editor = app
+                    .almanac
+                    .as_ref()
+                    .map(|w| matches!(w.ui_state.modal, Some(AlmanacModal::Editor(_))))
+                    .unwrap_or(false);
+                if is_editor {
+                    let outcome = {
+                        let win = app.almanac.as_mut().unwrap();
+                        almanac_ui::apply_almanac_action(
+                            &mut app.state,
+                            &mut win.ui_state,
+                            AlmanacAction::ModalSave,
+                        )
+                    };
+                    for cmd in outcome.commands {
+                        app.sync.send(cmd);
+                    }
+                    app.render_and_present_almanac();
+                    if outcome.redraw_main_widget {
+                        app.render_and_present();
+                        app.flush_save(false);
+                    }
+                }
+            } else if vk == VK_ESCAPE {
+                let modal_kind = app.almanac.as_ref().and_then(|w| match &w.ui_state.modal {
+                    Some(AlmanacModal::RecurringConfirm { .. }) => Some(2),
+                    Some(AlmanacModal::Editor(_)) => Some(1),
+                    None => None,
+                });
+                match modal_kind {
+                    Some(2) => {
+                        if let Some(win) = &mut app.almanac {
+                            let _ = almanac_ui::apply_almanac_action(
+                                &mut app.state,
+                                &mut win.ui_state,
+                                AlmanacAction::RecurringBack,
+                            );
+                        }
+                        app.render_and_present_almanac();
+                    }
+                    Some(1) => {
+                        if let Some(win) = &mut app.almanac {
+                            let _ = almanac_ui::apply_almanac_action(
+                                &mut app.state,
+                                &mut win.ui_state,
+                                AlmanacAction::ModalCancel,
+                            );
+                        }
+                        app.render_and_present_almanac();
+                    }
+                    _ => {
+                        app.close_almanac();
+                    }
+                }
+            } else if vk == VK_LEFT || vk == VK_RIGHT {
+                let no_modal = app
+                    .almanac
+                    .as_ref()
+                    .map(|w| w.ui_state.modal.is_none())
+                    .unwrap_or(false);
+                if no_modal {
+                    let delta = if vk == VK_LEFT { -1 } else { 1 };
+                    if let Some(win) = &mut app.almanac {
+                        let _ = almanac_ui::apply_almanac_action(
+                            &mut app.state,
+                            &mut win.ui_state,
+                            AlmanacAction::StepPeriod(delta),
+                        );
+                    }
+                    app.render_and_present_almanac();
+                }
+            }
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
 }
 
 unsafe extern "system" fn wnd_proc(
@@ -395,6 +836,9 @@ unsafe extern "system" fn wnd_proc(
             let _ = app.drain_sync_events();
             app.state.tick(dt);
             app.render_and_present();
+            if app.almanac.is_some() {
+                app.render_and_present_almanac();
+            }
             app.flush_save(false);
             app.sync_adaptive_timer();
             0
@@ -548,6 +992,7 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_DESTROY => {
+            app.close_almanac();
             app.flush_save(true);
             PostQuitMessage(0);
             0
@@ -585,6 +1030,25 @@ pub fn run_windows_app(
             return Err("RegisterClassExW failed".to_string());
         }
 
+        let almanac_class_name = wide_null(ALMANAC_CLASS_NAME);
+        let almanac_wc = WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
+            lpfnWndProc: Some(almanac_wnd_proc),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: hinstance,
+            hIcon: ptr::null_mut(),
+            hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
+            hbrBackground: ptr::null_mut(),
+            lpszMenuName: ptr::null(),
+            lpszClassName: almanac_class_name.as_ptr(),
+            hIconSm: ptr::null_mut(),
+        };
+        if RegisterClassExW(&almanac_wc) == 0 {
+            return Err("RegisterClassExW (Almanac) failed".to_string());
+        }
+
         let ex_style = WS_EX_LAYERED
             | WS_EX_TOOLWINDOW
             | if state.save.settings.always_on_top {
@@ -620,6 +1084,7 @@ pub fn run_windows_app(
         let tray = TrayHandle::add(hwnd, assets.get("fish_carp"));
 
         let mut runtime = Box::new(AppRuntime {
+            hinstance,
             hwnd,
             state,
             assets,
@@ -629,6 +1094,7 @@ pub fn run_windows_app(
             scaled_bgra: Vec::new(),
             dib: DibSurface::new(),
             hits: Vec::with_capacity(64),
+            almanac: None,
             anchor_right,
             anchor_bottom,
             dragging: false,
@@ -654,7 +1120,8 @@ pub fn run_windows_app(
             DispatchMessageW(&msg);
         }
 
-        // Detach user data pointer before Box drops cleanly
+        // Detach user data pointer & close secondary window before Box drops cleanly
+        runtime.close_almanac();
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
         runtime.flush_save(true);
         let final_save = Some(runtime.state.save.clone());
