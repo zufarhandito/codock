@@ -2,6 +2,7 @@ use chrono::{DateTime, Duration as ChronoDuration, Local, NaiveDate, Timelike, U
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
+use crate::core::biome::{self, BiomeId};
 use crate::core::config::GameConfig;
 use crate::core::crafting::{self, CraftCategory, CraftOutput, GearCategory};
 use crate::core::dock::{DockEdge, DockState};
@@ -109,6 +110,7 @@ pub enum UiMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTab {
     FocusTasks,
+    World,
     BasketMarket,
     LogSettings,
     Profile,
@@ -375,6 +377,12 @@ pub struct SaveData {
     /// Equipped wooden dock decor prop (`"none"` or crafted `"decor_*"`).
     #[serde(default = "default_none_str")]
     pub equipped_decor: String,
+    /// Active fishing biome ID (`"cozy_riverbank"`, `"bamboo_mist_gorge"`, etc.).
+    #[serde(default = "biome::default_biome_id")]
+    pub active_biome: String,
+    /// Explicitly unlocked progression biome IDs (future-ready for Unlockable/Expedition gates).
+    #[serde(default = "biome::default_unlocked_biomes")]
+    pub unlocked_biomes: Vec<String>,
 }
 
 impl Default for SaveData {
@@ -420,6 +428,8 @@ impl Default for SaveData {
             equipped_hat: default_hat_str(),
             equipped_bobber: default_bobber_str(),
             equipped_decor: default_none_str(),
+            active_biome: biome::default_biome_id(),
+            unlocked_biomes: biome::default_unlocked_biomes(),
         }
     }
 }
@@ -725,6 +735,11 @@ pub struct GameState {
     pub task_scroll: usize,
     pub agenda_scroll: usize,
     pub log_page: usize,
+    pub world_selected_biome: BiomeId,
+    pub log_biome_filter: BiomeId,
+    pub biome_transition_timer: f64,
+    /// Owned Steam DLC App IDs (populated by Steamworks bridge when DLC biomes are introduced).
+    pub owned_dlc_app_ids: Vec<u32>,
     pub last_bottle_quote: Option<String>,
     pub toast_text: Option<String>,
     pub toast_timer: f64,
@@ -761,6 +776,19 @@ impl GameState {
         if save.equipped_decor.is_empty() {
             save.equipped_decor = "none".to_string();
         }
+        for b_id in biome::default_unlocked_biomes() {
+            if !save.unlocked_biomes.contains(&b_id) {
+                save.unlocked_biomes.push(b_id);
+            }
+        }
+        let active_biome = BiomeId::from_id(&save.active_biome);
+        save.active_biome = active_biome.id().to_string();
+        let owned_dlc_app_ids: Vec<u32> = Vec::new();
+        let effective_unlocked: Vec<String> = biome::BIOMES
+            .iter()
+            .filter(|b| b.is_unlocked(&save.unlocked_biomes, &owned_dlc_app_ids))
+            .map(|b| b.id.id().to_string())
+            .collect();
         let timer = FocusTimer::new(
             save.settings.focus_minutes,
             save.settings.break_minutes,
@@ -768,10 +796,11 @@ impl GameState {
             &cfg,
         );
         let today = Local::now().format("%Y-%m-%d").to_string();
-        let featured = economy::daily_featured_fish_id(&today, &cfg);
+        let featured = economy::daily_featured_fish_id_for_biomes(&today, &effective_unlocked, &cfg);
         if save.daily_orders_date != today || save.daily_orders.is_empty() {
             save.daily_orders_date = today.clone();
-            save.daily_orders = economy::generate_daily_orders(&today, &cfg);
+            save.daily_orders =
+                economy::generate_daily_orders_for_biomes(&today, &effective_unlocked, &cfg);
         }
         let mut rng = fastrand::Rng::new();
         let wildlife = AmbientWildlife::new(fast_demo, &mut rng);
@@ -815,6 +844,10 @@ impl GameState {
             task_scroll: 0,
             agenda_scroll: 0,
             log_page: 0,
+            world_selected_biome: active_biome,
+            log_biome_filter: active_biome,
+            biome_transition_timer: 0.0,
+            owned_dlc_app_ids,
             last_bottle_quote: None,
             toast_text: if fast_demo {
                 Some("FAST DEMO: 8s fish / 60s focus".to_string())
@@ -1546,8 +1579,96 @@ impl GameState {
         }
     }
 
+    pub fn active_biome(&self) -> BiomeId {
+        BiomeId::from_id(&self.save.active_biome)
+    }
+
+    pub fn is_biome_unlocked(&self, biome: BiomeId) -> bool {
+        biome
+            .def()
+            .is_unlocked(&self.save.unlocked_biomes, &self.owned_dlc_app_ids)
+    }
+
+    pub fn unlocked_biome_ids(&self) -> Vec<String> {
+        biome::BIOMES
+            .iter()
+            .filter(|b| b.is_unlocked(&self.save.unlocked_biomes, &self.owned_dlc_app_ids))
+            .map(|b| b.id.id().to_string())
+            .collect()
+    }
+
+    pub fn discovered_fish_in_biome(&self, biome: BiomeId) -> usize {
+        self.cfg
+            .fish_for_biome(biome.id())
+            .into_iter()
+            .filter(|it| {
+                self.save
+                    .collection
+                    .get(&it.id)
+                    .map(|e| e.caught_count > 0)
+                    .unwrap_or(false)
+            })
+            .count()
+    }
+
+    pub fn total_fish_in_biome(&self, biome: BiomeId) -> usize {
+        self.cfg.fish_for_biome(biome.id()).len()
+    }
+
+    /// Sail smoothly to another unlocked biome WITHOUT resetting the active Focus/Pomodoro timer.
+    pub fn sail_to_biome(&mut self, biome: BiomeId) -> bool {
+        if !self.is_biome_unlocked(biome) {
+            return false;
+        }
+        self.world_selected_biome = biome;
+        if self.active_biome() == biome {
+            return false;
+        }
+        self.save.active_biome = biome.id().to_string();
+        self.log_biome_filter = biome;
+        self.log_page = 0;
+        self.biome_transition_timer = 0.55;
+        let spot_name = biome.def().name(self.locale);
+        self.set_toast(match self.locale {
+            Locale::En => format!("Sailing to {}!", spot_name),
+            Locale::Id => format!("Berlayar ke {}!", spot_name),
+        });
+        self.save.updated_at = Utc::now().timestamp();
+        self.dirty_save = true;
+        true
+    }
+
+    /// Pluggable unlock handler for future `BiomeAccess::Unlockable` biomes.
+    pub fn try_unlock_biome(&mut self, biome: BiomeId) -> bool {
+        if self.is_biome_unlocked(biome) {
+            return self.sail_to_biome(biome);
+        }
+        let def = biome.def();
+        let discovered = self.discovered_species_count();
+        if !def.can_unlock(self.save.boat_level, discovered, self.save.coins) {
+            return false;
+        }
+        let cost = def.unlock_coin_cost();
+        self.save.coins = self.save.coins.saturating_sub(cost);
+        let id = biome.id().to_string();
+        if !self.save.unlocked_biomes.contains(&id) {
+            self.save.unlocked_biomes.push(id);
+        }
+        self.dirty_save = true;
+        self.sail_to_biome(biome)
+    }
+
+    pub fn set_log_biome_filter(&mut self, biome: BiomeId) {
+        self.log_biome_filter = biome;
+        self.log_page = 0;
+    }
+
+    pub fn log_items_for_filter(&self) -> Vec<&crate::core::config::ItemDef> {
+        self.cfg.items_for_biome(self.log_biome_filter.id())
+    }
+
     pub fn log_page_count(&self) -> usize {
-        self.cfg.items.len().div_ceil(6).max(1)
+        self.log_items_for_filter().len().div_ceil(6).max(1)
     }
 
     pub fn cycle_log_page(&mut self, delta: i32) {
@@ -1559,6 +1680,20 @@ impl GameState {
         self.cfg
             .items
             .iter()
+            .filter(|it| {
+                self.save
+                    .collection
+                    .get(&it.id)
+                    .map(|e| e.caught_count > 0)
+                    .unwrap_or(false)
+            })
+            .count()
+    }
+
+    #[allow(dead_code)]
+    pub fn discovered_in_log_filter(&self) -> usize {
+        self.log_items_for_filter()
+            .into_iter()
             .filter(|it| {
                 self.save
                     .collection
@@ -1786,17 +1921,25 @@ impl GameState {
         if self.external_sparkle_timer > 0.0 {
             self.external_sparkle_timer = (self.external_sparkle_timer - dt).max(0.0);
         }
+        if self.biome_transition_timer > 0.0 {
+            self.biome_transition_timer = (self.biome_transition_timer - dt).max(0.0);
+        }
 
         // Refresh daily market & daily orders if midnight crossed
         let now = Local::now();
         let today = now.format("%Y-%m-%d").to_string();
         if today != self.today_date {
             self.today_date = today.clone();
-            self.featured_fish_id = economy::daily_featured_fish_id(&self.today_date, &self.cfg);
+            let unlocked = self.unlocked_biome_ids();
+            self.featured_fish_id =
+                economy::daily_featured_fish_id_for_biomes(&self.today_date, &unlocked, &self.cfg);
             if self.save.daily_orders_date != today {
                 self.save.daily_orders_date = today;
-                self.save.daily_orders =
-                    economy::generate_daily_orders(&self.today_date, &self.cfg);
+                self.save.daily_orders = economy::generate_daily_orders_for_biomes(
+                    &self.today_date,
+                    &unlocked,
+                    &self.cfg,
+                );
                 self.dirty_save = true;
             }
         }
@@ -1953,10 +2096,12 @@ impl GameState {
         let base_luck_total = self.total_base_luck();
         let tod = TimeOfDay::from_setting(&self.save.settings.time_mode, now.hour());
 
+        let active_biome_id = self.active_biome().id();
         let outcome = self.fishing.tick(
             dt,
             active_fishing,
             &self.cfg,
+            active_biome_id,
             tod,
             weather,
             total_speed_mult,

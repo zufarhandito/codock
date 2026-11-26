@@ -1,0 +1,226 @@
+//! Data-driven Multi-Biome catalog, access policies & Anti-P2W economy parity definitions.
+//!
+//! Design principles:
+//! 1. **Normalized Economy Parity (`1.0x`)**: Every biome — whether Starter, Free/Unlockable,
+//!    or future Steam DLC Scenery — shares an identical expected coin-rate curve and universal
+//!    crafting material drop rates (zero Pay-to-Win).
+//! 2. **Pluggable Access Policy (`BiomeAccess`)**: Switching a biome between `Starter`,
+//!    `FreeOpen`, `Unlockable` (boat/species/coin progression), or `DlcEntitlement` (Steam App ID)
+//!    is a 1-line change in `BIOMES` with zero rewiring in UI, economy, or persistence.
+//! 3. **Base-Game Completion Fairness (`is_base_game`)**: Optional DLC biomes track their own
+//!    species logbook independently so non-DLC players can always reach 100% base completion.
+
+use crate::core::i18n::Locale;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BiomeId {
+    CozyRiverbank,
+    BambooMistGorge,
+}
+
+impl BiomeId {
+    #[allow(dead_code)]
+    pub const ALL: [BiomeId; 2] = [BiomeId::CozyRiverbank, BiomeId::BambooMistGorge];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            BiomeId::CozyRiverbank => "cozy_riverbank",
+            BiomeId::BambooMistGorge => "bamboo_mist_gorge",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Self {
+        match s {
+            "bamboo_mist_gorge" => BiomeId::BambooMistGorge,
+            _ => BiomeId::CozyRiverbank,
+        }
+    }
+
+    pub fn def(self) -> &'static BiomeDef {
+        biome_def(self)
+    }
+}
+
+/// Pluggable unlock/monetization model for each biome.
+/// Changing how a biome is unlocked only requires updating its `BiomeDef.access` field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
+pub enum BiomeAccess {
+    /// Always unlocked from day 1 (starter location).
+    Starter,
+    /// Open freely without unlock gate (ideal for evaluation / base-game open travel).
+    FreeOpen,
+    /// Unlocked via in-game progression (boat level, discovered species, and/or coins).
+    Unlockable {
+        min_boat_level: u8,
+        min_unique_fish: usize,
+        coin_cost: u32,
+    },
+    /// Future Steam DLC cosmetic scenery pack (0% P2W — Normalized Economy Parity 1.0x).
+    DlcEntitlement { steam_app_id: u32 },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BiomeDef {
+    pub id: BiomeId,
+    pub access: BiomeAccess,
+    /// Whether this biome counts toward base-game 100% completion (false for optional DLC).
+    #[allow(dead_code)]
+    pub is_base_game: bool,
+    /// Strict economy parity multiplier (always 1.0 so paid/extra biomes never create P2W).
+    #[allow(dead_code)]
+    pub economy_parity_mult: f64,
+    /// Ambient low-lying gorge mist even during clear weather.
+    pub ambient_mist: bool,
+    pub name_en: &'static str,
+    pub name_id: &'static str,
+    pub short_en: &'static str,
+    pub short_id: &'static str,
+    pub vibe_en: &'static str,
+    pub vibe_id: &'static str,
+    pub desc_en: &'static str,
+    pub desc_id: &'static str,
+    pub emblem_sprite: &'static str,
+    pub mountains_sprite: &'static str,
+    pub bg_sprite: &'static str,
+    pub dock_sprite: &'static str,
+}
+
+impl BiomeDef {
+    pub fn name(&self, locale: Locale) -> &'static str {
+        match locale {
+            Locale::En => self.name_en,
+            Locale::Id => self.name_id,
+        }
+    }
+
+    pub fn short_name(&self, locale: Locale) -> &'static str {
+        match locale {
+            Locale::En => self.short_en,
+            Locale::Id => self.short_id,
+        }
+    }
+
+    pub fn vibe_tag(&self, locale: Locale) -> &'static str {
+        match locale {
+            Locale::En => self.vibe_en,
+            Locale::Id => self.vibe_id,
+        }
+    }
+
+    pub fn desc(&self, locale: Locale) -> &'static str {
+        match locale {
+            Locale::En => self.desc_en,
+            Locale::Id => self.desc_id,
+        }
+    }
+
+    /// Check whether this biome is currently accessible to the player.
+    pub fn is_unlocked(&self, unlocked_ids: &[String], owned_dlc_app_ids: &[u32]) -> bool {
+        match self.access {
+            BiomeAccess::Starter | BiomeAccess::FreeOpen => true,
+            BiomeAccess::Unlockable { .. } => unlocked_ids.iter().any(|id| id == self.id.id()),
+            BiomeAccess::DlcEntitlement { steam_app_id } => {
+                owned_dlc_app_ids.contains(&steam_app_id)
+            }
+        }
+    }
+
+    /// Check whether a currently-locked `Unlockable` biome meets its progression requirements.
+    pub fn can_unlock(&self, boat_level: u8, unique_fish_discovered: usize, coins: u32) -> bool {
+        match self.access {
+            BiomeAccess::Unlockable {
+                min_boat_level,
+                min_unique_fish,
+                coin_cost,
+            } => {
+                boat_level >= min_boat_level
+                    && unique_fish_discovered >= min_unique_fish
+                    && coins >= coin_cost
+            }
+            _ => false,
+        }
+    }
+
+    /// Coin cost required if this biome uses `BiomeAccess::Unlockable`.
+    pub fn unlock_coin_cost(&self) -> u32 {
+        match self.access {
+            BiomeAccess::Unlockable { coin_cost, .. } => coin_cost,
+            _ => 0,
+        }
+    }
+
+    /// Human-readable status badge for the `WORLD` map inspector.
+    pub fn access_badge(&self, locale: Locale) -> &'static str {
+        match (self.access, locale) {
+            (BiomeAccess::Starter, Locale::En) => "STARTER",
+            (BiomeAccess::Starter, Locale::Id) => "AWAL",
+            (BiomeAccess::FreeOpen, Locale::En) => "OPEN",
+            (BiomeAccess::FreeOpen, Locale::Id) => "BUKA",
+            (BiomeAccess::Unlockable { .. }, Locale::En) => "UNLOCK",
+            (BiomeAccess::Unlockable { .. }, Locale::Id) => "BUKA",
+            (BiomeAccess::DlcEntitlement { .. }, Locale::En) => "DLC",
+            (BiomeAccess::DlcEntitlement { .. }, Locale::Id) => "DLC",
+        }
+    }
+}
+
+pub const BIOMES: [BiomeDef; 2] = [
+    BiomeDef {
+        id: BiomeId::CozyRiverbank,
+        access: BiomeAccess::Starter,
+        is_base_game: true,
+        economy_parity_mult: 1.0,
+        ambient_mist: false,
+        name_en: "Cozy Riverbank",
+        name_id: "Tepi Sungai Cozy",
+        short_en: "RIVER",
+        short_id: "SUNGAI",
+        vibe_en: "PINE VALLEY",
+        vibe_id: "LEMBAH PINUS",
+        desc_en: "Lush pines, warm cedar pier & cozy river frogs.",
+        desc_id: "Pinus rimbun, dermaga kayu & kodok sungai.",
+        emblem_sprite: "scenery_mini_pine",
+        mountains_sprite: "scenery_river_mountains",
+        bg_sprite: "scenery_river_bg",
+        dock_sprite: "scenery_river_dock",
+    },
+    BiomeDef {
+        id: BiomeId::BambooMistGorge,
+        access: BiomeAccess::FreeOpen,
+        is_base_game: true,
+        economy_parity_mult: 1.0,
+        ambient_mist: true,
+        name_en: "Bamboo Mist Gorge",
+        name_id: "Jurang Bambu Kabut",
+        short_en: "BAMBOO",
+        short_id: "BAMBU",
+        vibe_en: "MISTY KARST",
+        vibe_id: "JURANG KABUT",
+        desc_en: "Misty karst cliffs, bamboo pier & jade fish.",
+        desc_id: "Tebing karst berkabut & ikan jurang giok.",
+        emblem_sprite: "scenery_mini_bamboo",
+        mountains_sprite: "scenery_bamboo_cliffs",
+        bg_sprite: "scenery_bamboo_bg",
+        dock_sprite: "scenery_bamboo_dock",
+    },
+];
+
+pub fn biome_def(id: BiomeId) -> &'static BiomeDef {
+    match id {
+        BiomeId::CozyRiverbank => &BIOMES[0],
+        BiomeId::BambooMistGorge => &BIOMES[1],
+    }
+}
+
+pub fn default_biome_id() -> String {
+    BiomeId::CozyRiverbank.id().to_string()
+}
+
+pub fn default_unlocked_biomes() -> Vec<String> {
+    BIOMES
+        .iter()
+        .filter(|b| matches!(b.access, BiomeAccess::Starter | BiomeAccess::FreeOpen))
+        .map(|b| b.id.id().to_string())
+        .collect()
+}

@@ -553,6 +553,117 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     blit_fb(&mut sheet, &tmp_fb, 10, 162);
 
     save_fb_png_2x(&sheet, &preview_dir.join("rust_notch_states_2x.png"));
+
+    // 11. Phase 5: Multi-Biome World Map Tab + Bamboo Mist Gorge Live Renders
+    state.save.active_biome = core::biome::BiomeId::BambooMistGorge.id().to_string();
+    state.world_selected_biome = core::biome::BiomeId::BambooMistGorge;
+    state.log_biome_filter = core::biome::BiomeId::BambooMistGorge;
+    state.biome_transition_timer = 0.0;
+    state.dock.catch_toast = None;
+    state.dock.activity_morph = 0.0;
+    state.save.collection.insert(
+        "fish_bamboo_minnow".to_string(),
+        core::state::CollectionEntry {
+            caught_count: 4,
+            max_weight_g: 98,
+            best_grade: 2,
+        },
+    );
+    state.save.collection.insert(
+        "fish_emerald_perch".to_string(),
+        core::state::CollectionEntry {
+            caught_count: 2,
+            max_weight_g: 680,
+            best_grade: 3,
+        },
+    );
+    state.save.collection.insert(
+        "fish_cloud_koi".to_string(),
+        core::state::CollectionEntry {
+            caught_count: 1,
+            max_weight_g: 1750,
+            best_grade: 3,
+        },
+    );
+    state.save.equipped_hat = "hat_bamboo".to_string();
+    state.save.equipped_bobber = "bobber_lantern".to_string();
+    state.save.equipped_decor = "decor_coffee".to_string();
+
+    // 11a. Standalone Bamboo Mist Gorge Day Diorama (180x90)
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.dock_edge = core::dock::DockEdge::Floating;
+    state.save.settings.notch_auto_hide = false;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    let mut bmg_fb = Framebuffer::new(180, 90);
+    let mut bmg_hits = Vec::new();
+    ui::render_app(&mut bmg_fb, assets, state, &mut bmg_hits);
+    save_fb_png_2x(&bmg_fb, &preview_dir.join("rust_bamboo_gorge_day_2x.png"));
+
+    // 11b. Standalone Bamboo Mist Gorge Night Diorama (180x90)
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "misty".to_string();
+    ui::render_app(&mut bmg_fb, assets, state, &mut bmg_hits);
+    save_fb_png_2x(&bmg_fb, &preview_dir.join("rust_bamboo_gorge_night_2x.png"));
+
+    // 11c. Expanded WORLD Map Tab (360x240) with Bamboo Mist Gorge live diorama
+    state.ui_mode = UiMode::Expanded;
+    state.active_tab = ActiveTab::World;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
+    state.world_selected_biome = core::biome::BiomeId::BambooMistGorge;
+    let mut world_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+    ui::render_app(&mut world_fb, assets, state, &mut bmg_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_2x.png"));
+
+    // 11d. Expanded LOG Tab filtered to Bamboo Mist Gorge
+    state.save.active_biome = core::biome::BiomeId::BambooMistGorge.id().to_string();
+    state.active_tab = ActiveTab::LogSettings;
+    state.log_biome_filter = core::biome::BiomeId::BambooMistGorge;
+    state.log_page = 0;
+    ui::render_app(&mut world_fb, assets, state, &mut bmg_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_log_bamboo_2x.png"));
+
+    // 11e. Bamboo Mist Gorge Smart Notch Showcase (Top Day/Night + Bottom Promenade)
+    let mut bsheet = Framebuffer::new(480, 152);
+    bsheet.fill_rect(0, 0, 480, 152, [22, 20, 28, 255]);
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.notch_auto_hide = true;
+    state.dock.force_collapse();
+    renderer::font::draw_text(
+        &mut bsheet,
+        10,
+        6,
+        "BAMBOO MIST GORGE: TOP NOTCH (DAY / NIGHT) & FULL-TASKBAR PROMENADE",
+        renderer::palette::PARCHMENT_MID,
+    );
+    bsheet.fill_rect(10, 16, 460, 2, [46, 44, 58, 255]);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Top;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut bsheet, &tmp_fb, 14, 20);
+
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "misty".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut bsheet, &tmp_fb, 166, 20);
+
+    bsheet.fill_rect(10, 74, 460, 52, [30, 32, 42, 255]);
+    bsheet.fill_rect(10, 126, 460, 16, [18, 20, 26, 255]);
+    bsheet.fill_rect(10, 126, 460, 1, [52, 56, 68, 255]);
+    state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.dock.promenade_logical_w = 460;
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut bsheet, &tmp_fb, 10, 82);
+
+    save_fb_png_2x(&bsheet, &preview_dir.join("rust_bamboo_notch_2x.png"));
 }
 
 #[cfg(test)]
@@ -701,8 +812,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            80,
-            "All 80 modular sprites (62 base + 18 Phase 4 materials/charms/hats/bobbers/dock decor) must load"
+            93,
+            "All 93 modular sprites (62 base + 18 Phase 4 + 13 Phase 5 Bamboo Mist Gorge) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -1079,8 +1190,10 @@ mod tests {
     #[test]
     fn test_trophy_grade_computation_and_sell_pricing() {
         let cfg = GameConfig::embedded_default();
-        assert_eq!(cfg.items.len(), 13, "12 fish + 1 Message Bottle expected");
-        assert_eq!(cfg.fish_items().len(), 12);
+        assert_eq!(cfg.items.len(), 21, "12 Riverbank + 8 Bamboo Gorge fish + 1 Message Bottle expected");
+        assert_eq!(cfg.fish_items().len(), 20);
+        assert_eq!(cfg.fish_for_biome("cozy_riverbank").len(), 12);
+        assert_eq!(cfg.fish_for_biome("bamboo_mist_gorge").len(), 8);
 
         let carp = cfg.find_item("fish_carp").unwrap(); // 280..780g (span 500)
         assert_eq!(FishingMachine::compute_grade(carp, 280), 1);
@@ -1817,6 +1930,206 @@ mod tests {
             state.craft_filter = cat;
             ui::render_app(&mut fb, &bank, &state, &mut hits);
             assert!(!hits.is_empty());
+        }
+    }
+
+    // =========================================================================
+    // Phase 5 (5A + 5B) — Multi-Biome Foundation, Anti-P2W Parity & Bamboo Mist Gorge
+    // =========================================================================
+
+    #[test]
+    fn test_phase5_biome_economy_parity_and_native_isolation() {
+        use crate::core::biome::BiomeId;
+        use crate::core::state::WeatherKind;
+
+        let cfg = GameConfig::embedded_default();
+
+        // 1. Verify exact 1.0x Normalized Economy Parity (weighted expected coin value within +-2%)
+        let expected_avg_coin = |biome_id: &str| -> f64 {
+            let weights = FishingMachine::effective_weights_biome(
+                &cfg,
+                biome_id,
+                TimeOfDay::Day,
+                WeatherKind::Sunny,
+                0.0,
+                false,
+            );
+            let mut sum_w = 0.0;
+            let mut sum_val = 0.0;
+            for (it, w) in weights {
+                if it.is_fish {
+                    sum_w += w;
+                    sum_val += w * (it.base_price as f64);
+                }
+            }
+            sum_val / sum_w.max(1e-9)
+        };
+        let river_ev = expected_avg_coin(BiomeId::CozyRiverbank.id());
+        let bamboo_ev = expected_avg_coin(BiomeId::BambooMistGorge.id());
+        let rel_diff = (river_ev - bamboo_ev).abs() / river_ev;
+        assert!(
+            rel_diff <= 0.02,
+            "Anti-P2W Economy Parity violated! Riverbank EV={river_ev:.2}g vs Bamboo EV={bamboo_ev:.2}g (diff={:.2}%)",
+            rel_diff * 100.0
+        );
+
+        // 2. Verify strict native species isolation across 2000 rolls per biome
+        let mut rng = fastrand::Rng::with_seed(2026);
+        for _ in 0..2000 {
+            let r_catch = FishingMachine::roll_catch_biome(
+                &cfg,
+                BiomeId::CozyRiverbank.id(),
+                TimeOfDay::Day,
+                WeatherKind::Sunny,
+                0.25,
+                0.0,
+                false,
+                false,
+                &mut rng,
+            );
+            let r_item = cfg.find_item(&r_catch.item_id).unwrap();
+            assert!(
+                r_item.matches_biome(BiomeId::CozyRiverbank.id()),
+                "Riverbank rolled foreign species {}",
+                r_item.id
+            );
+
+            let b_catch = FishingMachine::roll_catch_biome(
+                &cfg,
+                BiomeId::BambooMistGorge.id(),
+                TimeOfDay::Night,
+                WeatherKind::Misty,
+                0.25,
+                0.0,
+                false,
+                false,
+                &mut rng,
+            );
+            let b_item = cfg.find_item(&b_catch.item_id).unwrap();
+            assert!(
+                b_item.matches_biome(BiomeId::BambooMistGorge.id()),
+                "Bamboo Mist Gorge rolled foreign species {}",
+                b_item.id
+            );
+        }
+    }
+
+    #[test]
+    fn test_phase5_sailing_preserves_focus_timer_and_pluggable_access() {
+        use crate::core::biome::{BiomeAccess, BiomeDef, BiomeId};
+
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+
+        // Start Focus timer & tick 12 seconds
+        state.toggle_focus();
+        state.tick(12.0);
+        assert!(state.timer.running);
+        let rem_before = state.timer.remaining_secs;
+
+        // Bamboo Mist Gorge is immediately open (FreeOpen)
+        assert!(state.is_biome_unlocked(BiomeId::BambooMistGorge));
+        assert!(state.sail_to_biome(BiomeId::BambooMistGorge));
+        assert_eq!(state.active_biome(), BiomeId::BambooMistGorge);
+        assert!(state.biome_transition_timer > 0.4);
+
+        // Focus timer must remain uninterrupted with exact remaining time!
+        assert!(state.timer.running, "Sailing must NEVER pause active Pomodoro timer");
+        assert!(
+            (state.timer.remaining_secs - rem_before).abs() < 1e-6,
+            "Sailing must preserve exact remaining Pomodoro seconds"
+        );
+
+        // Sailing persists cleanly in SaveData roundtrip
+        let json = serde_json::to_string(&state.save).unwrap();
+        let loaded: SaveData = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded.active_biome, "bamboo_mist_gorge");
+
+        // Pluggable BiomeAccess policies (Starter / FreeOpen / Unlockable / DlcEntitlement)
+        let mut probe = *BiomeId::BambooMistGorge.def();
+        probe.access = BiomeAccess::Unlockable {
+            min_boat_level: 2,
+            min_unique_fish: 6,
+            coin_cost: 150,
+        };
+        assert!(!probe.is_unlocked(&["cozy_riverbank".to_string()], &[]));
+        assert!(probe.is_unlocked(&["bamboo_mist_gorge".to_string()], &[]));
+        assert!(!probe.can_unlock(1, 6, 150));
+        assert!(probe.can_unlock(2, 6, 150));
+
+        probe.access = BiomeAccess::DlcEntitlement {
+            steam_app_id: 999_001,
+        };
+        assert!(!probe.is_unlocked(&["bamboo_mist_gorge".to_string()], &[]));
+        assert!(probe.is_unlocked(&[], &[999_001]));
+        let _parity_check: f64 = BiomeDef::unlock_coin_cost(&probe) as f64;
+        assert_eq!(_parity_check, 0.0);
+    }
+
+    #[test]
+    fn test_phase5_bamboo_gorge_world_tab_and_notch_hard_alpha() {
+        use crate::core::biome::BiomeId;
+        use crate::core::dock::DockEdge;
+        use crate::renderer::ui::UiAction;
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+
+        let mut fb = Framebuffer::new(360, 240);
+        let mut hits = Vec::new();
+
+        // 1. WORLD tab with Bamboo Mist Gorge selected -> exposes SailBiome action & hard alpha
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::World;
+        state.world_selected_biome = BiomeId::BambooMistGorge;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(
+            hits.iter()
+                .any(|h| h.action == UiAction::SailBiome(BiomeId::BambooMistGorge)),
+            "WORLD tab must expose clickable SailBiome button for unlocked Bamboo Mist Gorge"
+        );
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 2. LOG tab with biome filter pills -> exposes SetLogBiome & hard alpha
+        state.active_tab = ActiveTab::LogSettings;
+        state.log_biome_filter = BiomeId::BambooMistGorge;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(
+            hits.iter()
+                .any(|h| h.action == UiAction::SetLogBiome(BiomeId::CozyRiverbank))
+                && hits
+                    .iter()
+                    .any(|h| h.action == UiAction::SetLogBiome(BiomeId::BambooMistGorge)),
+            "LOG tab must expose both per-biome Fishpedia filter pills"
+        );
+
+        // 3. Bamboo Mist Gorge Main Diorama (Day, Night, Mid-Transition Wipe) & Smart Notch Edges
+        state.sail_to_biome(BiomeId::BambooMistGorge);
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = DockEdge::Floating;
+        for (time_mode, wipe) in [("day", 0.0), ("night", 0.0), ("day", 0.28)] {
+            state.save.settings.time_mode = time_mode.to_string();
+            state.biome_transition_timer = wipe;
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+
+        state.biome_transition_timer = 0.0;
+        state.save.settings.notch_auto_hide = true;
+        state.dock.force_collapse();
+        state.dock.promenade_logical_w = 460;
+        for edge in [DockEdge::Top, DockEdge::Left, DockEdge::Right, DockEdge::Bottom] {
+            state.save.settings.dock_edge = edge;
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
         }
     }
 }

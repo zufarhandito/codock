@@ -1,3 +1,4 @@
+pub mod biome;
 pub mod config;
 pub mod crafting;
 pub mod dock;

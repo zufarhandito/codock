@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 
 const EMBEDDED_DEFAULT_CONFIG: &str = include_str!("../../data/game_config.json");
 
+fn default_item_biome_id() -> String {
+    "cozy_riverbank".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ItemDef {
     pub id: String,
@@ -16,6 +20,14 @@ pub struct ItemDef {
     pub max_weight_g: u32,
     pub is_fish: bool,
     pub time_bonus: String,
+    #[serde(default = "default_item_biome_id")]
+    pub biome_id: String,
+}
+
+impl ItemDef {
+    pub fn matches_biome(&self, biome_id: &str) -> bool {
+        self.biome_id == biome_id || self.biome_id == "any"
+    }
 }
 
 fn default_rod_sprite_id() -> String {
@@ -206,6 +218,31 @@ impl GameConfig {
 
     pub fn fish_items(&self) -> Vec<&ItemDef> {
         self.items.iter().filter(|it| it.is_fish).collect()
+    }
+
+    pub fn items_for_biome(&self, biome_id: &str) -> Vec<&ItemDef> {
+        self.items
+            .iter()
+            .filter(|it| it.matches_biome(biome_id))
+            .collect()
+    }
+
+    pub fn fish_for_biome(&self, biome_id: &str) -> Vec<&ItemDef> {
+        self.items
+            .iter()
+            .filter(|it| it.is_fish && it.biome_id == biome_id)
+            .collect()
+    }
+
+    pub fn fish_for_unlocked_biomes(&self, unlocked_biomes: &[String]) -> Vec<&ItemDef> {
+        self.items
+            .iter()
+            .filter(|it| {
+                it.is_fish
+                    && (it.biome_id == "any"
+                        || unlocked_biomes.iter().any(|b| b == &it.biome_id))
+            })
+            .collect()
     }
 }
 

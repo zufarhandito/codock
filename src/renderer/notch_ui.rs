@@ -1,4 +1,5 @@
 use crate::assets::AssetBank;
+use crate::core::biome::BiomeId;
 use crate::core::dock::{
     bottom_deck_anchor_x, DockEdge, NotchCatchToast, NOTCH_TOP_IDLE_H, NOTCH_TOP_IDLE_W,
     NOTCH_V_IDLE_H, NOTCH_V_IDLE_W,
@@ -38,6 +39,13 @@ pub struct BiomeNotchTheme {
 }
 
 impl BiomeNotchTheme {
+    pub fn for_biome(biome: BiomeId, tod: TimeOfDay) -> Self {
+        match biome {
+            BiomeId::CozyRiverbank => Self::cozy_riverbank(tod),
+            BiomeId::BambooMistGorge => Self::bamboo_mist_gorge(tod),
+        }
+    }
+
     pub fn cozy_riverbank(tod: TimeOfDay) -> Self {
         let (sky_top, sky_mid, hill_col, water_mid, water_deep, water_shimmer, water_accent) =
             match tod {
@@ -97,6 +105,70 @@ impl BiomeNotchTheme {
             rock_mini_sprite: "prop_mini_rock",
             tuft_mini_sprite: "prop_mini_tuft",
             mini_dock_sprite: "prop_mini_dock",
+            lantern_sprite: "prop_lantern",
+            bobber_sprite: "prop_bobber",
+        }
+    }
+
+    pub fn bamboo_mist_gorge(tod: TimeOfDay) -> Self {
+        let (sky_top, sky_mid, hill_col, water_mid, water_deep, water_shimmer, water_accent) =
+            match tod {
+                TimeOfDay::Morning => (
+                    palette::WATER_FOAM,
+                    palette::RIVER_SHALLOW,
+                    palette::MOSS_SHADOW,
+                    palette::RIVER_MID,
+                    palette::RIVER_DEEP,
+                    palette::CREAM_PAPER,
+                    palette::SAGE_LEAF,
+                ),
+                TimeOfDay::Day => (
+                    palette::WATER_FOAM,
+                    palette::RIVER_SHALLOW,
+                    palette::MOSS_SHADOW,
+                    palette::RIVER_MID,
+                    palette::RIVER_DEEP,
+                    palette::WATER_FOAM,
+                    palette::SAGE_LEAF,
+                ),
+                TimeOfDay::Evening => (
+                    palette::DENIM_COZY,
+                    palette::MUTED_STONE,
+                    palette::DEEP_SLATE,
+                    palette::DENIM_COZY,
+                    palette::RIVER_DEEP,
+                    palette::HONEY_GLOW,
+                    palette::AMBER_GOLD,
+                ),
+                TimeOfDay::Night => (
+                    palette::INK_PLUM,
+                    palette::DEEP_SLATE,
+                    palette::MOSS_SHADOW,
+                    palette::RIVER_DEEP,
+                    palette::DEEP_SLATE,
+                    palette::HONEY_GLOW,
+                    palette::PINE_BASE,
+                ),
+            };
+
+        Self {
+            sky_top,
+            sky_mid,
+            hill_col,
+            water_mid,
+            water_deep,
+            water_shimmer,
+            water_accent,
+            mini_pine_sprite: "scenery_mini_bamboo",
+            tree_cozy_sprite: "scenery_bamboo",
+            tree_pine_sprite: "scenery_bamboo",
+            bush_sprite: "scenery_bush_lush",
+            reeds_sprite: "scenery_reeds",
+            vines_sprite: "scenery_hanging_vines",
+            rock_large_sprite: "scenery_rock_mossy",
+            rock_mini_sprite: "prop_mini_rock",
+            tuft_mini_sprite: "prop_mini_tuft",
+            mini_dock_sprite: "prop_bamboo_mini_dock",
             lantern_sprite: "prop_lantern",
             bobber_sprite: "prop_bobber",
         }
@@ -252,7 +324,7 @@ fn render_top_organic_biome_notch(
     let t = state.anim_time;
     let tod = state.current_time_of_day();
     let weather = state.effective_weather();
-    let theme = BiomeNotchTheme::cozy_riverbank(tod);
+    let theme = BiomeNotchTheme::for_biome(state.active_biome(), tod);
     let stealth = state.meeting_stealth_active;
     let is_biting = state.fishing.is_biting() && !stealth;
     let is_night_or_eve = matches!(tod, TimeOfDay::Evening | TimeOfDay::Night);
@@ -553,7 +625,7 @@ fn render_slim_side_tab_or_activity(
 ) {
     let t = state.anim_time;
     let tod = state.current_time_of_day();
-    let theme = BiomeNotchTheme::cozy_riverbank(tod);
+    let theme = BiomeNotchTheme::for_biome(state.active_biome(), tod);
     let stealth = state.meeting_stealth_active;
     let is_biting = state.fishing.is_biting() && !stealth;
     let is_night = matches!(tod, TimeOfDay::Evening | TimeOfDay::Night);
@@ -788,7 +860,7 @@ fn render_bottom_taskbar_promenade(
     let t = state.anim_time;
     let tod = state.current_time_of_day();
     let weather = state.effective_weather();
-    let theme = BiomeNotchTheme::cozy_riverbank(tod);
+    let theme = BiomeNotchTheme::for_biome(state.active_biome(), tod);
     let stealth = state.meeting_stealth_active;
     let is_biting = state.fishing.is_biting() && !stealth;
     let is_night_or_eve = matches!(tod, TimeOfDay::Evening | TimeOfDay::Night);

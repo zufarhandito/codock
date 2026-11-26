@@ -630,6 +630,110 @@
       "fps": 2,
       "category": "prop"
     },
+    "fish_bamboo_minnow": {
+      "path": "sprites/fish/fish_bamboo_minnow_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_jade_goby": {
+      "path": "sprites/fish/fish_jade_goby_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_mist_loach": {
+      "path": "sprites/fish/fish_mist_loach_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_emerald_perch": {
+      "path": "sprites/fish/fish_emerald_perch_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_gorge_crab": {
+      "path": "sprites/fish/fish_gorge_crab_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_bamboo_eel": {
+      "path": "sprites/fish/fish_bamboo_eel_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_cloud_koi": {
+      "path": "sprites/fish/fish_cloud_koi_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_mist_dragon": {
+      "path": "sprites/fish/fish_mist_dragon_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "scenery_bamboo_cliffs": {
+      "path": "sprites/scenery/scenery_bamboo_cliffs_180x44.png",
+      "frame_width": 180,
+      "frame_height": 44,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_bamboo_bg": {
+      "path": "sprites/scenery/scenery_bamboo_bg_180x90.png",
+      "frame_width": 180,
+      "frame_height": 90,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_bamboo_dock": {
+      "path": "sprites/scenery/scenery_bamboo_dock_64x48.png",
+      "frame_width": 64,
+      "frame_height": 48,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_mini_bamboo": {
+      "path": "sprites/scenery/scenery_mini_bamboo_16x22.png",
+      "frame_width": 16,
+      "frame_height": 22,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "prop_bamboo_mini_dock": {
+      "path": "sprites/props/prop_bamboo_mini_dock_54x16.png",
+      "frame_width": 54,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
     "ui_panel_9slice": {
       "path": "ui/ui_panel_9slice_24x24.png",
       "frame_width": 24,
@@ -642,7 +746,7 @@
       "path": "ui/ui_icons_12x12.png",
       "frame_width": 12,
       "frame_height": 12,
-      "frames": 10,
+      "frames": 11,
       "fps": 0,
       "category": "ui"
     }

@@ -101,6 +101,21 @@ from art_crafting import (
     make_decor_bonsai,
     make_decor_windchime,
 )
+from art_bamboo_gorge import (
+    make_fish_bamboo_minnow,
+    make_fish_jade_goby,
+    make_fish_mist_loach,
+    make_fish_emerald_perch,
+    make_fish_gorge_crab,
+    make_fish_bamboo_eel,
+    make_fish_cloud_koi,
+    make_fish_mist_dragon,
+    make_scenery_bamboo_cliffs,
+    make_scenery_bamboo_bg,
+    make_scenery_bamboo_dock,
+    make_prop_bamboo_mini_dock,
+    make_scenery_mini_bamboo,
+)
 
 
 ASSET_BUILDERS = {
@@ -116,7 +131,7 @@ ASSET_BUILDERS = {
     "sprites/rods/rod_bamboo_32x32.png": make_rod_bamboo,
     "sprites/rods/rod_cedar_32x32.png": make_rod_cedar,
     "sprites/rods/rod_spirit_32x32.png": make_rod_spirit,
-    # B. Fish (12 species)
+    # B. Fish (12 Riverbank + 8 Bamboo Mist Gorge = 20 species)
     "sprites/fish/fish_carp_16x16.png": make_fish_carp,
     "sprites/fish/fish_catfish_16x16.png": make_fish_catfish,
     "sprites/fish/fish_snakehead_16x16.png": make_fish_snakehead,
@@ -129,6 +144,14 @@ ASSET_BUILDERS = {
     "sprites/fish/fish_arowana_16x16.png": make_fish_arowana,
     "sprites/fish/fish_turtle_16x16.png": make_fish_turtle,
     "sprites/fish/fish_spirit_koi_16x16.png": make_fish_spirit_koi,
+    "sprites/fish/fish_bamboo_minnow_16x16.png": make_fish_bamboo_minnow,
+    "sprites/fish/fish_jade_goby_16x16.png": make_fish_jade_goby,
+    "sprites/fish/fish_mist_loach_16x16.png": make_fish_mist_loach,
+    "sprites/fish/fish_emerald_perch_16x16.png": make_fish_emerald_perch,
+    "sprites/fish/fish_gorge_crab_16x16.png": make_fish_gorge_crab,
+    "sprites/fish/fish_bamboo_eel_16x16.png": make_fish_bamboo_eel,
+    "sprites/fish/fish_cloud_koi_16x16.png": make_fish_cloud_koi,
+    "sprites/fish/fish_mist_dragon_16x16.png": make_fish_mist_dragon,
     # C. Boats (Lv.1..3)
     "sprites/boats/boat_starter_bob_48x24.png": make_boat_starter_bob,
     "sprites/boats/boat_cedar_bob_48x24.png": make_boat_cedar_bob,
@@ -138,6 +161,9 @@ ASSET_BUILDERS = {
     "sprites/scenery/scenery_river_bg_180x90.png": make_scenery_river_bg,
     "sprites/scenery/scenery_river_water_180x32.png": make_scenery_river_water,
     "sprites/scenery/scenery_river_dock_64x48.png": make_scenery_river_dock,
+    "sprites/scenery/scenery_bamboo_cliffs_180x44.png": make_scenery_bamboo_cliffs,
+    "sprites/scenery/scenery_bamboo_bg_180x90.png": make_scenery_bamboo_bg,
+    "sprites/scenery/scenery_bamboo_dock_64x48.png": make_scenery_bamboo_dock,
     "sprites/scenery/scenery_tree_cozy_32x40.png": make_scenery_tree_cozy,
     "sprites/scenery/scenery_tree_pine_28x44.png": make_scenery_tree_pine,
     "sprites/scenery/scenery_bush_lush_24x16.png": make_scenery_bush_lush,
@@ -147,6 +173,7 @@ ASSET_BUILDERS = {
     "sprites/scenery/scenery_sky_celestials_24x24.png": make_scenery_sky_celestials,
     "sprites/scenery/scenery_sky_cloud_24x12.png": make_scenery_sky_cloud,
     "sprites/scenery/scenery_mini_pine_16x22.png": make_scenery_mini_pine,
+    "sprites/scenery/scenery_mini_bamboo_16x22.png": make_scenery_mini_bamboo,
     "sprites/scenery/scenery_hanging_vines_24x10.png": make_scenery_hanging_vines,
     # E. Props & Bait
     "sprites/props/prop_bobber_8x8.png": make_prop_bobber,
@@ -154,6 +181,7 @@ ASSET_BUILDERS = {
     "sprites/props/prop_mini_rock_16x12.png": make_prop_mini_rock,
     "sprites/props/prop_mini_tuft_16x12.png": make_prop_mini_tuft,
     "sprites/props/prop_mini_dock_54x16.png": make_prop_mini_dock,
+    "sprites/props/prop_bamboo_mini_dock_54x16.png": make_prop_bamboo_mini_dock,
     "sprites/props/bait_worm_16x16.png": make_bait_worm,
     "sprites/props/bait_star_16x16.png": make_bait_star,
     "sprites/props/bait_moss_16x16.png": make_bait_moss,

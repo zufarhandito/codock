@@ -1,4 +1,5 @@
 use crate::assets::AssetBank;
+use crate::core::biome::{self, BiomeAccess, BiomeId};
 use crate::core::crafting::{self, CraftCategory, CraftOutput, GearCategory};
 use crate::core::economy;
 use crate::core::i18n;
@@ -89,6 +90,10 @@ pub enum UiAction {
     ManualCast,
     ClickFrog,
     CycleLogPage(i32),
+    SelectWorldBiome(BiomeId),
+    SailBiome(BiomeId),
+    UnlockBiome(BiomeId),
+    SetLogBiome(BiomeId),
 }
 
 #[derive(Debug, Clone)]
@@ -167,11 +172,12 @@ fn render_expanded(
     // Header separator strip
     fb.fill_rect(6, 24, 348, 1, palette::CEDAR_BASE);
 
-    // 4 Tabs in Header: Focus, Market, Log, Profile (with live Sync LED dot)
+    // 5 Tabs in Header: Focus, World, Market, Log, Profile (with live Sync LED dot)
     let icon_tabs = [
-        (ActiveTab::FocusTasks, 6usize, s.tab_focus, 8, 56),
-        (ActiveTab::BasketMarket, 4usize, s.tab_market, 66, 58),
-        (ActiveTab::LogSettings, 7usize, s.tab_log, 126, 46),
+        (ActiveTab::FocusTasks, 6usize, s.tab_focus, 8, 52),
+        (ActiveTab::World, 10usize, s.tab_world, 62, 54),
+        (ActiveTab::BasketMarket, 4usize, s.tab_market, 118, 56),
+        (ActiveTab::LogSettings, 7usize, s.tab_log, 176, 46),
     ];
     for (tab, icon_idx, label, tx, tw) in icon_tabs {
         let active = state.active_tab == tab;
@@ -188,14 +194,14 @@ fn render_expanded(
         fb.fill_rect(tx, 7, tw, 15, bg);
         fb.stroke_rect(tx, 7, tw, 15, palette::INK_PLUM);
         fb.blit_sprite(icons, icon_idx, tx + 2, 8, None);
-        font::draw_text_clipped(fb, tx + 16, 11, tw - 18, label, fg);
+        font::draw_text_clipped(fb, tx + 15, 11, tw - 17, label, fg);
         hits.push(HitRect::new(tx, 7, tw, 15, UiAction::SelectTab(tab)));
     }
 
-    // 4th Tab: [USER/AKUN] with crisp Sync LED indicator
+    // 5th Tab: [USER/AKUN] with crisp Sync LED indicator
     {
-        let tx = 174;
-        let tw = 56;
+        let tx = 224;
+        let tw = 52;
         let active = state.active_tab == ActiveTab::Profile;
         let bg = if active {
             palette::OAK_WARM
@@ -210,9 +216,9 @@ fn render_expanded(
         fb.fill_rect(tx, 7, tw, 15, bg);
         fb.stroke_rect(tx, 7, tw, 15, palette::INK_PLUM);
         let led = account_ui::sync_status_led_color(&state.sync_ui.status);
-        fb.fill_rect(tx + 5, 11, 6, 6, led);
-        fb.stroke_rect(tx + 5, 11, 6, 6, palette::INK_PLUM);
-        font::draw_text_clipped(fb, tx + 15, 11, tw - 18, s.tab_profile, fg);
+        fb.fill_rect(tx + 4, 11, 6, 6, led);
+        fb.stroke_rect(tx + 4, 11, 6, 6, palette::INK_PLUM);
+        font::draw_text_clipped(fb, tx + 13, 11, tw - 16, s.tab_profile, fg);
         hits.push(HitRect::new(
             tx,
             7,
@@ -223,9 +229,9 @@ fn render_expanded(
     }
 
     // Coin counter badge in header
-    fb.blit_sprite(icons, 5, 240, 8, None);
+    fb.blit_sprite(icons, 5, 280, 8, None);
     let coins_str = format!("{}", state.save.coins);
-    font::draw_text_clipped(fb, 254, 11, 78, &coins_str, palette::BARK_DARK);
+    font::draw_text_clipped(fb, 294, 11, 40, &coins_str, palette::BARK_DARK);
 
     // [Minimize] button top-right
     fb.fill_rect(336, 7, 16, 15, palette::TERRACOTTA);
@@ -236,6 +242,7 @@ fn render_expanded(
     // Active Tab Body (x=8..352, y=28..143)
     match state.active_tab {
         ActiveTab::FocusTasks => render_tab_focus(fb, state, hits),
+        ActiveTab::World => render_tab_world(fb, assets, state, hits),
         ActiveTab::BasketMarket => render_tab_market(fb, assets, state, hits),
         ActiveTab::LogSettings => render_tab_log(fb, assets, state, hits),
         ActiveTab::Profile => account_ui::render_tab_profile(fb, assets, state, hits),
@@ -247,6 +254,275 @@ fn render_expanded(
 
     // 3. Bottom-Right Live Floating Diorama (180 x 90 at (180, 150) — zero jump on minimize!)
     scene::render_diorama(fb, assets, state, 180, 150, hits, false);
+}
+
+fn render_tab_world(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    hits: &mut Vec<HitRect>,
+) {
+    let s = i18n::strings(state.locale);
+    let active_biome = state.active_biome();
+    let selected_biome = state.world_selected_biome;
+
+    // Left column (x=10..172): Biome Postcard List + Anti-P2W Economy Parity Note
+    font::draw_text_clipped(fb, 10, 29, 162, s.world_title, palette::CEDAR_BASE);
+
+    for (idx, b) in biome::BIOMES.iter().enumerate() {
+        let cy = 39 + (idx as i32) * 41;
+        let is_sel = selected_biome == b.id;
+        let is_here = active_biome == b.id;
+        let unlocked = state.is_biome_unlocked(b.id);
+
+        let card_bg = if is_sel {
+            palette::SAND_HIGHLIGHT
+        } else {
+            palette::PARCHMENT_MID
+        };
+        let border = if is_sel {
+            palette::INK_PLUM
+        } else {
+            palette::CEDAR_BASE
+        };
+        fb.fill_rect(10, cy, 162, 38, card_bg);
+        fb.stroke_rect(10, cy, 162, 38, border);
+
+        // Mini biome emblem thumbnail (24x30)
+        let thumb_bg = if b.id == BiomeId::BambooMistGorge {
+            palette::WATER_FOAM
+        } else {
+            palette::RIVER_SHALLOW
+        };
+        fb.fill_rect(14, cy + 4, 24, 30, thumb_bg);
+        fb.fill_rect(14, cy + 26, 24, 8, palette::RIVER_MID);
+        let emb = assets.get(b.emblem_sprite);
+        let ex = 14 + (24 - emb.frame_width as i32) / 2;
+        let ey = cy + 4 + (26 - emb.frame_height as i32).max(0);
+        fb.blit_sprite(emb, 0, ex, ey, None);
+        fb.stroke_rect(14, cy + 4, 24, 30, palette::INK_PLUM);
+
+        // Biome title & vibe + discovered species count
+        font::draw_text_clipped(fb, 42, cy + 5, 126, b.name(state.locale), palette::INK_PLUM);
+        let disc = state.discovered_fish_in_biome(b.id);
+        let tot = state.total_fish_in_biome(b.id);
+        let sub = format!("{}  {}/{}", b.vibe_tag(state.locale), disc, tot);
+        font::draw_text_clipped(fb, 42, cy + 16, 126, &sub, palette::BARK_DARK);
+
+        // Status pill bottom-left of text block
+        let (pill_lbl, pill_bg, pill_fg) = if is_here {
+            ("HERE", palette::SAGE_LEAF, palette::INK_PLUM)
+        } else if unlocked {
+            ("OPEN", palette::DENIM_COZY, palette::CREAM_PAPER)
+        } else if matches!(b.access, BiomeAccess::DlcEntitlement { .. }) {
+            ("DLC", palette::AMBER_GOLD, palette::INK_PLUM)
+        } else {
+            ("LOCK", palette::MUTED_STONE, palette::CREAM_PAPER)
+        };
+        let pw = (font::measure_text(pill_lbl) + 8).max(28);
+        fb.fill_rect(42, cy + 25, pw, 10, pill_bg);
+        fb.stroke_rect(42, cy + 25, pw, 10, palette::INK_PLUM);
+        let ptw = font::measure_text(pill_lbl);
+        font::draw_text(fb, 42 + ((pw - ptw) / 2).max(2), cy + 27, pill_lbl, pill_fg);
+
+        // Access tag next to pill
+        font::draw_text_clipped(
+            fb,
+            42 + pw + 5,
+            cy + 27,
+            168 - (42 + pw + 5),
+            b.access_badge(state.locale),
+            palette::CEDAR_BASE,
+        );
+
+        hits.push(HitRect::new(
+            10,
+            cy,
+            162,
+            38,
+            UiAction::SelectWorldBiome(b.id),
+        ));
+    }
+
+    // Anti-P2W Economy Parity guarantee footer on left column
+    fb.fill_rect(10, 123, 162, 18, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 123, 162, 18, palette::CEDAR_BASE);
+    font::draw_text_clipped(fb, 15, 129, 152, s.parity_note, palette::PINE_BASE);
+
+    // Center divider
+    fb.fill_rect(176, 28, 1, 113, palette::CEDAR_BASE);
+
+    // Right column (x=181..350): Selected Biome Inspector Card
+    let b = selected_biome.def();
+    let is_here = active_biome == selected_biome;
+    let unlocked = state.is_biome_unlocked(selected_biome);
+
+    fb.fill_rect(181, 28, 169, 113, palette::PARCHMENT_MID);
+    fb.stroke_rect(181, 28, 169, 113, palette::CEDAR_BASE);
+
+    // Header: Biome Name + Access Badge pill
+    let badge = b.access_badge(state.locale);
+    let bw = (font::measure_text(badge) + 6).min(56);
+    let bx = 346 - bw;
+    font::draw_text_clipped(fb, 186, 33, bx - 189, b.name(state.locale), palette::INK_PLUM);
+    fb.fill_rect(
+        bx,
+        31,
+        bw,
+        11,
+        if is_here {
+            palette::SAGE_LEAF
+        } else {
+            palette::SAND_HIGHLIGHT
+        },
+    );
+    fb.stroke_rect(bx, 31, bw, 11, palette::INK_PLUM);
+    let btw = font::measure_text(badge);
+    font::draw_text_clipped(
+        fb,
+        bx + ((bw - btw) / 2).max(2),
+        33,
+        bw - 4,
+        badge,
+        palette::INK_PLUM,
+    );
+
+    // Wrapped description (2 lines)
+    draw_text_wrapped_2lines(fb, 186, 45, 159, b.desc(state.locale), palette::BARK_DARK);
+
+    // Native Catches preview row (up to 8 slots, 18x18 each)
+    let native_fish = state.cfg.fish_for_biome(selected_biome.id());
+    let disc = state.discovered_fish_in_biome(selected_biome);
+    let tot = native_fish.len();
+    let fish_hdr = format!("{} ({}/{})", s.native_fish_lbl, disc, tot);
+    font::draw_text_clipped(fb, 186, 68, 159, &fish_hdr, palette::CEDAR_BASE);
+
+    let max_slots = 8usize;
+    let has_overflow = tot > max_slots;
+    let fish_to_draw = if has_overflow {
+        max_slots - 1
+    } else {
+        tot.min(max_slots)
+    };
+
+    for slot in 0..max_slots {
+        let sx = 186 + (slot as i32) * 20;
+        let sy = 79;
+        if slot < fish_to_draw {
+            let item = native_fish[slot];
+            let entry = state.save.collection.get(&item.id);
+            let caught = entry.map(|e| e.caught_count > 0).unwrap_or(false);
+            let best_g = entry.map(|e| e.best_grade).unwrap_or(0);
+            let sbg = if caught && best_g >= 3 {
+                palette::SAND_HIGHLIGHT
+            } else {
+                palette::CREAM_PAPER
+            };
+            fb.fill_rect(sx, sy, 18, 18, sbg);
+            fb.stroke_rect(sx, sy, 18, 18, palette::CEDAR_BASE);
+            let sheet = assets.get(&item.sprite_id);
+            if caught {
+                fb.blit_sprite(sheet, 0, sx + 1, sy + 1, None);
+            } else {
+                fb.blit_sprite_silhouette(sheet, 0, sx + 1, sy + 1, palette::DEEP_SLATE);
+            }
+        } else if has_overflow && slot == max_slots - 1 {
+            let extra = tot - fish_to_draw;
+            fb.fill_rect(sx, sy, 18, 18, palette::SAND_HIGHLIGHT);
+            fb.stroke_rect(sx, sy, 18, 18, palette::INK_PLUM);
+            let lbl = format!("+{}", extra);
+            let lw = font::measure_text(&lbl);
+            font::draw_text(fb, sx + ((18 - lw) / 2).max(1), sy + 6, &lbl, palette::INK_PLUM);
+        }
+    }
+
+    // Status / Requirement line above CTA
+    let info_line = match b.access {
+        BiomeAccess::Unlockable {
+            min_boat_level,
+            min_unique_fish,
+            coin_cost,
+        } if !unlocked => format!(
+            "Req: Boat Lv.{} | {}sp | {}C",
+            min_boat_level, min_unique_fish, coin_cost
+        ),
+        BiomeAccess::DlcEntitlement { .. } if !unlocked => {
+            "Cosmetic Scenery DLC (0% P2W)".to_string()
+        }
+        _ => format!("{} | 1.0x Rate", b.vibe_tag(state.locale)),
+    };
+    font::draw_text_clipped(fb, 186, 102, 159, &info_line, palette::BARK_DARK);
+
+    // Bottom CTA Button (x=186..345, y=117..135)
+    if is_here {
+        fb.fill_rect(186, 117, 159, 18, palette::SAND_HIGHLIGHT);
+        fb.stroke_rect(186, 117, 159, 18, palette::CEDAR_BASE);
+        let tw = font::measure_text(s.current_spot_lbl);
+        font::draw_text_clipped(
+            fb,
+            186 + ((159 - tw) / 2).max(2),
+            123,
+            155,
+            s.current_spot_lbl,
+            palette::PINE_BASE,
+        );
+    } else if unlocked {
+        draw_button(
+            fb,
+            186,
+            117,
+            159,
+            18,
+            s.sail_btn,
+            palette::SAGE_LEAF,
+            palette::INK_PLUM,
+            hits,
+            UiAction::SailBiome(selected_biome),
+        );
+    } else if let BiomeAccess::Unlockable { coin_cost, .. } = b.access {
+        let can = b.can_unlock(
+            state.save.boat_level,
+            state.discovered_species_count(),
+            state.save.coins,
+        );
+        let lbl = if coin_cost > 0 {
+            format!("{} ({}C)", s.unlock_btn, coin_cost)
+        } else {
+            s.unlock_btn.to_string()
+        };
+        draw_button(
+            fb,
+            186,
+            117,
+            159,
+            18,
+            &lbl,
+            if can {
+                palette::AMBER_GOLD
+            } else {
+                palette::MUTED_STONE
+            },
+            if can {
+                palette::INK_PLUM
+            } else {
+                palette::CREAM_PAPER
+            },
+            hits,
+            UiAction::UnlockBiome(selected_biome),
+        );
+    } else {
+        fb.fill_rect(186, 117, 159, 18, palette::MUTED_STONE);
+        fb.stroke_rect(186, 117, 159, 18, palette::INK_PLUM);
+        let tw = font::measure_text(s.locked_lbl);
+        font::draw_text_clipped(
+            fb,
+            186 + ((159 - tw) / 2).max(2),
+            123,
+            155,
+            s.locked_lbl,
+            palette::CREAM_PAPER,
+        );
+    }
 }
 
 fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitRect>) {
@@ -2134,10 +2410,31 @@ fn render_tab_log(
 ) {
     let s = i18n::strings(state.locale);
 
-    let total_items = state.cfg.items.len();
-    let discovered = state.discovered_species_count();
-    let hdr = format!("{} {}/{}", s.log_title, discovered, total_items);
-    font::draw_text_clipped(fb, 10, 29, 140, &hdr, palette::CEDAR_BASE);
+    // Per-Biome Fishpedia filter pills (keeps base-game vs extra/DLC species neatly separated)
+    for (idx, b) in biome::BIOMES.iter().enumerate() {
+        let bx = 10 + (idx as i32) * 71;
+        let bw = 70;
+        let active = state.log_biome_filter == b.id;
+        let disc = state.discovered_fish_in_biome(b.id);
+        let tot = state.total_fish_in_biome(b.id);
+        let lbl = format!("{} {}/{}", b.short_name(state.locale), disc, tot);
+        let bg = if active {
+            palette::DENIM_COZY
+        } else {
+            palette::PARCHMENT_MID
+        };
+        let fg = if active {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        };
+        fb.fill_rect(bx, 27, bw, 11, bg);
+        fb.stroke_rect(bx, 27, bw, 11, palette::INK_PLUM);
+        let tw = font::measure_text(&lbl);
+        let tx = bx + ((bw - tw) / 2).max(2);
+        font::draw_text_clipped(fb, tx, 29, bw - 2, &lbl, fg);
+        hits.push(HitRect::new(bx, 27, bw, 11, UiAction::SetLogBiome(b.id)));
+    }
 
     let total_pages = state.log_page_count();
     let page = state.log_page.min(total_pages.saturating_sub(1));
@@ -2171,8 +2468,9 @@ fn render_tab_log(
         );
     }
 
+    let log_items = state.log_items_for_filter();
     let start = page * 6;
-    for (idx, item) in state.cfg.items.iter().skip(start).take(6).enumerate() {
+    for (idx, item) in log_items.into_iter().skip(start).take(6).enumerate() {
         let col = (idx % 2) as i32;
         let row = (idx / 2) as i32;
         let cx = 10 + col * 100;
@@ -2444,14 +2742,15 @@ fn render_companion_card(
         "bait_star" => format!("{}({})", s.bait_star, state.bait_count("bait_star")),
         _ => s.bait_none.to_string(),
     };
+    let spot_short = state.active_biome().def().short_name(state.locale);
     font::draw_text_clipped(
         fb,
         10,
         180,
         160,
         &format!(
-            "R{} B{} | {}: +{}%",
-            state.save.rod_level, state.save.boat_level, s.luck_lbl, luck_pct
+            "R{} B{} | {} | +{}%",
+            state.save.rod_level, state.save.boat_level, spot_short, luck_pct
         ),
         palette::BARK_DARK,
     );
@@ -2796,6 +3095,18 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::CycleLogPage(delta) => {
             state.cycle_log_page(delta);
+        }
+        UiAction::SelectWorldBiome(biome) => {
+            state.world_selected_biome = biome;
+        }
+        UiAction::SailBiome(biome) => {
+            state.sail_to_biome(biome);
+        }
+        UiAction::UnlockBiome(biome) => {
+            state.try_unlock_biome(biome);
+        }
+        UiAction::SetLogBiome(biome) => {
+            state.set_log_biome_filter(biome);
         }
     }
     cmds

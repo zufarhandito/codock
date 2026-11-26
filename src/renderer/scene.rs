@@ -1,4 +1,5 @@
 use crate::assets::AssetBank;
+use crate::core::biome::BiomeId;
 use crate::core::fishing::FishingPhase;
 use crate::core::state::{GameState, TimeOfDay, UiMode, WeatherKind};
 use crate::renderer::font;
@@ -9,10 +10,10 @@ use crate::renderer::Framebuffer;
 pub const MIN_W: u32 = 180;
 pub const MIN_H: u32 = 90;
 
-/// Render the modular organic 180x90 Starter Riverbank diorama at logical offset `(ox, oy)`.
+/// Render the modular organic 180x90 diorama for the active biome at logical offset `(ox, oy)`.
 ///
 /// Edge design:
-/// - Top, Left, and Right edges are 100% organic (layered mountains, swaying trees/bamboo/reeds,
+/// - Top, Left, and Right edges are 100% organic (layered mountains/karst cliffs, swaying trees/bamboo/reeds,
 ///   mossy boulders, floating sky celestials — ZERO rectangular box crop!).
 /// - Bottom edge rests flat and grounded cleanly on top of the Windows taskbar.
 pub fn render_diorama(
@@ -24,6 +25,8 @@ pub fn render_diorama(
     hits: &mut Vec<HitRect>,
     allow_peek_toolbar: bool,
 ) {
+    let biome = state.active_biome();
+    let biome_def = biome.def();
     let tod = state.current_time_of_day();
     let weather = state.effective_weather();
     let frenzy = state.is_frenzy_active();
@@ -86,8 +89,9 @@ pub fn render_diorama(
         }
     }
 
-    // Reusable atmospheric mist assets (used across 4 parallax depth planes in Misty weather)
+    // Reusable atmospheric mist assets (used in Misty weather + subtle gorge valley mist)
     let is_misty = weather == WeatherKind::Misty;
+    let has_ambient_mist = biome_def.ambient_mist;
     let mist_tall = assets.get("fx_mist_bank_tall");
     let mist_low = assets.get("fx_mist_bank_low");
     let mist_wisp = assets.get("fx_mist_wisp_near");
@@ -99,17 +103,11 @@ pub fn render_diorama(
     let mist_d4 = ((t * 0.48 + 4.1).sin() * 7.0).round() as i32;
 
     // -------------------------------------------------------------------------
-    // Layer 1 — Craggy Rocky Cliff Mountains & Off-Center Gorge (180x44 at (0, 14))
+    // Layer 1 — Biome Mountains / Karst Gorge Cliffs (180x44 at (0, 14))
     // -------------------------------------------------------------------------
+    let mountains_sheet = assets.get(biome_def.mountains_sprite);
     if is_misty {
-        fb.blit_sprite_aerial_haze(
-            assets.get("scenery_river_mountains"),
-            0,
-            ox,
-            oy + 14,
-            tod,
-            1.08,
-        );
+        fb.blit_sprite_aerial_haze(mountains_sheet, 0, ox, oy + 14, tod, 1.08);
         // Mist Plane 1 — Far valley & mountain foothill blanket (BEHIND forest & riverbank!)
         fb.blit_mist_translucent(
             mist_low,
@@ -159,30 +157,51 @@ pub fn render_diorama(
             ox,
             oy,
         );
-    } else {
-        fb.blit_sprite(
-            assets.get("scenery_river_mountains"),
-            0,
+    } else if has_ambient_mist {
+        // Bamboo Mist Gorge keeps a gentle serene canyon veil even on Sunny/Breezy days!
+        fb.blit_sprite_aerial_haze(mountains_sheet, 0, ox, oy + 14, tod, 0.35);
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f0,
+            ox + 26 + mist_d1,
+            oy + 34,
+            0.55,
+            tod,
+            false,
+            false,
             ox,
-            oy + 14,
-            Some(tod),
+            oy,
         );
+        fb.blit_mist_translucent(
+            mist_wisp,
+            mist_f1,
+            ox + 78 - mist_d1,
+            oy + 36,
+            0.52,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
+    } else {
+        fb.blit_sprite(mountains_sheet, 0, ox, oy + 14, Some(tod));
     }
 
     // -------------------------------------------------------------------------
-    // Layer 2 — Organic Midground Riverbanks & Off-Center Winding Gorge (180x90)
+    // Layer 2 — Organic Midground Biome Riverbanks & Winding Gorge (180x90)
     // -------------------------------------------------------------------------
-    fb.blit_sprite(assets.get("scenery_river_bg"), 0, ox, oy, Some(tod));
+    fb.blit_sprite(assets.get(biome_def.bg_sprite), 0, ox, oy, Some(tod));
 
     // -------------------------------------------------------------------------
-    // Layer 3 — Dense Multi-Layered Animated Foliage (reusable & gently swaying!)
-    // Combines pine conifers, lush leafy trees, bamboo, shrubs & reeds with phase offsets.
+    // Layer 3 — Dense Multi-Layered Animated Foliage (per-biome composition!)
     // -------------------------------------------------------------------------
     let tree_sheet = assets.get("scenery_tree_cozy");
     let pine_sheet = assets.get("scenery_tree_pine");
     let bamboo_sheet = assets.get("scenery_bamboo");
     let reeds_sheet = assets.get("scenery_reeds");
     let bush_sheet = assets.get("scenery_bush_lush");
+    let vines_sheet = assets.get("scenery_hanging_vines");
 
     let wind = if weather == WeatherKind::Breezy {
         1.65
@@ -194,70 +213,125 @@ pub fn render_diorama(
     let left_tree_f = ((t * 1.4 * wind) as usize) % tree_sheet.frames.max(1);
     let right_tree_f = (((t * 1.25 * wind) as usize) + 2) % tree_sheet.frames.max(1);
     let bamboo_f = (((t * 1.6 * wind) as usize) + 1) % bamboo_sheet.frames.max(1);
+    let bamboo_f2 = (((t * 1.45 * wind) as usize) + 3) % bamboo_sheet.frames.max(1);
+    let bamboo_f3 = ((t * 1.75 * wind) as usize) % bamboo_sheet.frames.max(1);
     let left_reeds_f = ((t * 2.0 * wind) as usize) % reeds_sheet.frames.max(1);
     let mid_reeds_f = (((t * 1.9 * wind) as usize) + 1) % reeds_sheet.frames.max(1);
     let right_reeds_f = (((t * 2.15 * wind) as usize) + 2) % reeds_sheet.frames.max(1);
     let bush_a_f = ((t * 1.3 * wind) as usize) % bush_sheet.frames.max(1);
     let bush_b_f = (((t * 1.15 * wind) as usize) + 1) % bush_sheet.frames.max(1);
+    let vine_f = ((t * 1.5 * wind) as usize) % vines_sheet.frames.max(1);
 
-    // Layer 3a — Back pine conifers (softly veiled in deep forest fog when Misty!)
-    if is_misty {
-        fb.blit_sprite_aerial_haze(pine_sheet, left_pine_f, ox + 14, oy + 11, tod, 0.38);
-        fb.blit_sprite_aerial_haze(pine_sheet, right_pine_f, ox + 119, oy + 15, tod, 0.38);
+    match biome {
+        BiomeId::CozyRiverbank => {
+            // Layer 3a — Back pine conifers (softly veiled in deep forest fog when Misty!)
+            if is_misty {
+                fb.blit_sprite_aerial_haze(pine_sheet, left_pine_f, ox + 14, oy + 11, tod, 0.38);
+                fb.blit_sprite_aerial_haze(pine_sheet, right_pine_f, ox + 119, oy + 15, tod, 0.38);
 
-        // Mist Plane 2 — Mid-forest translucent veil between back pines & front trees/reeds
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f0,
-            ox + 2 + mist_d2,
-            oy + 34,
-            0.68,
-            tod,
-            false,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f1,
-            ox + 86 - mist_d2,
-            oy + 33,
-            0.66,
-            tod,
-            true,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_wisp,
-            mist_f0,
-            ox + 126 + mist_d2,
-            oy + 36,
-            0.62,
-            tod,
-            false,
-            false,
-            ox,
-            oy,
-        );
-    } else {
-        fb.blit_sprite(pine_sheet, left_pine_f, ox + 14, oy + 11, Some(tod));
-        fb.blit_sprite(pine_sheet, right_pine_f, ox + 119, oy + 15, Some(tod));
+                // Mist Plane 2 — Mid-forest translucent veil between back pines & front trees/reeds
+                fb.blit_mist_translucent(
+                    mist_low,
+                    mist_f0,
+                    ox + 2 + mist_d2,
+                    oy + 34,
+                    0.68,
+                    tod,
+                    false,
+                    false,
+                    ox,
+                    oy,
+                );
+                fb.blit_mist_translucent(
+                    mist_low,
+                    mist_f1,
+                    ox + 86 - mist_d2,
+                    oy + 33,
+                    0.66,
+                    tod,
+                    true,
+                    false,
+                    ox,
+                    oy,
+                );
+                fb.blit_mist_translucent(
+                    mist_wisp,
+                    mist_f0,
+                    ox + 126 + mist_d2,
+                    oy + 36,
+                    0.62,
+                    tod,
+                    false,
+                    false,
+                    ox,
+                    oy,
+                );
+            } else {
+                fb.blit_sprite(pine_sheet, left_pine_f, ox + 14, oy + 11, Some(tod));
+                fb.blit_sprite(pine_sheet, right_pine_f, ox + 119, oy + 15, Some(tod));
+            }
+
+            // Layer 3b — Front lush trees, bamboo, shrubs & reeds
+            fb.blit_sprite(tree_sheet, left_tree_f, ox + 1, oy + 17, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_a_f, ox + 18, oy + 41, Some(tod));
+            fb.blit_sprite(reeds_sheet, left_reeds_f, ox + 25, oy + 35, Some(tod));
+
+            fb.blit_sprite(bush_sheet, bush_b_f, ox + 85, oy + 40, Some(tod));
+            fb.blit_sprite(reeds_sheet, mid_reeds_f, ox + 99, oy + 35, Some(tod));
+            fb.blit_sprite(bamboo_sheet, bamboo_f, ox + 135, oy + 14, Some(tod));
+            fb.blit_sprite(tree_sheet, right_tree_f, ox + 146, oy + 19, Some(tod));
+            fb.blit_sprite(reeds_sheet, right_reeds_f, ox + 113, oy + 35, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_a_f, ox + 152, oy + 43, Some(tod));
+        }
+        BiomeId::BambooMistGorge => {
+            // Layer 3a — Back misty bamboo groves flanking the steep karst gorge!
+            let back_haze = if is_misty { 0.48 } else { 0.22 };
+            fb.blit_sprite_aerial_haze(bamboo_sheet, bamboo_f2, ox + 15, oy + 8, tod, back_haze);
+            fb.blit_sprite_aerial_haze(bamboo_sheet, bamboo_f3, ox + 88, oy + 13, tod, back_haze);
+            fb.blit_sprite_aerial_haze(bamboo_sheet, bamboo_f, ox + 120, oy + 10, tod, back_haze);
+
+            // Soft mid-grove mist ribbon threading between back & front bamboo stalks
+            let mid_mist_density = if is_misty { 0.74 } else { 0.42 };
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f0,
+                ox + 4 + mist_d2,
+                oy + 35,
+                mid_mist_density,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f1,
+                ox + 88 - mist_d2,
+                oy + 34,
+                mid_mist_density,
+                tod,
+                true,
+                false,
+                ox,
+                oy,
+            );
+
+            // Layer 3b — Lush foreground swaying Bamboo stands, hanging cliff vines & mossy ferns!
+            fb.blit_sprite(bamboo_sheet, bamboo_f, ox + 2, oy + 12, Some(tod));
+            fb.blit_sprite(vines_sheet, vine_f, ox + 12, oy + 35, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_a_f, ox + 16, oy + 42, Some(tod));
+            fb.blit_sprite(reeds_sheet, left_reeds_f, ox + 28, oy + 35, Some(tod));
+
+            fb.blit_sprite(reeds_sheet, mid_reeds_f, ox + 96, oy + 35, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_b_f, ox + 106, oy + 41, Some(tod));
+            fb.blit_sprite(bamboo_sheet, bamboo_f3, ox + 134, oy + 9, Some(tod));
+            fb.blit_sprite(bamboo_sheet, bamboo_f2, ox + 151, oy + 14, Some(tod));
+            fb.blit_sprite(vines_sheet, vine_f, ox + 138, oy + 37, Some(tod));
+            fb.blit_sprite(reeds_sheet, right_reeds_f, ox + 115, oy + 35, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_a_f, ox + 154, oy + 43, Some(tod));
+        }
     }
-
-    // Layer 3b — Front lush trees, bamboo, shrubs & reeds (crisp silhouette in front of forest fog!)
-    fb.blit_sprite(tree_sheet, left_tree_f, ox + 1, oy + 17, Some(tod));
-    fb.blit_sprite(bush_sheet, bush_a_f, ox + 18, oy + 41, Some(tod));
-    fb.blit_sprite(reeds_sheet, left_reeds_f, ox + 25, oy + 35, Some(tod));
-
-    fb.blit_sprite(bush_sheet, bush_b_f, ox + 85, oy + 40, Some(tod));
-    fb.blit_sprite(reeds_sheet, mid_reeds_f, ox + 99, oy + 35, Some(tod));
-    fb.blit_sprite(bamboo_sheet, bamboo_f, ox + 135, oy + 14, Some(tod));
-    fb.blit_sprite(tree_sheet, right_tree_f, ox + 146, oy + 19, Some(tod));
-    fb.blit_sprite(reeds_sheet, right_reeds_f, ox + 113, oy + 35, Some(tod));
-    fb.blit_sprite(bush_sheet, bush_a_f, ox + 152, oy + 43, Some(tod));
 
     // -------------------------------------------------------------------------
     // Layer 4 — Organic-Masked Calm River Water (4 frames @ 2 FPS)
@@ -341,7 +415,13 @@ pub fn render_diorama(
     // Layer 5 — Dynamic Weather Particles (Leaves, Cozy Rain, Soft Pixel Mist)
     // -------------------------------------------------------------------------
     let leaf_sheet = assets.get("fx_leaf");
-    let leaf_count = if weather == WeatherKind::Breezy { 3 } else { 1 };
+    let leaf_count = if weather == WeatherKind::Breezy {
+        4
+    } else if biome == BiomeId::BambooMistGorge {
+        3
+    } else {
+        1
+    };
     let leaf_spd = if weather == WeatherKind::Breezy {
         14.0
     } else {
@@ -588,8 +668,8 @@ pub fn render_diorama(
         Some(tod),
     );
 
-    // Wooden Dock with fully rounded right stone abutment (anchored at (114, 38))
-    fb.blit_sprite(assets.get("scenery_river_dock"), 0, ox + 114, oy + 38, Some(tod));
+    // Biome Dock (wooden cedar pier or lashed bamboo pier, anchored at (114, 38))
+    fb.blit_sprite(assets.get(biome_def.dock_sprite), 0, ox + 114, oy + 38, Some(tod));
 
     // Phase 4C: Equipped Cozy Dock Decor resting flush on pier planks!
     draw_equipped_dock_decor(
@@ -686,6 +766,37 @@ pub fn render_diorama(
             ox + 134 - mist_d4,
             oy + 73,
             0.46,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
+    }
+
+    // Cozy Sailing Mist Wipe when switching biomes (0.55s, strictly hard binary alpha!)
+    if state.biome_transition_timer > 0.0 {
+        let p = (state.biome_transition_timer / 0.55).clamp(0.0, 1.0);
+        let sweep = ((1.0 - p) * 180.0).round() as i32;
+        let density = (p * 1.15).clamp(0.15, 0.95) as f32;
+        fb.blit_mist_translucent(
+            mist_tall,
+            mist_f0,
+            ox - 20 + sweep,
+            oy + 24,
+            density,
+            tod,
+            false,
+            true,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f1,
+            ox + 120 - sweep,
+            oy + 52,
+            density,
             tod,
             true,
             false,

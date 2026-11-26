@@ -71,6 +71,7 @@ pub struct Strings {
     pub bait_moss: &'static str,
     pub bait_firefly: &'static str,
     pub bait_star: &'static str,
+    #[allow(dead_code)]
     pub log_title: &'static str,
     pub settings_title: &'static str,
     pub scale_lbl: &'static str,
@@ -99,6 +100,7 @@ pub struct Strings {
     pub tray_quit: &'static str,
     pub empty_basket: &'static str,
     pub empty_tasks: &'static str,
+    #[allow(dead_code)]
     pub luck_lbl: &'static str,
     pub sessions_lbl: &'static str,
     pub mins_lbl: &'static str,
@@ -137,6 +139,13 @@ pub struct Strings {
     pub unequip_btn: &'static str,
     pub open_craft_btn: &'static str,
     pub empty_mats: &'static str,
+    pub tab_world: &'static str,
+    pub world_title: &'static str,
+    pub sail_btn: &'static str,
+    pub current_spot_lbl: &'static str,
+    pub native_fish_lbl: &'static str,
+    pub parity_note: &'static str,
+    pub locked_lbl: &'static str,
 }
 
 const EN: Strings = Strings {
@@ -243,6 +252,13 @@ const EN: Strings = Strings {
     unequip_btn: "REMOVE",
     open_craft_btn: "USE IN CRAFT ->",
     empty_mats: "Fish & focus to gather materials!",
+    tab_world: "WORLD",
+    world_title: "FISHING SPOTS",
+    sail_btn: "SAIL HERE",
+    current_spot_lbl: "ANCHORED HERE",
+    native_fish_lbl: "NATIVE CATCHES:",
+    parity_note: "1.0x Coin Parity (0% P2W)",
+    locked_lbl: "LOCKED",
 };
 
 const ID: Strings = Strings {
@@ -349,6 +365,13 @@ const ID: Strings = Strings {
     unequip_btn: "LEPAS",
     open_craft_btn: "RAKIT DI BENCH ->",
     empty_mats: "Mancing & fokus utk dapat bahan!",
+    tab_world: "DUNIA",
+    world_title: "LOKASI MANCING",
+    sail_btn: "BERLAYAR",
+    current_spot_lbl: "LOKASI AKTIF",
+    native_fish_lbl: "IKAN KHAS:",
+    parity_note: "Ekonomi 1.0x (Tanpa P2W)",
+    locked_lbl: "TERKUNCI",
 };
 
 pub fn strings(locale: Locale) -> &'static Strings {

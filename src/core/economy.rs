@@ -1,13 +1,22 @@
 use crate::core::config::GameConfig;
 use crate::core::state::{BasketItem, SaveData};
 
-/// Deterministic hash of `YYYY-MM-DD` date string to select today's +30% featured fish.
-pub fn daily_featured_fish_id(date_yyyy_mm_dd: &str, cfg: &GameConfig) -> String {
-    let fishes = cfg.fish_items();
+/// Deterministic hash of `YYYY-MM-DD` date string to select today's +30% featured fish
+/// strictly from unlocked/owned biomes (never promoting fish from an unowned DLC biome).
+pub fn daily_featured_fish_id_for_biomes(
+    date_yyyy_mm_dd: &str,
+    unlocked_biomes: &[String],
+    cfg: &GameConfig,
+) -> String {
+    let fishes = cfg.fish_for_unlocked_biomes(unlocked_biomes);
+    let fishes = if fishes.is_empty() {
+        cfg.fish_items()
+    } else {
+        fishes
+    };
     if fishes.is_empty() {
         return "fish_carp".to_string();
     }
-    // FNV-1a 64-bit hash — 100% deterministic across platforms and Rust versions
     let mut hash: u64 = 0xcbf29ce484222325;
     for b in date_yyyy_mm_dd.as_bytes() {
         hash ^= *b as u64;
@@ -15,6 +24,13 @@ pub fn daily_featured_fish_id(date_yyyy_mm_dd: &str, cfg: &GameConfig) -> String
     }
     let idx = (hash as usize) % fishes.len();
     fishes[idx].id.clone()
+}
+
+/// Backward-compatible wrapper across all base fish.
+#[allow(dead_code)]
+pub fn daily_featured_fish_id(date_yyyy_mm_dd: &str, cfg: &GameConfig) -> String {
+    let all = vec!["cozy_riverbank".to_string()];
+    daily_featured_fish_id_for_biomes(date_yyyy_mm_dd, &all, cfg)
 }
 
 /// Trophy Star Grade price multiplier (`1* = 1.0x`, `2* = 1.25x`, `3* = 1.6x`).
@@ -187,16 +203,18 @@ fn fnv1a_64(seed: &str) -> u64 {
     hash
 }
 
-/// Generate 3 deterministic Daily Fishing Orders for a given `YYYY-MM-DD` date.
-pub fn generate_daily_orders(
+/// Generate 3 deterministic Daily Fishing Orders for a given `YYYY-MM-DD` date,
+/// restricted to fish species from unlocked/owned biomes.
+pub fn generate_daily_orders_for_biomes(
     date_yyyy_mm_dd: &str,
+    unlocked_biomes: &[String],
     cfg: &GameConfig,
 ) -> Vec<crate::core::state::DailyOrder> {
     use crate::core::state::{DailyOrder, DailyOrderKind};
 
     let h = fnv1a_64(&format!("codock_orders:{date_yyyy_mm_dd}"));
     let pool: Vec<&str> = cfg
-        .fish_items()
+        .fish_for_unlocked_biomes(unlocked_biomes)
         .into_iter()
         .filter(|it| it.rarity == "Common" || it.rarity == "Uncommon")
         .map(|it| it.id.as_str())
@@ -242,6 +260,15 @@ pub fn generate_daily_orders(
             claimed: false,
         },
     ]
+}
+
+/// Backward-compatible wrapper generating Daily Orders for starter Riverbank.
+#[allow(dead_code)]
+pub fn generate_daily_orders(
+    date_yyyy_mm_dd: &str,
+    cfg: &GameConfig,
+) -> Vec<crate::core::state::DailyOrder> {
+    generate_daily_orders_for_biomes(date_yyyy_mm_dd, &["cozy_riverbank".to_string()], cfg)
 }
 
 /// Update daily order progress on catch; returns `true` if any order just reached completion.

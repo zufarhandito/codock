@@ -2,7 +2,7 @@
 
 > **Last Updated:** 2026-11-26  
 > **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
-> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, and **Feature 10: Phase 4 (4A RPG Grid Bag + Lock, 4B Cozy Tackle Bench Crafting, 4C Live Custom Diorama Cosmetics)** are all **complete, tested (28/28 pass, 0 warnings), and visually QA'd**.
+> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, **Feature 10: Phase 4 (RPG Grid Bag + Lock, Tackle Bench Crafting, Live Custom Diorama Cosmetics)**, and **Feature 11: Phase 5 (Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge)** are all **complete, tested (31/31 pass, 0 warnings), and visually QA'd**.
 
 ---
 
@@ -10,10 +10,10 @@
 
 **Codock** is an ultra-lightweight, **16-bit cozy pixel-art desktop taskbar idle fishing & productivity companion** built in pure **Rust** (Windows-first).
 
-- Docks magnetically to **any screen edge** (**Top Lush Organic Biome Strip**, **Bottom Full-Taskbar Transparent Promenade** with autonomous hopping Si Kodock + overgrown Mini-Dock Grove, **Left / Right Slim Living Bookmark Tabs**) or floats freely anywhere on screen. Hovering the docked Notch (or Mini-Dock Grove on Bottom) smoothly reveals (`64 FPS` zero-realloc stage) the organic `180×90` riverbank diorama (`Peek Mode`, default 2x = `360×180` screen px) with **pixel-accurate click-through** over transparent sky pixels, while live **Catch Toasts** and clickable **`!`** Quick-Hook bite alerts animate right on the collapsed edge.
-- Expands on click into a compact wooden 9-slice companion dashboard (`Expanded Mode`: `360×240` logical px) with Pomodoro focus timer, local + Google Tasks, Google Calendar Agenda, RPG `6×3` Grid Bag (Fish/Materials/Gear + Trophy Lock), Tackle Bench Crafting, Full-Width Shop & Daily Orders, Fishpedia, Settings, Profile/Cloud Sync, and an optional standalone **Angler's Almanac** compact calendar window (`460×340` logical px).
+- Docks magnetically to **any screen edge** (**Top Lush Organic Biome Strip**, **Bottom Full-Taskbar Transparent Promenade** with autonomous hopping Si Kodock + overgrown Mini-Dock Grove, **Left / Right Slim Living Bookmark Tabs**) or floats freely anywhere on screen. Hovering the docked Notch (or Mini-Dock Grove on Bottom) smoothly reveals (`64 FPS` zero-realloc stage) the organic `180×90` multi-biome diorama (`Peek Mode`, default 2x = `360×180` screen px) with **pixel-accurate click-through** over transparent sky pixels, while live **Catch Toasts** and clickable **`!`** Quick-Hook bite alerts animate right on the collapsed edge.
+- Expands on click into a compact wooden 9-slice companion dashboard (`Expanded Mode`: `360×240` logical px) with 5 tabs (`FOCUS`, `WORLD`, `MARKET`, `LOG`, `USER`): Pomodoro focus timer, local + Google Tasks, Google Calendar Agenda, Multi-Biome World Map (`Cozy Riverbank` & `Bamboo Mist Gorge`), RPG `6×3` Grid Bag (Fish/Materials/Gear + Trophy Lock), Tackle Bench Crafting, Full-Width Shop & Daily Orders, Per-Biome Fishpedia, Settings, Profile/Cloud Sync, and an optional standalone **Angler's Almanac** compact calendar window (`460×340` logical px).
 - **Design Philosophy ("Stress-Free Cozy Productivity"):**
-  - Fishing progresses automatically while focusing; **no punish mechanics, no fish escaping on missed clicks, no item durability, no stressful grinding**.
+  - Fishing progresses automatically while focusing; **no punish mechanics, no fish escaping on missed clicks, no item durability, no stressful grinding, 0% Pay-to-Win across biomes**.
   - Active interactions (Quick-Hook `!`, Clickable Si Kodock frog, Manual Break Cast) are **100% optional bonuses**.
   - **Meeting Stealth Auto-Pause:** Pauses active timers cleanly during live calendar meetings when enabled.
 
@@ -23,8 +23,8 @@
 | Release Binary Size | **~3.3 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
 | Live Private Memory | **~3.6 MB** | `< 40 MB` |
 | Live Working Set RAM | **~15 MB** | `< 40 MB` |
-| Unit Tests | **28 passed, 0 failed** (`0.23s`) | 100% pass, 0 warnings |
-| Pixel Art Assets | **80 / 80 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
+| Unit Tests | **31 passed, 0 failed** (`0.28s`) | 100% pass, 0 warnings |
+| Pixel Art Assets | **93 / 93 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
 
 ---
 
@@ -204,17 +204,22 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 - **Phase 4B (Cozy Crafting — "Tackle Bench"):** 5 passive additive materials (*Driftwood*, *River Moss*, *Glow Pebble*, *River Pearl*, *Golden Scale* — bonus drops on catches, focus completions, and claimed Daily Orders, never replacing fish), 15 one-click recipes across `[BAIT]` (3), `[CHARM]` (3), and `[STYLE]` (9), and 3 permanent passive Charms (*Frog Bell*, *Raindrop Charm*, *Golden Lure*).
 - **Phase 4C (Live Custom Diorama Cosmetics):** 4 Angler Hats (*Bucket Hat*, *Raincoat Hood*, *Bamboo Caping*, *Cozy Beanie*), 4 Custom Bobbers (*Classic Float*, *Wooden Duck*, *Lotus Float*, *Lantern Float* glowing full-bright at Evening/Night), and 3 Animated Dock Decor props (*Hot Coffee Mug*, *Mini Bonsai*, *Wind Chime*) rendered live in **both** the `180×90` Main Diorama (`scene.rs`) and Bottom Taskbar Promenade (`notch_ui.rs`).
 
+### Feature 11 — Phase 5: Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge
+- **Anti-P2W Scenery / Steam DLC-Ready Architecture (`src/core/biome.rs`):** Pluggable `BiomeAccess` (`Starter`, `FreeOpen`, `Unlockable`, `DlcEntitlement { steam_app_id }`), strict **`1.0×` Normalized Economy Parity** (weighted avg coin value `24.24g` vs `24.23g` = 99.96% parity, universal crafting drops), and `is_base_game` completion separation so optional DLC biomes never create Pay-to-Win or block 100% base completion.
+- **Dedicated `WORLD` (`DUNIA`) Tab (`FOCUS | WORLD | MARKET | LOG | USER`):** Scenic biome postcards, `1.0× Coin Parity (0% P2W)` badge, right-hand inspector with 8 native species preview slots, and 1-click `[SAIL HERE]` with `0.55s` misty wipe that **preserves active Pomodoro/Focus timers**.
+- **Biome 2: Bamboo Mist Gorge (`scripts/art_bamboo_gorge.py` — 13 new sprites, `93/93` total):** 8 native gorge species (*Bamboo Minnow*, *Jade Goby*, *Mist Loach*, *Emerald Perch*, *Gorge Crab*, *Bamboo Eel*, *Cloud Koi*, *Mist Dragonfish*) + karst cliffs, limestone gorge banks, lashed bamboo dock, mini-bamboo emblem, and bamboo mini-dock. Live-themed across `180×90` Main Diorama AND all 3 Smart Notch edges (`BiomeNotchTheme::bamboo_mist_gorge(tod)`), plus per-biome Fishpedia filters (`[RIVER x/12]` | `[BAMBOO x/8]`) in `LOG`.
+
 ---
 
-## 6. Automated Test Suite (28/28 Passing in `src/main.rs`)
+## 6. Automated Test Suite (31/31 Passing in `src/main.rs`)
 
-All 28 unit tests run in `< 0.3s` via `cargo test`:
+All 31 unit tests run in `< 0.3s` via `cargo test`:
 1. `test_focus_timer_transition_and_bonus_coins`
 2. `test_weighted_fishing_rng_and_luck_distribution`
 3. `test_daily_market_deterministic_and_30_percent_bonus`
 4. `test_task_reward_once_and_no_double_farming`
 5. `test_json_save_load_roundtrip`
-6. `test_asset_manifest_and_hard_alpha_hit_test` *(validates 80 sprites, 0 fallbacks, click-through, AND strict binary alpha during 4-plane Misty rendering)*
+6. `test_asset_manifest_and_hard_alpha_hit_test` *(validates 93 sprites, 0 fallbacks, click-through, AND strict binary alpha during 4-plane Misty rendering)*
 7. `test_pkce_s256_vector_and_oauth_state_validation`
 8. `test_granular_consent_scope_parser`
 9. `test_sqlite_outbox_enqueue_flush_and_conflict_handling`
@@ -237,6 +242,9 @@ All 28 unit tests run in `< 0.3s` via `cargo test`:
 26. `test_phase4_trophy_lock_protects_sell_one_and_sell_all`
 27. `test_phase4_tackle_bench_crafting_auto_equip_and_charms`
 28. `test_phase4_custom_diorama_and_rpg_ui_preserve_hard_alpha`
+29. `test_phase5_biome_economy_parity_and_native_isolation`
+30. `test_phase5_sailing_preserves_focus_timer_and_pluggable_access`
+31. `test_phase5_bamboo_gorge_world_tab_and_notch_hard_alpha`
 
 ---
 
@@ -247,13 +255,14 @@ All 28 unit tests run in `< 0.3s` via `cargo test`:
 | `c85dbce` | Build 1 + Phase 2A | Initial MVP (taskbar diorama, Pomodoro, local tasks, Market, Save) + Google OAuth PKCE, Tasks, Agenda, Drive Cloud Save, Mock Mode |
 | `d23b222` | Build 2 Phase 2B | Standalone Angler's Almanac compact calendar window (Month/Week/Editor/Recurring Confirm) + OAuth env fallback |
 | `f0191cc` | Build 3 Phase 3A | 12 fish species, Trophy 1–3★ grades, optional Quick-Hook, manual Break cast, paginated Fishpedia |
-| `905292c` | Build 3 Phase 3B | Living River weather, River Frenzy, clickable Si Kodock, Daily Fishing Orders, 4 baits, Rods Lv.1–5, Boats Lv.1–3 |
+| `905292c` | Build 3 Phase 3B | Living River weather, River Frenzy, clickable Si Kodock, Daily Fishing Orders, 4 baits, Rod Lv.1–5, Boat Lv.1–3 |
 | `6e34f55` | Visual Polish (Mist) | 3 reusable 4-tier density mist assets + 4-plane smooth translucent depth fog + aerial mountain/pine haze |
 | `0607a69` | Feature Docs Registry | Added `PROJECT_CONTEXT.md` + complete `docs/features/` registry (`01`–`08`) |
 | `a97a55e` | Feature 09 (Core) | Magnetic Multi-Edge Smart Notch (`Top`/`Bottom`/`Left`/`Right`/`Floating`), hover reveal, live Catch/Bite morph |
 | `9d4f08c` | Feature 09 (64 FPS & UX) | True 64 FPS zero-realloc slide stage, 2-state pixel Pin icon, and 150ms localized hover tooltips |
 | `35033c3` | Feature 09 (3-Side Redesign) | 3-Side Lush Biome Redesign V2 (`BiomeNotchTheme`, 5 new reusable mini-biome sprites `62/62`, Top Organic Strip, Slim `18×60` Side Tabs, Bottom Full-Taskbar Transparent Promenade + autonomous hopping Si Kodock) |
-| *(current)* | Feature 10 (Phase 4A+4B+4C) | RPG `6×3` Visual Grid Bag + Trophy Lock, Tackle Bench Crafting (5 passive materials, 15 recipes, 3 Charms), Live Custom Diorama Cosmetics (4 Hats, 4 Bobbers, 3 Dock Decor in Main Diorama & Bottom Promenade), 18 new sprites (`80/80`), 28/28 tests |
+| `7f61109` | Feature 10 (Phase 4A+4B+4C) | RPG `6×3` Visual Grid Bag + Trophy Lock, Tackle Bench Crafting (5 passive materials, 15 recipes, 3 Charms), Live Custom Diorama Cosmetics (4 Hats, 4 Bobbers, 3 Dock Decor in Main Diorama & Bottom Promenade), 18 new sprites (`80/80`), 28/28 tests |
+| *(current)* | Feature 11 (Phase 5A+5B) | Multi-Biome Foundation (`BiomeAccess` pluggable policy, 1.0× Anti-P2W Economy Parity), `WORLD` Tab, Per-Biome Fishpedia, Biome 2: **Bamboo Mist Gorge** (8 native fish + karst cliffs/gorge/lashed bamboo dock across Diorama & all 3 Notch edges), 13 new sprites (`93/93`), 31/31 tests |
 
 ---
 
@@ -267,10 +276,11 @@ All 28 unit tests run in `< 0.3s` via `cargo test`:
 - [x] Build 3 Phase 3B — Dynamic Weather (`Sunny`/`Breezy`/`CozyRain`/`Misty` + Deep Work auto-rain), River Frenzy, clickable Si Kodock frog blessing, Daily Fishing Orders, 4 baits, Rod Lv.1–5, Boat Lv.1–3
 - [x] Atmospheric VFX Polish — Reusable 4-plane smooth translucent depth mist & aerial haze
 - [x] Feature 09 — Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign (64 FPS zero-realloc stage, pixel Pin + 150ms tooltips, `BiomeNotchTheme`, Top Organic Overhanging Strip, Slim `18×60` Living Side Tabs, Bottom Full-Taskbar Transparent Promenade + autonomous hopping Si Kodock)
-- [x] **Feature 10 — Phase 4 (4A RPG Grid Bag + Lock, 4B Tackle Bench Crafting + 5 Passive Materials + 3 Charms, 4C Live Custom Hats / Bobbers / Dock Decor in Diorama & Promenade)**
+- [x] Feature 10 — Phase 4 (4A RPG Grid Bag + Lock, 4B Tackle Bench Crafting + 5 Passive Materials + 3 Charms, 4C Live Custom Hats / Bobbers / Dock Decor in Diorama & Promenade)
+- [x] **Feature 11 — Phase 5 (5A Multi-Biome Anti-P2W Foundation + Pluggable `BiomeAccess` + `WORLD` Tab + Per-Biome Fishpedia, 5B Biome 2: Bamboo Mist Gorge across Main Diorama & all 3 Smart Notch Edges)**
 
-### Backlog / Saved Future Ideas (User-Requested for After Phase 4)
-- [ ] **Multi-Biome Fishing Spots (Powered by `BiomeNotchTheme`):** Reuse modular scenery + mist + `BiomeNotchTheme` to unlock new fishing spots (**Bamboo Mist Gorge**, **Autumn Maple Pond**, **Moonlit Lotus Lake**) that transform the main diorama AND all 3 Notch edges simultaneously, each with biome-exclusive fish species.
+### Backlog / Saved Future Ideas
+- [ ] **Biome 3+ Expansion & Quests (Pending Evaluation of Bamboo Mist Gorge):** Add future cozy spots (*Autumn Maple Pond*, *Moonlit Lotus Lake*, or Steam Scenery DLC packs using `BiomeAccess::DlcEntitlement`) and optional Cozy Exploration Quests (explicitly deferred from Phase 5).
 - [ ] **CPU "Shader-Style" Cozy Lighting Polish:** Soft radial warm glow around the night dock lantern & Lv.3 boat bow lantern, gentle animated water reflection waves, richer rain splash ripples (all achievable on CPU `< 0.5 ms/frame`, `0 MB` extra RAM, preserving hard binary outer alpha).
 - [ ] **Cozy Optional Audio / Ambient SFX:** Currently `OFF (MVP)`. Future lightweight pure-Rust option (river ambience, rain loop during `Cozy Rain`, bobber *plop!*, subtle Si Kodock *ribbit*, gentle Pomodoro completion chime) gated behind the existing `sound_enabled` toggle.
 - [ ] **Living Taskbar Micro-Behaviors & Focus Streak:**

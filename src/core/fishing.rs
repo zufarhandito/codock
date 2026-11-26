@@ -115,16 +115,18 @@ impl FishingMachine {
         Self::compute_catch_interval_ext(cfg, rod_speed_mult, red, fast_demo, rng)
     }
 
-    pub fn effective_weights_ext(
-        cfg: &GameConfig,
+    pub fn effective_weights_biome<'a>(
+        cfg: &'a GameConfig,
+        biome_id: &str,
         tod: TimeOfDay,
         weather: WeatherKind,
         total_luck: f64,
         firefly_bait: bool,
-    ) -> Vec<(&ItemDef, f64)> {
+    ) -> Vec<(&'a ItemDef, f64)> {
         let luck = total_luck.clamp(0.0, 2.0);
         cfg.items
             .iter()
+            .filter(|item| item.matches_biome(biome_id))
             .map(|item| {
                 let mut w = item.base_weight;
                 match item.time_bonus.as_str() {
@@ -142,7 +144,12 @@ impl FishingMachine {
                     WeatherKind::CozyRain => {
                         if matches!(
                             item.id.as_str(),
-                            "fish_catfish" | "fish_eel" | "fish_turtle" | "fish_snakehead"
+                            "fish_catfish"
+                                | "fish_eel"
+                                | "fish_turtle"
+                                | "fish_snakehead"
+                                | "fish_gorge_crab"
+                                | "fish_bamboo_eel"
                         ) {
                             w *= 1.25;
                         }
@@ -150,7 +157,14 @@ impl FishingMachine {
                     WeatherKind::Misty => {
                         if matches!(
                             item.id.as_str(),
-                            "fish_koi" | "fish_arowana" | "fish_golden_carp" | "fish_spirit_koi"
+                            "fish_koi"
+                                | "fish_arowana"
+                                | "fish_golden_carp"
+                                | "fish_spirit_koi"
+                                | "fish_mist_loach"
+                                | "fish_emerald_perch"
+                                | "fish_cloud_koi"
+                                | "fish_mist_dragon"
                         ) {
                             w *= 1.30;
                         }
@@ -160,7 +174,12 @@ impl FishingMachine {
                 if firefly_bait
                     && matches!(
                         item.id.as_str(),
-                        "fish_eel" | "fish_arowana" | "fish_spirit_koi"
+                        "fish_eel"
+                            | "fish_arowana"
+                            | "fish_spirit_koi"
+                            | "fish_bamboo_eel"
+                            | "fish_cloud_koi"
+                            | "fish_mist_dragon"
                     )
                 {
                     w *= 1.45;
@@ -171,17 +190,29 @@ impl FishingMachine {
     }
 
     #[allow(dead_code)]
+    pub fn effective_weights_ext(
+        cfg: &GameConfig,
+        tod: TimeOfDay,
+        weather: WeatherKind,
+        total_luck: f64,
+        firefly_bait: bool,
+    ) -> Vec<(&ItemDef, f64)> {
+        Self::effective_weights_biome(cfg, "cozy_riverbank", tod, weather, total_luck, firefly_bait)
+    }
+
+    #[allow(dead_code)]
     pub fn effective_weights(
         cfg: &GameConfig,
         tod: TimeOfDay,
         total_luck: f64,
     ) -> Vec<(&ItemDef, f64)> {
-        Self::effective_weights_ext(cfg, tod, WeatherKind::Sunny, total_luck, false)
+        Self::effective_weights_biome(cfg, "cozy_riverbank", tod, WeatherKind::Sunny, total_luck, false)
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn roll_catch_ext(
+    pub fn roll_catch_biome(
         cfg: &GameConfig,
+        biome_id: &str,
         tod: TimeOfDay,
         weather: WeatherKind,
         total_luck: f64,
@@ -190,7 +221,8 @@ impl FishingMachine {
         firefly_bait: bool,
         rng: &mut fastrand::Rng,
     ) -> CatchOutcome {
-        let table = Self::effective_weights_ext(cfg, tod, weather, total_luck, firefly_bait);
+        let table =
+            Self::effective_weights_biome(cfg, biome_id, tod, weather, total_luck, firefly_bait);
         let total: f64 = table.iter().map(|(_, w)| *w).sum();
         let mut pick = rng.f64() * total;
         let mut chosen = table[0].0;
@@ -223,6 +255,31 @@ impl FishingMachine {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
+    pub fn roll_catch_ext(
+        cfg: &GameConfig,
+        tod: TimeOfDay,
+        weather: WeatherKind,
+        total_luck: f64,
+        weight_bonus: f64,
+        used_star_bait: bool,
+        firefly_bait: bool,
+        rng: &mut fastrand::Rng,
+    ) -> CatchOutcome {
+        Self::roll_catch_biome(
+            cfg,
+            "cozy_riverbank",
+            tod,
+            weather,
+            total_luck,
+            weight_bonus,
+            used_star_bait,
+            firefly_bait,
+            rng,
+        )
+    }
+
     #[allow(dead_code)]
     pub fn roll_catch(
         cfg: &GameConfig,
@@ -231,8 +288,9 @@ impl FishingMachine {
         used_star_bait: bool,
         rng: &mut fastrand::Rng,
     ) -> CatchOutcome {
-        Self::roll_catch_ext(
+        Self::roll_catch_biome(
             cfg,
+            "cozy_riverbank",
             tod,
             WeatherKind::Sunny,
             total_luck,
@@ -318,6 +376,7 @@ impl FishingMachine {
         dt: f64,
         is_actively_focusing: bool,
         cfg: &GameConfig,
+        active_biome_id: &str,
         tod: TimeOfDay,
         weather: WeatherKind,
         total_speed_mult: f64,
@@ -376,8 +435,9 @@ impl FishingMachine {
                         0.0
                     };
                     let total_luck = base_luck_total + bait_luck;
-                    let outcome = Self::roll_catch_ext(
+                    let outcome = Self::roll_catch_biome(
                         cfg,
+                        active_biome_id,
                         tod,
                         weather,
                         total_luck,

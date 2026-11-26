@@ -1088,6 +1088,21 @@ def make_ui_icons() -> Canvas:
             "......K.....",
             "............",
         ],
+        # [10] World Compass (cozy golden & river-blue compass icon for WORLD tab)
+        [
+            "...KKKKKK...",
+            "..KAAAAAAK..",
+            ".KAAwWWwAAK.",
+            ".KAwWTTWwAK.",
+            ".KAWTTTTWAK.",
+            ".KAWWPPWWAK.",
+            ".KAWrrrrWAK.",
+            ".KAwrRRrwAK.",
+            ".KAAwrrwAAK.",
+            "..KAAAAAAK..",
+            "...KKKKKK...",
+            "............",
+        ],
     ]
     frames: List[Canvas] = []
     for g in grids:
