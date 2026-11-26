@@ -1,0 +1,32 @@
+# Codock Feature Documentation Registry (`docs/features/`)
+
+> **Standing Maintenance Rule (Mandatory for All Developers & AI Agents):**
+> Every time a new feature, overhaul, or visual/architectural upgrade is completed in Codock, **create a new numbered feature document here (or update the relevant existing doc)** AND **update the index table below + `PROJECT_CONTEXT.md`** before committing.
+
+---
+
+## Completed Features Index
+
+| # | Feature Document | Milestone | Status | Primary Modules | Key Commit(s) |
+|---|---|---|---|---|---|
+| 01 | [Desktop Window, CPU Renderer & Art Pipeline](01_desktop_window_and_renderer.md) | Build 1 (MVP) | Complete | `src/platform/windows.rs`, `src/platform/tray.rs`, `src/renderer/mod.rs`, `src/renderer/scene.rs`, `src/storage/mod.rs`, `src/core/i18n.rs` | `c85dbce` |
+| 02 | [Focus Timer, Local Tasks & Meeting Stealth](02_focus_timer_and_local_tasks.md) | Build 1 + 2A | Complete | `src/core/timer.rs`, `src/core/state.rs`, `src/renderer/ui.rs` | `c85dbce` |
+| 03 | [Google Account, Tasks, Agenda & Drive Cloud Sync](03_google_integration_and_cloud_sync.md) | Build 2 (Phase 2A) | Complete | `src/sync/*`, `src/renderer/account_ui.rs`, `src/renderer/ui.rs` | `c85dbce`, `d23b222` |
+| 04 | [Angler's Almanac — Standalone Calendar Window](04_anglers_almanac_calendar.md) | Build 2 (Phase 2B) | Complete | `src/renderer/almanac_ui.rs`, `src/platform/windows.rs`, `src/sync/calendar_api.rs` | `d23b222` |
+| 05 | [Fishing Core, 12 Species, Trophy Grades & Fishpedia](05_fishing_core_trophy_and_fishpedia.md) | Build 3 (Phase 3A) | Complete | `src/core/fishing.rs`, `src/core/economy.rs`, `src/renderer/scene.rs`, `src/renderer/ui.rs` | `f0191cc` |
+| 06 | [Living River: Weather, River Frenzy & Clickable Si Kodock](06_living_river_weather_frenzy_and_frog.md) | Build 3 (Phase 3B) | Complete | `src/core/fishing.rs`, `src/core/state.rs`, `src/renderer/scene.rs`, `src/renderer/ui.rs` | `905292c` |
+| 07 | [Daily Fishing Orders & Gear Progression (Baits, Rods, Boats, Baskets)](07_daily_orders_and_gear_progression.md) | Build 3 (Phase 3B) | Complete | `src/core/economy.rs`, `src/core/config.rs`, `data/game_config.json`, `src/renderer/ui.rs` | `905292c` |
+| 08 | [4-Plane Reusable Translucent Depth Mist & Aerial Haze VFX](08_translucent_depth_mist_vfx.md) | Visual Polish | Complete | `src/renderer/mod.rs`, `src/renderer/scene.rs`, `scripts/art_fish_props.py` | `6e34f55` |
+
+---
+
+## Standard Feature Document Template
+
+When adding a new feature (`09_<feature_slug>.md`, etc.), include these sections:
+1. **Overview & User Value** (what it does & why it fits Codock's cozy zero-stress ethos)
+2. **Functional Behavior & Rules** (exact mechanics, numbers, states, edge cases)
+3. **Architecture & Code Map** (exact Rust files, structs/functions, config keys, assets)
+4. **UI / Visual Design & Art Assets** (layout coordinates, sprites, preview PNGs)
+5. **Persistence & Backward Compatibility** (`SaveData` / SQLite / `serde(default)` details)
+6. **Automated Tests & QA Verification** (test names in `src/main.rs`, asset checks, RAM impact)
+7. **Known Limitations / Future Enhancements**

@@ -103,7 +103,8 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 - `Cargo.toml` — Lean dependency list (`windows-sys`, `png`, `rusqlite`, `ureq`, `tiny_http`, `keyring`, `serde`/`serde_json`, `chrono`, `sha2`, `base64`, `fastrand`, `getrandom`, `jpeg-decoder`, `directories`, `open`). Release profile uses `opt-level = "z"`, `lto = true`, `strip = true`, `panic = "abort"`.
 - `codock_mvp_specification.md` — Original Build 1 MVP spec.
 - `codock_google_integration_specification.md` — Build 2 Google Account/Calendar/Tasks/Drive/Almanac spec.
-- `data/game_config.json` — All gameplay tuning: 12 fish species + loot bottle, time/weather weights, 4 baits, 5 rods, 3 boats, 3 baskets, timer presets, reward amounts.
+- `docs/features/` — **Complete per-feature documentation registry** (`README.md` + numbered feature specs `01`–`08`). Must be updated every time a feature is completed!
+- `data/game_config.json` — All gameplay tuning: 12 fish species + Message Bottle loot, time/weather weights, 4 baits, 5 rods, 3 boats, 3 baskets, timer presets, reward amounts.
 - `assets/palette/cozy_riverbank_24.hex` — Master 24-color palette.
 - `assets/assets_manifest.json` — Registry of all **57 sprites** (paths, frame sizes, frame counts, fps, categories).
 - `config/google_oauth.example.json` — Template for Google Desktop OAuth client config (`config/google_oauth.json` is gitignored!).
@@ -174,22 +175,22 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 
 ### Build 3 — Gameplay & Living River Overhaul
 - **Phase 3A (Fishing Core & Fishpedia):**
-  - Expanded to **12 distinct freshwater fish species** + **Driftwood Bottle** loot (time-of-day weighted: e.g., Morning Trout, Sunlit Bluegill, Night River Eel, Evening Silver Arowana, Rare Golden Carp, Mythic Spirit Koi).
-  - **Trophy Weight & Star Grades (`1★` / `2★` / `3★`)** with sell price multipliers (`1.0x` / `1.35x` / `1.80x`) and personal weight records.
-  - **Optional Quick-Hook (`!`):** Clicking the bobber/angler/alert during the bite window grants instant reel + **+15% weight & +20% Trophy chance** (missing it still auto-catches stress-free!).
+  - Expanded to **12 distinct freshwater fish species** + **Message Bottle** (`loot_bottle`) bonus loot (time-of-day weighted: e.g., Morning Trout, Sunlit Bluegill, Lantern Eel, Evening Silver Arowana, Rare Golden Carp, Mythic River Spirit Koi).
+  - **Trophy Weight & Star Grades (`1★` / `2★` / `3★`)** with sell price multipliers (`1.0×` / `1.25×` / `1.60×`) and personal weight records.
+  - **Optional Quick-Hook (`!`):** Clicking the bobber/angler/alert during the `2.2s` bite window grants instant reel + **+25% weight** (up to `1.15×` jumbo cap, higher Trophy chance) + **+5C** + **20% chance for +1 Star Bait** (missing it still auto-catches stress-free!).
   - **Optional Manual Break Cast:** Clicking the calm river during Break lets you cast manually even while resting.
   - **Paginated Fishpedia (Tab 3):** Tracks discovered/undiscovered silhouettes, catch counts, best weight, and highest star grade across all 13 entries.
 - **Phase 3B (Living River & Progression):**
-  - **4 Dynamic Cozy Weathers:** `Sunny`, `Breezy` (3 drifting leaves, 1.65x foliage sway, 1.10x catch speed), `Cozy Rain` (diagonal raindrops + water rings, +25% bottom-dweller species weight, 1.10x speed; auto-enables during **Deep Work** in `AUTO` mode), and `Misty` (+30% koi/arowana/rare species weight, extra fireflies). Manual override in Tab 3 Settings.
+  - **4 Dynamic Cozy Weathers:** `Sunny`, `Breezy` (3 drifting leaves, `1.65×` foliage sway, `1.10×` catch speed), `Cozy Rain` (diagonal raindrops + water rings, `+25%` bottom-dweller species weight, `1.10×` speed; auto-enables during **Deep Work** in `AUTO` mode), and `Misty` (`+30%` koi/arowana/rare species weight, extra fireflies). Manual override in Tab 3 Settings.
   - **4-Plane Smooth Translucent Depth Mist VFX:** 3 reusable 4-tier density-encoded PNG assets (`fx_mist_bank_tall`, `fx_mist_bank_low`, `fx_mist_wisp_near`) sandwiched across 4 parallax depth planes + vertical **Aerial Perspective Haze** on distant mountains & back pines, adapting to all 4 `TimeOfDay` moods while preserving 100% hard binary window alpha (`0`/`255`).
-  - **River Frenzy:** Periodic focus event (`35s` normal / `20s` `--fast-demo`) → `1.5x` catch speed, `+15%` luck, shimmering golden school ripples, and pulsing `FRENZY!` badge.
+  - **River Frenzy:** Periodic focus event (`35s` normal / `20s` `--fast-demo`) → `1.50×` catch speed, `+15%` luck, shimmering golden school ripples, and pulsing `FRENZY!` badge.
   - **Clickable Mascot Frog ("Si Kodock"):** Perched on left boulder or wooden dock with subtle golden sparkle cue; clicking grants **Frog Blessing (+15% Luck for next 3 catches)** + **+5C** + immediate leap (anti-double-click per visit).
-  - **Daily Fishing Orders (Tab 2 → `ORDERS`):** 3 deterministic daily orders per `YYYY-MM-DD` (species quota, 2★+/Rare catch, any/Quick-Hook catch), auto-tracked on catch, awarding coins + Moss/Firefly/Star bait.
+  - **Daily Fishing Orders (Tab 2 → `ORDERS`):** 3 deterministic daily orders per `YYYY-MM-DD` (species quota, `2★+`/Rare catch, any/Quick-Hook catch), auto-tracked on catch, awarding coins + Moss/Firefly/Star bait.
   - **Expanded Progression (Tab 2 → `SHOP`):**
-    - **4-Bait Carousel:** Worm (`10C/5`, -10% time), **Moss Crumb** (`12C/3`, -15% time, +20% weight), **Glow Firefly** (`25C/2`, +25% luck, night/rare boost anytime), Star Bait (`30C/1`, +35% luck).
-    - **Rods Lv.1–5:** Twig → Wooden → Bamboo → **Master Cedar Lv.4** (`550C`, 1.8x speed, +18% luck) → **River Spirit Lv.5** (`950C`, 2.1x speed, +28% luck).
-    - **Boats Lv.1–3:** Starter Rowboat → **Cedar Skiff Lv.2** (`350C`, +8% luck, +10% weight) → **Lantern Sampan Lv.3** (`750C`, 1.15x speed, +16% luck, +15% weight, glowing bow-lantern reflection at night).
-    - **Baskets Lv.1–3:** Capacity `16` → `32` → `48`.
+    - **4-Bait Carousel:** Worm (`5C/5`, `-10%` time), **Moss Crumb** (`12C/3`, `-15%` time, `+20%` weight), **Glow Firefly** (`25C/2`, `+25%` luck, `×1.45` night/rare boost anytime), Star Bait (`30C/1`, `+35%` luck).
+    - **Rods Lv.1–5:** Twig (`0C`) → Wooden (`100C`) → Bamboo (`300C`) → **Master Cedar Lv.4** (`550C`, `1.80×` speed, `+18%` luck) → **River Spirit Lv.5** (`950C`, `2.10×` speed, `+28%` luck).
+    - **Boats Lv.1–3:** Starter Skiff (`0C`) → **Cedar Skiff Lv.2** (`350C`, `+8%` luck, `+10%` weight) → **Lantern Sampan Lv.3** (`750C`, `1.15×` speed, `+16%` luck, `+15%` weight, glowing bow-lantern reflection at night).
+    - **Baskets Lv.1–3:** Capacity `12` (`0C`) → `24` (`80C`) → `48` (`220C`).
 
 ---
 
@@ -269,8 +270,9 @@ All 21 unit tests run in `< 0.2s` via `cargo test`:
 
 ## 9. Quick-Start Checklist for an Incoming AI Agent
 
-1. Read this file (`PROJECT_CONTEXT.md`) first; consult `codock_mvp_specification.md` and `codock_google_integration_specification.md` only for deep historical spec details.
-2. When proposing new pixel art or visual effects (like water or mist), prefer generating a **standalone visual mockup first** (in scratch/preview) before modifying `src/` or `assets/` if the user asks to evaluate aesthetics first.
-3. Whenever editing sprites in `scripts/`, run `python scripts/generate_assets.py` → `python scripts/verify_assets.py` (must be `0 ERRORS`) and update the sprite count assertion in `src/main.rs` (`test_asset_manifest_and_hard_alpha_hit_test`).
-4. Before every release build, stop any running `codock.exe`, run `cargo test` (0 warnings, all tests pass), `cargo build --release`, then dump and visually inspect `preview/rust_*.png` using `--dump-preview` via `Start-Process -Wait`.
-5. Keep user communication concise (Indonesian by default unless user switches language), include clickable `file://` links, and embed preview PNGs directly when showcasing visual changes.
+1. Read this file (`PROJECT_CONTEXT.md`) and browse `docs/features/README.md` first; consult `codock_mvp_specification.md` and `codock_google_integration_specification.md` only for deep historical spec details.
+2. **Mandatory Feature Documentation Rule:** Whenever you complete any new feature, visual upgrade, or gameplay/architecture overhaul, **create a new numbered doc (or update the relevant existing doc) inside `docs/features/`**, update `docs/features/README.md`, and update `PROJECT_CONTEXT.md` before committing.
+3. When proposing new pixel art or visual effects (like water or mist), prefer generating a **standalone visual mockup first** (in scratch/preview) before modifying `src/` or `assets/` if the user asks to evaluate aesthetics first.
+4. Whenever editing sprites in `scripts/`, run `python scripts/generate_assets.py` → `python scripts/verify_assets.py` (must be `0 ERRORS`) and update the sprite count assertion in `src/main.rs` (`test_asset_manifest_and_hard_alpha_hit_test`).
+5. Before every release build, stop any running `codock.exe`, run `cargo test` (0 warnings, all tests pass), `cargo build --release`, then dump and visually inspect `preview/rust_*.png` using `--dump-preview` via `Start-Process -Wait`.
+6. Keep user communication concise (Indonesian by default unless user switches language), include clickable `file://` links, and embed preview PNGs directly when showcasing visual changes.
