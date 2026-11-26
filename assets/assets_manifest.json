@@ -734,6 +734,238 @@
       "fps": 0,
       "category": "prop"
     },
+    "scenery_waterfall_cliff": {
+      "path": "sprites/scenery/scenery_waterfall_cliff_44x38.png",
+      "frame_width": 44,
+      "frame_height": 38,
+      "frames": 4,
+      "fps": 6,
+      "category": "scenery"
+    },
+    "scenery_bamboo_grove_back": {
+      "path": "sprites/scenery/scenery_bamboo_grove_back_48x54.png",
+      "frame_width": 48,
+      "frame_height": 54,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_bamboo_tall": {
+      "path": "sprites/scenery/scenery_bamboo_tall_24x56.png",
+      "frame_width": 24,
+      "frame_height": 56,
+      "frames": 4,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_bamboo_frame": {
+      "path": "sprites/scenery/scenery_bamboo_frame_16x78.png",
+      "frame_width": 16,
+      "frame_height": 78,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_jade_stream": {
+      "path": "sprites/scenery/scenery_jade_stream_76x32.png",
+      "frame_width": 76,
+      "frame_height": 32,
+      "frames": 4,
+      "fps": 4,
+      "category": "scenery"
+    },
+    "scenery_rock_headland": {
+      "path": "sprites/scenery/scenery_rock_headland_68x40.png",
+      "frame_width": 68,
+      "frame_height": 40,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_rock_bank_left": {
+      "path": "sprites/scenery/scenery_rock_bank_left_28x18.png",
+      "frame_width": 28,
+      "frame_height": 18,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_fern_clump": {
+      "path": "sprites/scenery/scenery_fern_clump_16x12.png",
+      "frame_width": 16,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_grass_undergrowth": {
+      "path": "sprites/scenery/scenery_grass_undergrowth_24x12.png",
+      "frame_width": 24,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_lily_pad": {
+      "path": "sprites/scenery/scenery_lily_pad_20x10.png",
+      "frame_width": 20,
+      "frame_height": 10,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_bamboo_shoot": {
+      "path": "sprites/scenery/scenery_bamboo_shoot_12x10.png",
+      "frame_width": 12,
+      "frame_height": 10,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "prop_stone_toro": {
+      "path": "sprites/props/prop_stone_toro_16x22.png",
+      "frame_width": 16,
+      "frame_height": 22,
+      "frames": 3,
+      "fps": 3,
+      "category": "prop"
+    },
+    "scenery_bamboo_leaning": {
+      "path": "sprites/scenery/scenery_bamboo_leaning_16x40.png",
+      "frame_width": 16,
+      "frame_height": 40,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "fish_clownfish": {
+      "path": "sprites/fish/fish_clownfish_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_blue_tang": {
+      "path": "sprites/fish/fish_blue_tang_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_reef_crab": {
+      "path": "sprites/fish/fish_reef_crab_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_butterflyfish": {
+      "path": "sprites/fish/fish_butterflyfish_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_reef_squid": {
+      "path": "sprites/fish/fish_reef_squid_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_seahorse": {
+      "path": "sprites/fish/fish_seahorse_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_lionfish": {
+      "path": "sprites/fish/fish_lionfish_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_pearl_manta": {
+      "path": "sprites/fish/fish_pearl_manta_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "scenery_coral_islet": {
+      "path": "sprites/scenery/scenery_coral_islet_180x44.png",
+      "frame_width": 180,
+      "frame_height": 44,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_coral_bg": {
+      "path": "sprites/scenery/scenery_coral_bg_180x90.png",
+      "frame_width": 180,
+      "frame_height": 90,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_palm_tree": {
+      "path": "sprites/scenery/scenery_palm_tree_48x44.png",
+      "frame_width": 48,
+      "frame_height": 44,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_mini_palm": {
+      "path": "sprites/scenery/scenery_mini_palm_16x22.png",
+      "frame_width": 16,
+      "frame_height": 22,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_coral_bush": {
+      "path": "sprites/scenery/scenery_coral_bush_24x16.png",
+      "frame_width": 24,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_coral_cluster": {
+      "path": "sprites/scenery/scenery_coral_cluster_20x16.png",
+      "frame_width": 20,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "prop_beach_lantern": {
+      "path": "sprites/props/prop_beach_lantern_16x22.png",
+      "frame_width": 16,
+      "frame_height": 22,
+      "frames": 3,
+      "fps": 3,
+      "category": "prop"
+    },
+    "prop_coral_mini_dock": {
+      "path": "sprites/props/prop_coral_mini_dock_54x16.png",
+      "frame_width": 54,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
     "ui_panel_9slice": {
       "path": "ui/ui_panel_9slice_24x24.png",
       "frame_width": 24,

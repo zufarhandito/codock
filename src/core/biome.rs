@@ -16,22 +16,29 @@ use crate::core::i18n::Locale;
 pub enum BiomeId {
     CozyRiverbank,
     BambooMistGorge,
+    CoralCove,
 }
 
 impl BiomeId {
     #[allow(dead_code)]
-    pub const ALL: [BiomeId; 2] = [BiomeId::CozyRiverbank, BiomeId::BambooMistGorge];
+    pub const ALL: [BiomeId; 3] = [
+        BiomeId::CozyRiverbank,
+        BiomeId::BambooMistGorge,
+        BiomeId::CoralCove,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             BiomeId::CozyRiverbank => "cozy_riverbank",
             BiomeId::BambooMistGorge => "bamboo_mist_gorge",
+            BiomeId::CoralCove => "coral_cove",
         }
     }
 
     pub fn from_id(s: &str) -> Self {
         match s {
             "bamboo_mist_gorge" => BiomeId::BambooMistGorge,
+            "coral_cove" => BiomeId::CoralCove,
             _ => BiomeId::CozyRiverbank,
         }
     }
@@ -165,7 +172,7 @@ impl BiomeDef {
     }
 }
 
-pub const BIOMES: [BiomeDef; 2] = [
+pub const BIOMES: [BiomeDef; 3] = [
     BiomeDef {
         id: BiomeId::CozyRiverbank,
         access: BiomeAccess::Starter,
@@ -197,12 +204,31 @@ pub const BIOMES: [BiomeDef; 2] = [
         short_id: "BAMBU",
         vibe_en: "MISTY KARST",
         vibe_id: "JURANG KABUT",
-        desc_en: "Misty karst cliffs, bamboo pier & jade fish.",
-        desc_id: "Tebing karst berkabut & ikan jurang giok.",
+        desc_en: "Sunlit bamboo grove, waterfall & jade fish.",
+        desc_id: "Hutan bambu, air terjun & ikan giok.",
         emblem_sprite: "scenery_mini_bamboo",
         mountains_sprite: "scenery_bamboo_cliffs",
         bg_sprite: "scenery_bamboo_bg",
-        dock_sprite: "scenery_bamboo_dock",
+        dock_sprite: "scenery_rock_headland",
+    },
+    BiomeDef {
+        id: BiomeId::CoralCove,
+        access: BiomeAccess::FreeOpen,
+        is_base_game: true,
+        economy_parity_mult: 1.0,
+        ambient_mist: false,
+        name_en: "Coral Cove",
+        name_id: "Teluk Karang",
+        short_en: "CORAL",
+        short_id: "KARANG",
+        vibe_en: "SUNLIT REEF",
+        vibe_id: "KARANG LAUT",
+        desc_en: "Cliffside palms, bright reef corals & ocean life.",
+        desc_id: "Tebing kelapa, terumbu karang & biota laut.",
+        emblem_sprite: "scenery_mini_palm",
+        mountains_sprite: "scenery_coral_islet",
+        bg_sprite: "scenery_coral_bg",
+        dock_sprite: "scenery_coral_cluster",
     },
 ];
 
@@ -210,6 +236,7 @@ pub fn biome_def(id: BiomeId) -> &'static BiomeDef {
     match id {
         BiomeId::CozyRiverbank => &BIOMES[0],
         BiomeId::BambooMistGorge => &BIOMES[1],
+        BiomeId::CoralCove => &BIOMES[2],
     }
 }
 

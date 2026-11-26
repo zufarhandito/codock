@@ -266,11 +266,11 @@ fn render_tab_world(
     let active_biome = state.active_biome();
     let selected_biome = state.world_selected_biome;
 
-    // Left column (x=10..172): Biome Postcard List + Anti-P2W Economy Parity Note
-    font::draw_text_clipped(fb, 10, 29, 162, s.world_title, palette::CEDAR_BASE);
+    // Left column (x=10..172): 3 Compact Biome Postcards + Anti-P2W Economy Parity Note
+    font::draw_text_clipped(fb, 10, 28, 162, s.world_title, palette::CEDAR_BASE);
 
     for (idx, b) in biome::BIOMES.iter().enumerate() {
-        let cy = 39 + (idx as i32) * 41;
+        let cy = 37 + (idx as i32) * 30;
         let is_sel = selected_biome == b.id;
         let is_here = active_biome == b.id;
         let unlocked = state.is_biome_unlocked(b.id);
@@ -285,31 +285,24 @@ fn render_tab_world(
         } else {
             palette::CEDAR_BASE
         };
-        fb.fill_rect(10, cy, 162, 38, card_bg);
-        fb.stroke_rect(10, cy, 162, 38, border);
+        fb.fill_rect(10, cy, 162, 28, card_bg);
+        fb.stroke_rect(10, cy, 162, 28, border);
 
-        // Mini biome emblem thumbnail (24x30)
-        let thumb_bg = if b.id == BiomeId::BambooMistGorge {
-            palette::WATER_FOAM
-        } else {
-            palette::RIVER_SHALLOW
+        // Mini biome emblem thumbnail (22x22)
+        let (thumb_sky, thumb_water) = match b.id {
+            BiomeId::CozyRiverbank => (palette::RIVER_SHALLOW, palette::RIVER_MID),
+            BiomeId::BambooMistGorge => (palette::WATER_FOAM, palette::PINE_BASE),
+            BiomeId::CoralCove => (palette::WATER_FOAM, palette::RIVER_SHALLOW),
         };
-        fb.fill_rect(14, cy + 4, 24, 30, thumb_bg);
-        fb.fill_rect(14, cy + 26, 24, 8, palette::RIVER_MID);
+        fb.fill_rect(13, cy + 3, 22, 22, thumb_sky);
+        fb.fill_rect(13, cy + 19, 22, 6, thumb_water);
         let emb = assets.get(b.emblem_sprite);
-        let ex = 14 + (24 - emb.frame_width as i32) / 2;
-        let ey = cy + 4 + (26 - emb.frame_height as i32).max(0);
+        let ex = 13 + (22 - emb.frame_width as i32) / 2;
+        let ey = cy + 3 + (22 - emb.frame_height as i32).max(0);
         fb.blit_sprite(emb, 0, ex, ey, None);
-        fb.stroke_rect(14, cy + 4, 24, 30, palette::INK_PLUM);
+        fb.stroke_rect(13, cy + 3, 22, 22, palette::INK_PLUM);
 
-        // Biome title & vibe + discovered species count
-        font::draw_text_clipped(fb, 42, cy + 5, 126, b.name(state.locale), palette::INK_PLUM);
-        let disc = state.discovered_fish_in_biome(b.id);
-        let tot = state.total_fish_in_biome(b.id);
-        let sub = format!("{}  {}/{}", b.vibe_tag(state.locale), disc, tot);
-        font::draw_text_clipped(fb, 42, cy + 16, 126, &sub, palette::BARK_DARK);
-
-        // Status pill bottom-left of text block
+        // Status pill top-right of card
         let (pill_lbl, pill_bg, pill_fg) = if is_here {
             ("HERE", palette::SAGE_LEAF, palette::INK_PLUM)
         } else if unlocked {
@@ -319,35 +312,33 @@ fn render_tab_world(
         } else {
             ("LOCK", palette::MUTED_STONE, palette::CREAM_PAPER)
         };
-        let pw = (font::measure_text(pill_lbl) + 8).max(28);
-        fb.fill_rect(42, cy + 25, pw, 10, pill_bg);
-        fb.stroke_rect(42, cy + 25, pw, 10, palette::INK_PLUM);
+        let pw = (font::measure_text(pill_lbl) + 6).max(28);
+        let px = 169 - pw;
+        fb.fill_rect(px, cy + 3, pw, 10, pill_bg);
+        fb.stroke_rect(px, cy + 3, pw, 10, palette::INK_PLUM);
         let ptw = font::measure_text(pill_lbl);
-        font::draw_text(fb, 42 + ((pw - ptw) / 2).max(2), cy + 27, pill_lbl, pill_fg);
+        font::draw_text(fb, px + ((pw - ptw) / 2).max(2), cy + 5, pill_lbl, pill_fg);
 
-        // Access tag next to pill
-        font::draw_text_clipped(
-            fb,
-            42 + pw + 5,
-            cy + 27,
-            168 - (42 + pw + 5),
-            b.access_badge(state.locale),
-            palette::CEDAR_BASE,
-        );
+        // Biome title & vibe + discovered species count
+        font::draw_text_clipped(fb, 39, cy + 4, (px - 41).max(40), b.name(state.locale), palette::INK_PLUM);
+        let disc = state.discovered_fish_in_biome(b.id);
+        let tot = state.total_fish_in_biome(b.id);
+        let sub = format!("{} {}/{}", b.vibe_tag(state.locale), disc, tot);
+        font::draw_text_clipped(fb, 39, cy + 16, 129, &sub, palette::BARK_DARK);
 
         hits.push(HitRect::new(
             10,
             cy,
             162,
-            38,
+            28,
             UiAction::SelectWorldBiome(b.id),
         ));
     }
 
     // Anti-P2W Economy Parity guarantee footer on left column
-    fb.fill_rect(10, 123, 162, 18, palette::PARCHMENT_MID);
-    fb.stroke_rect(10, 123, 162, 18, palette::CEDAR_BASE);
-    font::draw_text_clipped(fb, 15, 129, 152, s.parity_note, palette::PINE_BASE);
+    fb.fill_rect(10, 127, 162, 14, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 127, 162, 14, palette::CEDAR_BASE);
+    font::draw_text_clipped(fb, 15, 131, 152, s.parity_note, palette::PINE_BASE);
 
     // Center divider
     fb.fill_rect(176, 28, 1, 113, palette::CEDAR_BASE);
@@ -2410,14 +2401,12 @@ fn render_tab_log(
 ) {
     let s = i18n::strings(state.locale);
 
-    // Per-Biome Fishpedia filter pills (keeps base-game vs extra/DLC species neatly separated)
+    // Per-Biome Fishpedia filter pills (3 crisp biome tabs + pagination in x=10..206)
     for (idx, b) in biome::BIOMES.iter().enumerate() {
-        let bx = 10 + (idx as i32) * 71;
-        let bw = 70;
+        let bx = 10 + (idx as i32) * 50;
+        let bw = 48;
         let active = state.log_biome_filter == b.id;
-        let disc = state.discovered_fish_in_biome(b.id);
-        let tot = state.total_fish_in_biome(b.id);
-        let lbl = format!("{} {}/{}", b.short_name(state.locale), disc, tot);
+        let lbl = b.short_name(state.locale);
         let bg = if active {
             palette::DENIM_COZY
         } else {
@@ -2430,9 +2419,9 @@ fn render_tab_log(
         };
         fb.fill_rect(bx, 27, bw, 11, bg);
         fb.stroke_rect(bx, 27, bw, 11, palette::INK_PLUM);
-        let tw = font::measure_text(&lbl);
+        let tw = font::measure_text(lbl);
         let tx = bx + ((bw - tw) / 2).max(2);
-        font::draw_text_clipped(fb, tx, 29, bw - 2, &lbl, fg);
+        font::draw_text_clipped(fb, tx, 29, bw - 2, lbl, fg);
         hits.push(HitRect::new(bx, 27, bw, 11, UiAction::SetLogBiome(b.id)));
     }
 
@@ -2441,9 +2430,9 @@ fn render_tab_log(
     if total_pages > 1 {
         draw_button(
             fb,
-            152,
+            162,
             27,
-            14,
+            12,
             11,
             "<",
             palette::PARCHMENT_MID,
@@ -2453,12 +2442,18 @@ fn render_tab_log(
         );
         let pg_lbl = format!("{}/{}", page + 1, total_pages);
         let pg_w = font::measure_text(&pg_lbl);
-        font::draw_text(fb, 168 + ((22 - pg_w) / 2).max(0), 29, &pg_lbl, palette::BARK_DARK);
+        font::draw_text(
+            fb,
+            175 + ((18 - pg_w) / 2).max(0),
+            29,
+            &pg_lbl,
+            palette::BARK_DARK,
+        );
         draw_button(
             fb,
-            192,
+            194,
             27,
-            14,
+            12,
             11,
             ">",
             palette::PARCHMENT_MID,

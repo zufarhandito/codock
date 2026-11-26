@@ -90,7 +90,8 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     let mut hits = Vec::new();
     let preview_dir = root.join("preview");
 
-    // Start preview captures from a clean deterministic basket so local save.json never shifts page 1
+    // Start preview captures from a clean deterministic state so local save.json never shifts previews
+    state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
     state.save.basket.clear();
     state.save.materials.clear();
     state.save.rod_level = 2;
@@ -601,7 +602,25 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut bmg_fb, assets, state, &mut bmg_hits);
     save_fb_png_2x(&bmg_fb, &preview_dir.join("rust_bamboo_gorge_day_2x.png"));
 
-    // 11b. Standalone Bamboo Mist Gorge Night Diorama (180x90)
+    // 11b. Standalone Bamboo Mist Gorge Day Misty Diorama (180x90)
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "misty".to_string();
+    ui::render_app(&mut bmg_fb, assets, state, &mut bmg_hits);
+    save_fb_png_2x(
+        &bmg_fb,
+        &preview_dir.join("rust_bamboo_gorge_day_misty_2x.png"),
+    );
+
+    // 11b2. Standalone Bamboo Mist Gorge Evening Diorama (180x90)
+    state.save.settings.time_mode = "evening".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut bmg_fb, assets, state, &mut bmg_hits);
+    save_fb_png_2x(
+        &bmg_fb,
+        &preview_dir.join("rust_bamboo_gorge_evening_2x.png"),
+    );
+
+    // 11b3. Standalone Bamboo Mist Gorge Night Diorama (180x90)
     state.save.settings.time_mode = "night".to_string();
     state.save.settings.weather_mode = "misty".to_string();
     ui::render_app(&mut bmg_fb, assets, state, &mut bmg_hits);
@@ -626,9 +645,9 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut world_fb, assets, state, &mut bmg_hits);
     save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_log_bamboo_2x.png"));
 
-    // 11e. Bamboo Mist Gorge Smart Notch Showcase (Top Day/Night + Bottom Promenade)
-    let mut bsheet = Framebuffer::new(480, 152);
-    bsheet.fill_rect(0, 0, 480, 152, [22, 20, 28, 255]);
+    // 11e. Bamboo Mist Gorge Smart Notch Showcase (Top Day/Night, Left/Right Tabs & Bottom Promenade)
+    let mut bsheet = Framebuffer::new(480, 168);
+    bsheet.fill_rect(0, 0, 480, 168, [22, 20, 28, 255]);
     state.ui_mode = UiMode::Minimized;
     state.save.settings.notch_auto_hide = true;
     state.dock.force_collapse();
@@ -636,7 +655,7 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
         &mut bsheet,
         10,
         6,
-        "BAMBOO MIST GORGE: TOP NOTCH (DAY / NIGHT) & FULL-TASKBAR PROMENADE",
+        "BAMBOO MIST GORGE: TOP (DAY/NIGHT), LEFT/RIGHT TABS & BOTTOM PROMENADE",
         renderer::palette::PARCHMENT_MID,
     );
     bsheet.fill_rect(10, 16, 460, 2, [46, 44, 58, 255]);
@@ -645,25 +664,140 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.save.settings.time_mode = "day".to_string();
     state.save.settings.weather_mode = "sunny".to_string();
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut bsheet, &tmp_fb, 14, 20);
+    blit_fb(&mut bsheet, &tmp_fb, 14, 24);
 
     state.save.settings.time_mode = "night".to_string();
     state.save.settings.weather_mode = "misty".to_string();
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut bsheet, &tmp_fb, 166, 20);
+    blit_fb(&mut bsheet, &tmp_fb, 166, 24);
 
-    bsheet.fill_rect(10, 74, 460, 52, [30, 32, 42, 255]);
-    bsheet.fill_rect(10, 126, 460, 16, [18, 20, 26, 255]);
-    bsheet.fill_rect(10, 126, 460, 1, [52, 56, 68, 255]);
+    // Left (Day) & Right (Night) Slim Living Bookmark Tabs
+    state.save.settings.dock_edge = core::dock::DockEdge::Left;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut bsheet, &tmp_fb, 376, 22);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Right;
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "misty".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut bsheet, &tmp_fb, 424, 22);
+
+    bsheet.fill_rect(10, 88, 460, 54, [30, 32, 42, 255]);
+    bsheet.fill_rect(10, 142, 460, 16, [18, 20, 26, 255]);
+    bsheet.fill_rect(10, 142, 460, 1, [52, 56, 68, 255]);
     state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
     state.save.settings.time_mode = "day".to_string();
     state.save.settings.weather_mode = "sunny".to_string();
     state.dock.promenade_logical_w = 460;
     state.fishing.phase = core::fishing::FishingPhase::Waiting;
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut bsheet, &tmp_fb, 10, 82);
+    blit_fb(&mut bsheet, &tmp_fb, 10, 98);
 
     save_fb_png_2x(&bsheet, &preview_dir.join("rust_bamboo_notch_2x.png"));
+
+    // 12a. Standalone Coral Cove Day Diorama (180x90)
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.dock_edge = core::dock::DockEdge::Floating;
+    state.save.settings.notch_auto_hide = false;
+    state.save.active_biome = core::biome::BiomeId::CoralCove.id().to_string();
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    state.anim_time = 2.4;
+    let mut cc_fb = Framebuffer::new(180, 90);
+    let mut cc_hits = Vec::new();
+    ui::render_app(&mut cc_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&cc_fb, &preview_dir.join("rust_coral_cove_day_2x.png"));
+
+    // 12a2. Standalone Coral Cove Day Misty Diorama (180x90 — sea-mist strictly above waterline!)
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "misty".to_string();
+    ui::render_app(&mut cc_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&cc_fb, &preview_dir.join("rust_coral_cove_day_misty_2x.png"));
+
+    // 12b. Standalone Coral Cove Evening Diorama (180x90)
+    state.save.settings.time_mode = "evening".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut cc_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&cc_fb, &preview_dir.join("rust_coral_cove_evening_2x.png"));
+
+    // 12c. Standalone Coral Cove Night Diorama (180x90)
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut cc_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&cc_fb, &preview_dir.join("rust_coral_cove_night_2x.png"));
+
+    // 12d. Expanded WORLD Map Tab (360x240) with 3 biome cards & Coral Cove live diorama
+    state.ui_mode = UiMode::Expanded;
+    state.active_tab = ActiveTab::World;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
+    state.world_selected_biome = core::biome::BiomeId::CoralCove;
+    ui::render_app(&mut world_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_coral_2x.png"));
+
+    // 12e. Expanded LOG Tab filtered to Coral Cove (3 biome filter pills)
+    state.save.active_biome = core::biome::BiomeId::CoralCove.id().to_string();
+    state.active_tab = ActiveTab::LogSettings;
+    state.log_biome_filter = core::biome::BiomeId::CoralCove;
+    state.log_page = 0;
+    ui::render_app(&mut world_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_log_coral_2x.png"));
+
+    // 12f. Coral Cove Smart Notch Showcase (Top Day/Night, Left/Right Tabs & Bottom Promenade)
+    let mut csheet = Framebuffer::new(480, 168);
+    csheet.fill_rect(0, 0, 480, 168, [22, 20, 28, 255]);
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.notch_auto_hide = true;
+    state.dock.force_collapse();
+    renderer::font::draw_text(
+        &mut csheet,
+        10,
+        6,
+        "CORAL COVE: TOP (DAY/NIGHT), LEFT/RIGHT TABS & BOTTOM PROMENADE",
+        renderer::palette::PARCHMENT_MID,
+    );
+    csheet.fill_rect(10, 16, 460, 2, [46, 44, 58, 255]);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Top;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut csheet, &tmp_fb, 14, 24);
+
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut csheet, &tmp_fb, 166, 24);
+
+    // Left (Day) & Right (Night) Slim Living Bookmark Tabs
+    state.save.settings.dock_edge = core::dock::DockEdge::Left;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut csheet, &tmp_fb, 376, 22);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Right;
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut csheet, &tmp_fb, 424, 22);
+
+    csheet.fill_rect(10, 88, 460, 54, [30, 32, 42, 255]);
+    csheet.fill_rect(10, 142, 460, 16, [18, 20, 26, 255]);
+    csheet.fill_rect(10, 142, 460, 1, [52, 56, 68, 255]);
+    state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.dock.promenade_logical_w = 460;
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut csheet, &tmp_fb, 10, 98);
+
+    save_fb_png_2x(&csheet, &preview_dir.join("rust_coral_notch_2x.png"));
 }
 
 #[cfg(test)]
@@ -812,8 +946,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            93,
-            "All 93 modular sprites (62 base + 18 Phase 4 + 13 Phase 5 Bamboo Mist Gorge) must load"
+            122,
+            "All 122 modular sprites (62 base + 18 Phase 4 + 13 Phase 5 + 13 modular nature + 16 Coral Cove assets) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -1190,10 +1324,15 @@ mod tests {
     #[test]
     fn test_trophy_grade_computation_and_sell_pricing() {
         let cfg = GameConfig::embedded_default();
-        assert_eq!(cfg.items.len(), 21, "12 Riverbank + 8 Bamboo Gorge fish + 1 Message Bottle expected");
-        assert_eq!(cfg.fish_items().len(), 20);
+        assert_eq!(
+            cfg.items.len(),
+            29,
+            "12 Riverbank + 8 Bamboo Gorge + 8 Coral Cove fish + 1 Message Bottle expected"
+        );
+        assert_eq!(cfg.fish_items().len(), 28);
         assert_eq!(cfg.fish_for_biome("cozy_riverbank").len(), 12);
         assert_eq!(cfg.fish_for_biome("bamboo_mist_gorge").len(), 8);
+        assert_eq!(cfg.fish_for_biome("coral_cove").len(), 8);
 
         let carp = cfg.find_item("fish_carp").unwrap(); // 280..780g (span 500)
         assert_eq!(FishingMachine::compute_grade(carp, 280), 1);
@@ -2121,6 +2260,198 @@ mod tests {
         }
 
         state.biome_transition_timer = 0.0;
+        state.save.settings.notch_auto_hide = true;
+        state.dock.force_collapse();
+        state.dock.promenade_logical_w = 460;
+        for edge in [DockEdge::Top, DockEdge::Left, DockEdge::Right, DockEdge::Bottom] {
+            state.save.settings.dock_edge = edge;
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+    }
+
+    // =========================================================================
+    // Phase 6 — Biome 3: Coral Cove (Teluk Karang) Parity, Isolation & Render QA
+    // =========================================================================
+
+    #[test]
+    fn test_phase6_coral_cove_economy_parity_and_isolation() {
+        use crate::core::biome::BiomeId;
+        use crate::core::state::WeatherKind;
+
+        let cfg = GameConfig::embedded_default();
+
+        // 1. Verify exact 1.0x Normalized Economy Parity across all 3 biomes (+-2%)
+        let expected_avg_coin = |biome_id: &str| -> f64 {
+            let weights = FishingMachine::effective_weights_biome(
+                &cfg,
+                biome_id,
+                TimeOfDay::Day,
+                WeatherKind::Sunny,
+                0.0,
+                false,
+            );
+            let mut sum_w = 0.0;
+            let mut sum_val = 0.0;
+            for (it, w) in weights {
+                if it.is_fish {
+                    sum_w += w;
+                    sum_val += w * (it.base_price as f64);
+                }
+            }
+            sum_val / sum_w.max(1e-9)
+        };
+
+        let river_ev = expected_avg_coin(BiomeId::CozyRiverbank.id());
+        let bamboo_ev = expected_avg_coin(BiomeId::BambooMistGorge.id());
+        let coral_ev = expected_avg_coin(BiomeId::CoralCove.id());
+
+        let diff_river = (coral_ev - river_ev).abs() / river_ev;
+        let diff_bamboo = (coral_ev - bamboo_ev).abs() / bamboo_ev;
+        assert!(
+            diff_river <= 0.02 && diff_bamboo <= 0.02,
+            "Anti-P2W Economy Parity violated! River={river_ev:.2}g Bamboo={bamboo_ev:.2}g Coral={coral_ev:.2}g"
+        );
+
+        // 2. Verify all 8 native Coral Cove marine species exist and are strictly isolated across 2000 rolls
+        let coral_fish: Vec<_> = cfg
+            .items_for_biome(BiomeId::CoralCove.id())
+            .into_iter()
+            .filter(|it| it.is_fish)
+            .collect();
+        assert_eq!(coral_fish.len(), 8, "Coral Cove must define 8 native marine species");
+
+        let mut rng = fastrand::Rng::with_seed(6060);
+        for _ in 0..2000 {
+            let c_catch = FishingMachine::roll_catch_biome(
+                &cfg,
+                BiomeId::CoralCove.id(),
+                TimeOfDay::Night,
+                WeatherKind::CozyRain,
+                0.35,
+                0.0,
+                false,
+                true,
+                &mut rng,
+            );
+            let c_item = cfg.find_item(&c_catch.item_id).unwrap();
+            assert!(
+                c_item.matches_biome(BiomeId::CoralCove.id()),
+                "Coral Cove rolled foreign species {}",
+                c_item.id
+            );
+        }
+    }
+
+    #[test]
+    fn test_phase6_coral_cove_world_log_and_notch_hard_alpha() {
+        use crate::core::biome::BiomeId;
+        use crate::core::dock::DockEdge;
+        use crate::renderer::ui::UiAction;
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+
+        // 1. Sailing to Coral Cove is FreeOpen, preserves active Focus timer, and roundtrips cleanly
+        state.toggle_focus();
+        state.tick(7.5);
+        let rem_before = state.timer.remaining_secs;
+        assert!(state.is_biome_unlocked(BiomeId::CoralCove));
+        assert!(state.sail_to_biome(BiomeId::CoralCove));
+        assert_eq!(state.active_biome(), BiomeId::CoralCove);
+        assert!(state.timer.running);
+        assert!((state.timer.remaining_secs - rem_before).abs() < 1e-6);
+
+        let json = serde_json::to_string(&state.save).unwrap();
+        let loaded: SaveData = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded.active_biome, "coral_cove");
+
+        let mut fb = Framebuffer::new(360, 240);
+        let mut hits = Vec::new();
+
+        // 2. WORLD tab exposes all 3 biome selectors & SailBiome(CoralCove) when on another biome
+        state.save.active_biome = BiomeId::CozyRiverbank.id().to_string();
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::World;
+        state.world_selected_biome = BiomeId::CoralCove;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CozyRiverbank)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::BambooMistGorge)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CoralCove)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SailBiome(BiomeId::CoralCove)));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 3. LOG tab exposes all 3 biome filter pills (RIVER / BAMBOO / CORAL)
+        state.active_tab = ActiveTab::LogSettings;
+        state.log_biome_filter = BiomeId::CoralCove;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::SetLogBiome(BiomeId::CozyRiverbank)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SetLogBiome(BiomeId::BambooMistGorge)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SetLogBiome(BiomeId::CoralCove)));
+
+        // 4. Coral Cove Diorama across Day/Evening/Night/Misty/Rain/Transition preserves hard binary alpha & open sky click-through
+        state.sail_to_biome(BiomeId::CoralCove);
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = DockEdge::Floating;
+        let mut mini_fb = Framebuffer::new(180, 90);
+        for (time_mode, weather_mode, wipe) in [
+            ("day", "sunny", 0.0),
+            ("evening", "sunny", 0.0),
+            ("night", "sunny", 0.0),
+            ("day", "rain", 0.0),
+            ("day", "misty", 0.0),
+            ("day", "sunny", 0.25),
+        ] {
+            state.save.settings.time_mode = time_mode.to_string();
+            state.save.settings.weather_mode = weather_mode.to_string();
+            state.biome_transition_timer = wipe;
+            ui::render_app(&mut mini_fb, &bank, &state, &mut hits);
+            for chunk in mini_fb.pixels.chunks_exact(4) {
+                assert!(
+                    chunk[3] == 0 || chunk[3] == 255,
+                    "Coral Cove ({time_mode}/{weather_mode}) must preserve strict binary window alpha, got {}",
+                    chunk[3]
+                );
+            }
+            if wipe == 0.0 {
+                assert!(
+                    !mini_fb.hit_test_scaled(6, 6, 2),
+                    "Coral Cove top-left sky corner must remain transparent click-through"
+                );
+            }
+        }
+
+        // 4b. Verify Coral Cove Misty weather stays strictly ABOVE the waterline (y <= 43):
+        // every underwater pixel (y >= 44) must remain 100% identical to Sunny!
+        state.biome_transition_timer = 0.0;
+        state.save.settings.time_mode = "day".to_string();
+        state.save.settings.weather_mode = "sunny".to_string();
+        let mut sunny_fb = Framebuffer::new(180, 90);
+        ui::render_app(&mut sunny_fb, &bank, &state, &mut hits);
+        state.save.settings.weather_mode = "misty".to_string();
+        let mut misty_fb = Framebuffer::new(180, 90);
+        ui::render_app(&mut misty_fb, &bank, &state, &mut hits);
+        let underwater_start = (44 * 180 * 4) as usize;
+        assert_eq!(
+            &sunny_fb.pixels[underwater_start..],
+            &misty_fb.pixels[underwater_start..],
+            "Coral Cove Misty fog must stay strictly above waterline (y<=43) and never bleed underwater!"
+        );
+        assert_ne!(
+            &sunny_fb.pixels[..underwater_start],
+            &misty_fb.pixels[..underwater_start],
+            "Coral Cove Misty fog must visibly appear above the sea surface (y<=43)"
+        );
+
+        // 5. All 4 Smart Notch edges (Top, Left, Right, Bottom Promenade) in Coral Cove preserve hard binary alpha
+        state.biome_transition_timer = 0.0;
+        state.save.settings.weather_mode = "sunny".to_string();
         state.save.settings.notch_auto_hide = true;
         state.dock.force_collapse();
         state.dock.promenade_logical_w = 460;

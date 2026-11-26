@@ -150,6 +150,8 @@ impl FishingMachine {
                                 | "fish_snakehead"
                                 | "fish_gorge_crab"
                                 | "fish_bamboo_eel"
+                                | "fish_reef_crab"
+                                | "fish_reef_squid"
                         ) {
                             w *= 1.25;
                         }
@@ -165,6 +167,9 @@ impl FishingMachine {
                                 | "fish_emerald_perch"
                                 | "fish_cloud_koi"
                                 | "fish_mist_dragon"
+                                | "fish_seahorse"
+                                | "fish_lionfish"
+                                | "fish_pearl_manta"
                         ) {
                             w *= 1.30;
                         }
@@ -180,6 +185,9 @@ impl FishingMachine {
                             | "fish_bamboo_eel"
                             | "fish_cloud_koi"
                             | "fish_mist_dragon"
+                            | "fish_reef_squid"
+                            | "fish_seahorse"
+                            | "fish_pearl_manta"
                     )
                 {
                     w *= 1.45;

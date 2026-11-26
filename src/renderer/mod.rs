@@ -1,5 +1,6 @@
 pub mod account_ui;
 pub mod almanac_ui;
+pub mod coral_cove;
 pub mod font;
 pub mod notch_ui;
 pub mod palette;
@@ -48,6 +49,25 @@ impl Framebuffer {
         self.pixels[idx + 1] = rgba[1];
         self.pixels[idx + 2] = rgba[2];
         self.pixels[idx + 3] = 255; // Hard alpha enforcement
+    }
+
+    /// SNES color-math style light/tint blend onto ALREADY-OPAQUE diorama pixels only.
+    /// Never writes onto transparent sky (`alpha == 0`), strictly preserving hard binary window alpha (`0` or `255`).
+    #[inline]
+    pub fn blend_opaque_pixel(&mut self, x: i32, y: i32, tint: [u8; 3], alpha: f32) {
+        if alpha <= 0.0 || x < 0 || y < 0 || x >= self.width as i32 || y >= self.height as i32 {
+            return;
+        }
+        let idx = (((y as u32) * self.width + (x as u32)) * 4) as usize;
+        if self.pixels[idx + 3] != 255 {
+            return;
+        }
+        let a = alpha.clamp(0.0, 1.0);
+        let inv = 1.0 - a;
+        self.pixels[idx] = (self.pixels[idx] as f32 * inv + tint[0] as f32 * a).round() as u8;
+        self.pixels[idx + 1] = (self.pixels[idx + 1] as f32 * inv + tint[1] as f32 * a).round() as u8;
+        self.pixels[idx + 2] = (self.pixels[idx + 2] as f32 * inv + tint[2] as f32 * a).round() as u8;
+        self.pixels[idx + 3] = 255;
     }
 
     #[allow(dead_code)]
@@ -274,6 +294,39 @@ impl Framebuffer {
         diorama_ox: i32,
         diorama_oy: i32,
     ) {
+        self.blit_mist_translucent_clamped(
+            sheet,
+            frame_idx,
+            dst_x,
+            dst_y,
+            opacity_scale,
+            tod,
+            flip_x,
+            allow_valley_fill,
+            diorama_ox,
+            diorama_oy,
+            i32::MAX,
+        );
+    }
+
+    /// Same as `blit_mist_translucent`, but strictly clips all mist pixels to `local_y <= max_local_y`
+    /// (e.g., keeping Coral Cove coastal sea-mist cleanly above the ocean waterline `y = 43`
+    /// so zero atmospheric fog enters the underwater coral reef!).
+    #[allow(clippy::too_many_arguments)]
+    pub fn blit_mist_translucent_clamped(
+        &mut self,
+        sheet: &SpriteSheet,
+        frame_idx: usize,
+        dst_x: i32,
+        dst_y: i32,
+        opacity_scale: f32,
+        tod: TimeOfDay,
+        flip_x: bool,
+        allow_valley_fill: bool,
+        diorama_ox: i32,
+        diorama_oy: i32,
+        max_local_y: i32,
+    ) {
         let fw = sheet.frame_width;
         let fh = sheet.frame_height;
         for fy in 0..fh {
@@ -282,6 +335,9 @@ impl Framebuffer {
                 continue;
             }
             let local_y = py - diorama_oy;
+            if local_y > max_local_y {
+                continue;
+            }
             for fx in 0..fw {
                 let px = dst_x + fx as i32;
                 if px < 0 || px >= self.width as i32 {
@@ -300,7 +356,7 @@ impl Framebuffer {
                 let idx = ((py as u32 * self.width + px as u32) * 4) as usize;
                 let dst_a = self.pixels[idx + 3];
                 if dst_a == 0 {
-                    // Only bridge the inner rocky valley gorge pocket with opaque mist core
+                    // Only bridge the inner rocky valley / horizon sea pocket with opaque mist core
                     let local_x = px - diorama_ox;
                     if allow_valley_fill
                         && density >= 0.44

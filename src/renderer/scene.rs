@@ -1,3 +1,4 @@
+use crate::assets::sprite::apply_time_tint;
 use crate::assets::AssetBank;
 use crate::core::biome::BiomeId;
 use crate::core::fishing::FishingPhase;
@@ -39,54 +40,133 @@ pub fn render_diorama(
     let celestials = assets.get("scenery_sky_celestials");
     let clouds = assets.get("scenery_sky_cloud");
 
-    match tod {
-        TimeOfDay::Morning => {
-            // Warm sunrise sun peeking inside the off-center left-mid rocky river gorge (FULL BRIGHT)
-            fb.blit_sprite(celestials, 0, ox + 38, oy + 23, None);
-            // Two soft slow-drifting morning clouds (clear of pine spire & top-right Peek Mode clock!)
-            let c1_x = ox + 30 + ((t * 0.20).sin() * 5.0).round() as i32;
-            let c2_x = ox + 74 + ((t * 0.16).cos() * 6.0).round() as i32;
-            fb.blit_sprite(clouds, 0, c1_x, oy + 2, Some(tod));
-            fb.blit_sprite(clouds, 1, c2_x, oy + 6, Some(tod));
-        }
-        TimeOfDay::Day => {
-            // Crisp cozy daytime clouds drifting gently above the gorge & peaks
-            let c1_x = ox + 32 + ((t * 0.20).sin() * 6.0).round() as i32;
-            let c2_x = ox + 74 + ((t * 0.15).cos() * 6.0).round() as i32;
-            fb.blit_sprite(clouds, 0, c1_x, oy + 2, None);
-            fb.blit_sprite(clouds, 1, c2_x, oy + 6, None);
-        }
-        TimeOfDay::Evening => {
-            // Rich golden-coral sunset sun sinking into the off-center rocky gorge (FULL BRIGHT)
-            fb.blit_sprite(celestials, 1, ox + 38, oy + 25, None);
-            // Warm sunset-tinted clouds
-            let c1_x = ox + 29 + ((t * 0.18).sin() * 5.0).round() as i32;
-            let c2_x = ox + 73 + ((t * 0.14).cos() * 6.0).round() as i32;
-            fb.blit_sprite(clouds, 0, c1_x, oy + 3, Some(tod));
-            fb.blit_sprite(clouds, 1, c2_x, oy + 7, Some(tod));
-        }
-        TimeOfDay::Night => {
-            // Luminous crescent moon & companion stars floating above the gorge (FULL BRIGHT)
-            let moon_frame = 2 + (((t * 1.2) as usize) % 2);
-            fb.blit_sprite(celestials, moon_frame, ox + 42, oy + 3, None);
-            // Scattered subtle twinkling pixel stars above the peaks
-            let stars: [(i32, i32, usize); 5] = [
-                (18, 12, 0),
-                (72, 7, 1),
-                (88, 11, 2),
-                (126, 8, 1),
-                (140, 14, 0),
-            ];
-            let twinkle_tick = (t * 2.0) as usize;
-            for (sx, sy, phase) in stars {
-                let st = (twinkle_tick + phase) % 4;
-                if st == 0 {
-                    fb.put_pixel(ox + sx, oy + sy, palette::CREAM_PAPER);
-                } else if st == 1 || st == 2 {
-                    fb.put_pixel(ox + sx, oy + sy, palette::HONEY_GLOW);
+    match biome {
+        BiomeId::CozyRiverbank => match tod {
+            TimeOfDay::Morning => {
+                // Warm sunrise sun peeking inside the off-center left-mid rocky river gorge (FULL BRIGHT)
+                fb.blit_sprite(celestials, 0, ox + 38, oy + 23, None);
+                let c1_x = ox + 30 + ((t * 0.20).sin() * 5.0).round() as i32;
+                let c2_x = ox + 74 + ((t * 0.16).cos() * 6.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 2, Some(tod));
+                fb.blit_sprite(clouds, 1, c2_x, oy + 6, Some(tod));
+            }
+            TimeOfDay::Day => {
+                let c1_x = ox + 32 + ((t * 0.20).sin() * 6.0).round() as i32;
+                let c2_x = ox + 74 + ((t * 0.15).cos() * 6.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 2, None);
+                fb.blit_sprite(clouds, 1, c2_x, oy + 6, None);
+            }
+            TimeOfDay::Evening => {
+                fb.blit_sprite(celestials, 1, ox + 38, oy + 25, None);
+                let c1_x = ox + 29 + ((t * 0.18).sin() * 5.0).round() as i32;
+                let c2_x = ox + 73 + ((t * 0.14).cos() * 6.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 3, Some(tod));
+                fb.blit_sprite(clouds, 1, c2_x, oy + 7, Some(tod));
+            }
+            TimeOfDay::Night => {
+                let moon_frame = 2 + (((t * 1.2) as usize) % 2);
+                fb.blit_sprite(celestials, moon_frame, ox + 42, oy + 3, None);
+                let stars: [(i32, i32, usize); 5] = [
+                    (18, 12, 0),
+                    (72, 7, 1),
+                    (88, 11, 2),
+                    (126, 8, 1),
+                    (140, 14, 0),
+                ];
+                let twinkle_tick = (t * 2.0) as usize;
+                for (sx, sy, phase) in stars {
+                    let st = (twinkle_tick + phase) % 4;
+                    if st == 0 {
+                        fb.put_pixel(ox + sx, oy + sy, palette::CREAM_PAPER);
+                    } else if st == 1 || st == 2 {
+                        fb.put_pixel(ox + sx, oy + sy, palette::HONEY_GLOW);
+                    }
                 }
             }
-        }
+        },
+        BiomeId::BambooMistGorge => match tod {
+            TimeOfDay::Morning => {
+                // Warm golden morning sun rising over the open karst valley gap (FULL BRIGHT)
+                fb.blit_sprite(celestials, 0, ox + 98, oy + 17, None);
+                let c1_x = ox + 74 + ((t * 0.18).sin() * 6.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 4, Some(tod));
+            }
+            TimeOfDay::Day => {
+                // Single crisp cloud drifting peacefully across the open karst sky vista
+                let c1_x = ox + 78 + ((t * 0.16).sin() * 7.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 4, None);
+            }
+            TimeOfDay::Evening => {
+                // Golden-coral sunset glowing behind the open karst saddle (FULL BRIGHT)
+                fb.blit_sprite(celestials, 1, ox + 100, oy + 19, None);
+                let c1_x = ox + 76 + ((t * 0.15).sin() * 6.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 5, Some(tod));
+            }
+            TimeOfDay::Night => {
+                // Luminous crescent moon & twinkling stars floating cleanly in the open karst valley!
+                let moon_frame = 2 + (((t * 1.2) as usize) % 2);
+                fb.blit_sprite(celestials, moon_frame, ox + 90, oy + 4, None);
+                let stars: [(i32, i32, usize); 6] = [
+                    (54, 10, 0),
+                    (74, 7, 1),
+                    (116, 6, 2),
+                    (128, 12, 1),
+                    (138, 8, 0),
+                    (66, 14, 2),
+                ];
+                let twinkle_tick = (t * 2.0) as usize;
+                for (sx, sy, phase) in stars {
+                    let st = (twinkle_tick + phase) % 4;
+                    if st == 0 {
+                        fb.put_pixel(ox + sx, oy + sy, palette::CREAM_PAPER);
+                    } else if st == 1 || st == 2 {
+                        fb.put_pixel(ox + sx, oy + sy, palette::HONEY_GLOW);
+                    }
+                }
+            }
+        },
+        BiomeId::CoralCove => match tod {
+            TimeOfDay::Morning => {
+                // Warm golden tropical sunrise hovering above the distant coral atoll
+                fb.blit_sprite(celestials, 0, ox + 64, oy + 18, None);
+                let c1_x = ox + 36 + ((t * 0.18).sin() * 5.0).round() as i32;
+                let c2_x = ox + 88 + ((t * 0.14).cos() * 6.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 4, Some(tod));
+                fb.blit_sprite(clouds, 1, c2_x, oy + 8, Some(tod));
+            }
+            TimeOfDay::Day => {
+                let c1_x = ox + 40 + ((t * 0.18).sin() * 6.0).round() as i32;
+                let c2_x = ox + 88 + ((t * 0.14).cos() * 6.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 5, None);
+                fb.blit_sprite(clouds, 1, c2_x, oy + 9, None);
+            }
+            TimeOfDay::Evening => {
+                fb.blit_sprite(celestials, 1, ox + 66, oy + 20, None);
+                let c1_x = ox + 28 + ((t * 0.15).sin() * 5.0).round() as i32;
+                fb.blit_sprite(clouds, 0, c1_x, oy + 6, Some(tod));
+            }
+            TimeOfDay::Night => {
+                let moon_frame = 2 + (((t * 1.2) as usize) % 2);
+                fb.blit_sprite(celestials, moon_frame, ox + 68, oy + 5, None);
+                let stars: [(i32, i32, usize); 6] = [
+                    (26, 9, 0),
+                    (42, 6, 1),
+                    (54, 13, 2),
+                    (94, 8, 1),
+                    (108, 12, 0),
+                    (82, 16, 2),
+                ];
+                let twinkle_tick = (t * 2.0) as usize;
+                for (sx, sy, phase) in stars {
+                    let st = (twinkle_tick + phase) % 4;
+                    if st == 0 {
+                        fb.put_pixel(ox + sx, oy + sy, palette::CREAM_PAPER);
+                    } else if st == 1 || st == 2 {
+                        fb.put_pixel(ox + sx, oy + sy, palette::HONEY_GLOW);
+                    }
+                }
+            }
+        },
     }
 
     // Reusable atmospheric mist assets (used in Misty weather + subtle gorge valley mist)
@@ -103,69 +183,101 @@ pub fn render_diorama(
     let mist_d4 = ((t * 0.48 + 4.1).sin() * 7.0).round() as i32;
 
     // -------------------------------------------------------------------------
-    // Layer 1 — Biome Mountains / Karst Gorge Cliffs (180x44 at (0, 14))
+    // Layer 1 — Far Vista: Biome Mountains / Asymmetric Karst Valley Peaks (180x44 at (0, 14))
     // -------------------------------------------------------------------------
     let mountains_sheet = assets.get(biome_def.mountains_sprite);
     if is_misty {
-        fb.blit_sprite_aerial_haze(mountains_sheet, 0, ox, oy + 14, tod, 1.08);
-        // Mist Plane 1 — Far valley & mountain foothill blanket (BEHIND forest & riverbank!)
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f1,
-            ox + 54 - mist_d1,
-            oy + 21,
-            0.68,
-            tod,
-            true,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_tall,
-            mist_f0,
-            ox + 18 + mist_d1,
-            oy + 27,
-            0.92,
-            tod,
-            false,
-            true,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_tall,
-            mist_f1,
-            ox + 78 - mist_d1,
-            oy + 25,
-            0.88,
-            tod,
-            true,
-            true,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f0,
-            ox + 40 + mist_d1,
-            oy + 35,
-            0.95,
-            tod,
-            false,
-            true,
-            ox,
-            oy,
-        );
+        if biome == BiomeId::CoralCove {
+            // Distant palm islet veiled in organic coastal sea-fog strictly above the waterline (y <= 43).
+            // Positioned inside x=22..156 & y>=34 so each mist sprite's own curved billow contour forms the silhouette!
+            fb.blit_sprite_aerial_haze(mountains_sheet, 0, ox, oy + 14, tod, 0.85);
+            fb.blit_mist_translucent_clamped(
+                mist_low,
+                mist_f0,
+                ox + 26 + mist_d1,
+                oy + 34,
+                0.76,
+                tod,
+                false,
+                true,
+                ox,
+                oy,
+                43,
+            );
+            fb.blit_mist_translucent_clamped(
+                mist_wisp,
+                mist_f1,
+                ox + 68 - mist_d1,
+                oy + 35,
+                0.72,
+                tod,
+                true,
+                true,
+                ox,
+                oy,
+                43,
+            );
+        } else {
+            fb.blit_sprite_aerial_haze(mountains_sheet, 0, ox, oy + 14, tod, 1.08);
+            // Mist Plane 1 — Far valley & mountain foothill blanket (BEHIND back grove, cliff & riverbank!)
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f1,
+                ox + 54 - mist_d1,
+                oy + 21,
+                0.68,
+                tod,
+                true,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_tall,
+                mist_f0,
+                ox + 18 + mist_d1,
+                oy + 27,
+                0.92,
+                tod,
+                false,
+                true,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_tall,
+                mist_f1,
+                ox + 78 - mist_d1,
+                oy + 25,
+                0.88,
+                tod,
+                true,
+                true,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f0,
+                ox + 40 + mist_d1,
+                oy + 35,
+                0.95,
+                tod,
+                false,
+                true,
+                ox,
+                oy,
+            );
+        }
     } else if has_ambient_mist {
-        // Bamboo Mist Gorge keeps a gentle serene canyon veil even on Sunny/Breezy days!
-        fb.blit_sprite_aerial_haze(mountains_sheet, 0, ox, oy + 14, tod, 0.35);
+        // Bamboo Mist Gorge keeps a gentle serene valley veil around distant karst peaks even on Sunny days!
+        fb.blit_sprite_aerial_haze(mountains_sheet, 0, ox, oy + 14, tod, 0.34);
         fb.blit_mist_translucent(
             mist_low,
             mist_f0,
-            ox + 26 + mist_d1,
-            oy + 34,
-            0.55,
+            ox + 58 + mist_d1,
+            oy + 33,
+            0.48,
             tod,
             false,
             false,
@@ -175,9 +287,9 @@ pub fn render_diorama(
         fb.blit_mist_translucent(
             mist_wisp,
             mist_f1,
-            ox + 78 - mist_d1,
-            oy + 36,
-            0.52,
+            ox + 94 - mist_d1,
+            oy + 37,
+            0.46,
             tod,
             true,
             false,
@@ -189,19 +301,13 @@ pub fn render_diorama(
     }
 
     // -------------------------------------------------------------------------
-    // Layer 2 — Organic Midground Biome Riverbanks & Winding Gorge (180x90)
-    // -------------------------------------------------------------------------
-    fb.blit_sprite(assets.get(biome_def.bg_sprite), 0, ox, oy, Some(tod));
-
-    // -------------------------------------------------------------------------
-    // Layer 3 — Dense Multi-Layered Animated Foliage (per-biome composition!)
+    // Layer 2 & 3 — Multi-Depth Modular Biome Scenery, Foliage & Lush Undergrowth
     // -------------------------------------------------------------------------
     let tree_sheet = assets.get("scenery_tree_cozy");
     let pine_sheet = assets.get("scenery_tree_pine");
     let bamboo_sheet = assets.get("scenery_bamboo");
     let reeds_sheet = assets.get("scenery_reeds");
     let bush_sheet = assets.get("scenery_bush_lush");
-    let vines_sheet = assets.get("scenery_hanging_vines");
 
     let wind = if weather == WeatherKind::Breezy {
         1.65
@@ -213,17 +319,17 @@ pub fn render_diorama(
     let left_tree_f = ((t * 1.4 * wind) as usize) % tree_sheet.frames.max(1);
     let right_tree_f = (((t * 1.25 * wind) as usize) + 2) % tree_sheet.frames.max(1);
     let bamboo_f = (((t * 1.6 * wind) as usize) + 1) % bamboo_sheet.frames.max(1);
-    let bamboo_f2 = (((t * 1.45 * wind) as usize) + 3) % bamboo_sheet.frames.max(1);
-    let bamboo_f3 = ((t * 1.75 * wind) as usize) % bamboo_sheet.frames.max(1);
     let left_reeds_f = ((t * 2.0 * wind) as usize) % reeds_sheet.frames.max(1);
     let mid_reeds_f = (((t * 1.9 * wind) as usize) + 1) % reeds_sheet.frames.max(1);
     let right_reeds_f = (((t * 2.15 * wind) as usize) + 2) % reeds_sheet.frames.max(1);
     let bush_a_f = ((t * 1.3 * wind) as usize) % bush_sheet.frames.max(1);
     let bush_b_f = (((t * 1.15 * wind) as usize) + 1) % bush_sheet.frames.max(1);
-    let vine_f = ((t * 1.5 * wind) as usize) % vines_sheet.frames.max(1);
 
     match biome {
         BiomeId::CozyRiverbank => {
+            // Layer 2 — Riverbank base & winding gorge
+            fb.blit_sprite(assets.get(biome_def.bg_sprite), 0, ox, oy, Some(tod));
+
             // Layer 3a — Back pine conifers (softly veiled in deep forest fog when Misty!)
             if is_misty {
                 fb.blit_sprite_aerial_haze(pine_sheet, left_pine_f, ox + 14, oy + 11, tod, 0.38);
@@ -284,20 +390,40 @@ pub fn render_diorama(
             fb.blit_sprite(bush_sheet, bush_a_f, ox + 152, oy + 43, Some(tod));
         }
         BiomeId::BambooMistGorge => {
-            // Layer 3a — Back misty bamboo groves flanking the steep karst gorge!
-            let back_haze = if is_misty { 0.48 } else { 0.22 };
-            fb.blit_sprite_aerial_haze(bamboo_sheet, bamboo_f2, ox + 15, oy + 8, tod, back_haze);
-            fb.blit_sprite_aerial_haze(bamboo_sheet, bamboo_f3, ox + 88, oy + 13, tod, back_haze);
-            fb.blit_sprite_aerial_haze(bamboo_sheet, bamboo_f, ox + 120, oy + 10, tod, back_haze);
+            // Depth Plane 2a — Shaded Back Bamboo Thicket (tucked inward for open top-left sky!)
+            // + Reusable Animated 4-Frame Waterfall Cliff
+            let grove_back = assets.get("scenery_bamboo_grove_back");
+            let waterfall = assets.get("scenery_waterfall_cliff");
+            let wf_frame = ((t * 6.0) as usize) % waterfall.frames.max(1);
+            let back_haze = if is_misty { 0.46 } else { 0.16 };
 
-            // Soft mid-grove mist ribbon threading between back & front bamboo stalks
-            let mid_mist_density = if is_misty { 0.74 } else { 0.42 };
+            fb.blit_sprite_aerial_haze(grove_back, 0, ox + 12, oy + 3, tod, back_haze);
+            if is_misty {
+                fb.blit_sprite_aerial_haze(waterfall, wf_frame, ox + 42, oy + 19, tod, 0.24);
+            } else {
+                fb.blit_sprite(waterfall, wf_frame, ox + 42, oy + 19, Some(tod));
+            }
+
+            // Mist Plane 2 — Mid-Depth Forest & Cliff Mist weaving BEHIND midground bamboo & grass!
+            let mid_mist_density = if is_misty { 0.78 } else { 0.36 };
             fb.blit_mist_translucent(
                 mist_low,
                 mist_f0,
-                ox + 4 + mist_d2,
-                oy + 35,
+                ox + 8 + mist_d2,
+                oy + 36,
                 mid_mist_density,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_wisp,
+                mist_f1,
+                ox + 42 + mist_d2 / 2,
+                oy + 41,
+                if is_misty { 0.68 } else { 0.34 },
                 tod,
                 false,
                 false,
@@ -307,8 +433,8 @@ pub fn render_diorama(
             fb.blit_mist_translucent(
                 mist_low,
                 mist_f1,
-                ox + 88 - mist_d2,
-                oy + 34,
+                ox + 84 - mist_d2,
+                oy + 37,
                 mid_mist_density,
                 tod,
                 true,
@@ -317,44 +443,125 @@ pub fn render_diorama(
                 oy,
             );
 
-            // Layer 3b — Lush foreground swaying Bamboo stands, hanging cliff vines & mossy ferns!
-            fb.blit_sprite(bamboo_sheet, bamboo_f, ox + 2, oy + 12, Some(tod));
-            fb.blit_sprite(vines_sheet, vine_f, ox + 12, oy + 35, Some(tod));
-            fb.blit_sprite(bush_sheet, bush_a_f, ox + 16, oy + 42, Some(tod));
-            fb.blit_sprite(reeds_sheet, left_reeds_f, ox + 28, oy + 35, Some(tod));
+            // Depth Plane 3a — Tapered Mossy Shoreline Bank + Silky Smooth Crystal-Clear Spring Water!
+            fb.blit_sprite(assets.get(biome_def.bg_sprite), 0, ox, oy, Some(tod));
+            render_crystal_clear_spring_water(fb, ox, oy, tod, t);
 
-            fb.blit_sprite(reeds_sheet, mid_reeds_f, ox + 96, oy + 35, Some(tod));
-            fb.blit_sprite(bush_sheet, bush_b_f, ox + 106, oy + 41, Some(tod));
-            fb.blit_sprite(bamboo_sheet, bamboo_f3, ox + 134, oy + 9, Some(tod));
-            fb.blit_sprite(bamboo_sheet, bamboo_f2, ox + 151, oy + 14, Some(tod));
-            fb.blit_sprite(vines_sheet, vine_f, ox + 138, oy + 37, Some(tod));
-            fb.blit_sprite(reeds_sheet, right_reeds_f, ox + 115, oy + 35, Some(tod));
-            fb.blit_sprite(bush_sheet, bush_a_f, ox + 154, oy + 43, Some(tod));
+            // Depth Plane 3b — Staggered Tall Swaying Bamboo Stands (inward pyramid silhouette)
+            // + Curved Reusable Leaning Young Bamboo on BOTH outer edges (zero boxy vertical borders!)
+            let bamboo_tall = assets.get("scenery_bamboo_tall");
+            let bamboo_lean = assets.get("scenery_bamboo_leaning");
+            let bt_f0 = ((t * 1.35 * wind) as usize) % bamboo_tall.frames.max(1);
+            let bt_f1 = (((t * 1.20 * wind) as usize) + 2) % bamboo_tall.frames.max(1);
+            let bt_f2 = (((t * 1.45 * wind) as usize) + 1) % bamboo_tall.frames.max(1);
+            let bl_f0 = ((t * 1.30 * wind) as usize) % bamboo_lean.frames.max(1);
+            let bl_f1 = (((t * 1.20 * wind) as usize) + 1) % bamboo_lean.frames.max(1);
+
+            // Left grove hero stands (stepped heights -> open top-left workspace!)
+            fb.blit_sprite(bamboo_tall, bt_f0, ox + 15, oy + 2, Some(tod));
+            fb.blit_sprite_flipped(bamboo_tall, bt_f1, ox + 28, oy + 6, Some(tod), true);
+            // Right asymmetric airy bamboo cluster (keeps x=78..139 WIDE OPEN!)
+            fb.blit_sprite_flipped(bamboo_tall, bt_f2, ox + 139, oy + 7, Some(tod), true);
+            fb.blit_sprite(bamboo_tall, bt_f0, ox + 150, oy + 2, Some(tod));
+
+            // Organic curving young bamboo softening BOTH outer silhouettes
+            fb.blit_sprite(bamboo_lean, bl_f0, ox + 3, oy + 26, Some(tod));
+            fb.blit_sprite_flipped(bamboo_lean, bl_f1, ox + 160, oy + 28, Some(tod), true);
+
+            // Depth Plane 3c — LUSH RIMBUN UNDERGROWTH (Reusable bushes, reeds, grass tufts, ferns & shoots!)
+            let grass_sheet = assets.get("scenery_grass_undergrowth");
+            let fern_sheet = assets.get("scenery_fern_clump");
+            let shoot_sheet = assets.get("scenery_bamboo_shoot");
+            let grass_f0 = ((t * 1.6 * wind) as usize) % grass_sheet.frames.max(1);
+            let grass_f1 = (((t * 1.5 * wind) as usize) + 1) % grass_sheet.frames.max(1);
+            let fern_f0 = ((t * 1.5 * wind) as usize) % fern_sheet.frames.max(1);
+            let fern_f1 = (((t * 1.4 * wind) as usize) + 1) % fern_sheet.frames.max(1);
+
+            // Back bush & reed silhouettes anchoring bamboo roots and organic outer shoulders
+            fb.blit_sprite(bush_sheet, bush_a_f, ox + 5, oy + 45, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_b_f, ox + 19, oy + 42, Some(tod));
+            fb.blit_sprite(reeds_sheet, left_reeds_f, ox + 34, oy + 34, Some(tod));
+            fb.blit_sprite(reeds_sheet, mid_reeds_f, ox + 77, oy + 34, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_b_f, ox + 83, oy + 41, Some(tod));
+            fb.blit_sprite(reeds_sheet, right_reeds_f, ox + 104, oy + 35, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_a_f, ox + 112, oy + 41, Some(tod));
+            fb.blit_sprite(reeds_sheet, left_reeds_f, ox + 132, oy + 35, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_b_f, ox + 144, oy + 43, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_a_f, ox + 154, oy + 47, Some(tod));
+
+            // Dense rimbun grass + wildflowers + ferns carpeting the mossy shoreline
+            fb.blit_sprite(grass_sheet, grass_f0, ox + 10, oy + 47, Some(tod));
+            fb.blit_sprite(grass_sheet, grass_f1, ox + 28, oy + 46, Some(tod));
+            fb.blit_sprite(grass_sheet, grass_f0, ox + 79, oy + 45, Some(tod));
+            fb.blit_sprite(grass_sheet, grass_f1, ox + 101, oy + 46, Some(tod));
+            fb.blit_sprite(grass_sheet, grass_f0, ox + 123, oy + 46, Some(tod));
+            fb.blit_sprite(grass_sheet, grass_f1, ox + 146, oy + 47, Some(tod));
+
+            fb.blit_sprite(fern_sheet, fern_f0, ox + 13, oy + 46, Some(tod));
+            fb.blit_sprite_flipped(fern_sheet, fern_f1, ox + 37, oy + 45, Some(tod), true);
+            fb.blit_sprite(fern_sheet, fern_f1, ox + 88, oy + 44, Some(tod));
+            fb.blit_sprite_flipped(fern_sheet, fern_f0, ox + 117, oy + 45, Some(tod), true);
+            fb.blit_sprite(fern_sheet, fern_f0, ox + 141, oy + 46, Some(tod));
+
+            // Sprouting young bamboo shoots near bamboo roots
+            fb.blit_sprite(shoot_sheet, 0, ox + 23, oy + 46, Some(tod));
+            fb.blit_sprite(shoot_sheet, 0, ox + 137, oy + 48, Some(tod));
+        }
+        BiomeId::CoralCove => {
+            // Sunlit turquoise-to-navy ocean canyon, receding deep reef fog, gliding Manta Ray,
+            // golden-sand floor, super-abundant multi-layer left & right coral reef walls,
+            // swaying emerald kelp, leaning palm tree, pulsing squid, plump reef fish & red crab!
+            crate::renderer::coral_cove::render_coral_cove_environment(
+                fb, assets, ox, oy, tod, wind, t,
+            );
         }
     }
 
     // -------------------------------------------------------------------------
-    // Layer 4 — Organic-Masked Calm River Water (4 frames @ 2 FPS)
-    // + Subtle Celestial Water Shimmer + Weather Ripples + Frenzy School + Jumping Fish!
+    // Layer 4 — Animated Water Surface (Riverbank calm ripples vs Bamboo Gorge floating lily pads)
+    // + Weather Ripples + Frenzy School + Jumping Fish!
     // -------------------------------------------------------------------------
-    let water_frame = ((t * 2.0) as usize) % 4;
-    fb.blit_sprite(
-        assets.get("scenery_river_water"),
-        water_frame,
-        ox,
-        oy + 54,
-        Some(tod),
-    );
-    render_river_bend_shimmer(fb, ox, oy, tod, t);
+    match biome {
+        BiomeId::CozyRiverbank => {
+            let water_frame = ((t * 2.0) as usize) % 4;
+            fb.blit_sprite(
+                assets.get("scenery_river_water"),
+                water_frame,
+                ox,
+                oy + 54,
+                Some(tod),
+            );
+            render_river_bend_shimmer(fb, ox, oy, tod, t);
+        }
+        BiomeId::BambooMistGorge => {
+            // Reusable 2-frame bobbing lily pads & lotus bud floating ABOVE their underwater shadow!
+            let lily_sheet = assets.get("scenery_lily_pad");
+            let lily_f = ((t * 1.4) as usize) % lily_sheet.frames.max(1);
+            fb.blit_sprite(lily_sheet, lily_f, ox + 93, oy + 72, Some(tod));
+        }
+        BiomeId::CoralCove => {
+            // Surface waves, lapping coastal foam, darting micro reef fish & rising pearl bubbles
+            // are already rendered seamlessly inside `render_coral_cove_environment`.
+        }
+    }
 
     // Cozy Rain surface water rings
     if weather == WeatherKind::CozyRain {
-        let rain_rings: [(i32, i32, f64); 4] = [
-            (28, 72, 0.0),
-            (66, 78, 0.45),
-            (108, 68, 0.90),
-            (132, 76, 1.35),
-        ];
+        let rain_rings: [(i32, i32, f64); 4] = if biome == BiomeId::CoralCove {
+            [
+                (34, 45, 0.0),
+                (58, 46, 0.45),
+                (84, 45, 0.90),
+                (104, 46, 1.35),
+            ]
+        } else {
+            [
+                (28, 72, 0.0),
+                (66, 78, 0.45),
+                (108, 68, 0.90),
+                (132, 76, 1.35),
+            ]
+        };
         for (rx, ry, offset) in rain_rings {
             let phase = ((t * 2.4 + offset) % 1.0) * 3.0;
             let step = phase as i32;
@@ -372,15 +579,14 @@ pub fn render_diorama(
         }
     }
 
-    // River Frenzy shimmering golden-foam school ripples in the river casting zone!
+    // River Frenzy shimmering golden-foam school ripples in the casting zone!
     if frenzy {
         let f_tick = (t * 6.0) as i32;
-        let school_pts: [(i32, i32, i32); 4] = [
-            (24, 62, 0),
-            (38, 69, 1),
-            (31, 74, 2),
-            (46, 65, 3),
-        ];
+        let school_pts: [(i32, i32, i32); 4] = if biome == BiomeId::CoralCove {
+            [(46, 46, 0), (62, 48, 1), (78, 46, 2), (94, 48, 3)]
+        } else {
+            [(24, 62, 0), (38, 69, 1), (31, 74, 2), (46, 65, 3)]
+        };
         for (sx, sy, ph) in school_pts {
             let step = (f_tick + ph) % 4;
             let col = if step == 0 {
@@ -427,6 +633,7 @@ pub fn render_diorama(
     } else {
         8.0
     };
+    let leaf_max_y = if biome == BiomeId::CoralCove { 41 } else { 52 };
     for li in 0..leaf_count {
         let off = (li as f64) * 47.0;
         let leaf_frame = (((t * 3.5) as usize) + li) % leaf_sheet.frames.max(1);
@@ -435,81 +642,144 @@ pub fn render_diorama(
         let base_y = 14 + (li as i32) * 9;
         let leaf_y =
             oy + base_y + (((t * 2.4 + off).sin() * 4.0) as i32) + ((leaf_cycle * 0.11) as i32);
-        if leaf_x >= ox + 14 && leaf_x <= ox + 160 && leaf_y < oy + 52 {
+        if leaf_x >= ox + 14 && leaf_x <= ox + 160 && leaf_y < oy + leaf_max_y {
             fb.blit_sprite(leaf_sheet, leaf_frame, leaf_x, leaf_y, Some(tod));
         }
     }
 
     if weather == WeatherKind::CozyRain {
         let rain = assets.get("fx_raindrop");
+        let (rain_span, rain_max_y) = if biome == BiomeId::CoralCove {
+            (46.0, 44)
+        } else {
+            (64.0, 58)
+        };
         for i in 0..9 {
-            let phase = (t * 74.0 + (i as f64) * 19.0) % 64.0;
+            let phase = (t * 74.0 + (i as f64) * 19.0) % rain_span;
             let rx =
                 ox + 16 + ((i * 21 + ((t * 16.0) as usize)) % 146) as i32 - (phase * 0.35) as i32;
             let ry = oy + (phase as i32);
-            if rx >= ox + 8 && rx < ox + 168 && ry < oy + 58 {
+            if rx >= ox + 8 && rx < ox + 168 && ry < oy + rain_max_y {
                 fb.blit_sprite(rain, 0, rx, ry, Some(tod));
             }
         }
     }
 
     if is_misty {
-        // Mist Plane 3 — Wide rolling river-corridor fog hugging reeds & river surface
-        // (BEHIND boat, angler, and wooden dock for rich 3D depth separation!)
+        if biome == BiomeId::CoralCove {
+            // Coral Cove Coastal Sea-Mist — drifts exclusively ABOVE the sea surface (y <= 43),
+            // using organic curved wisp silhouettes over the ocean horizon and soft haze over the cliff rim.
+            fb.blit_mist_translucent_clamped(
+                mist_wisp,
+                mist_f0,
+                ox + 25 + mist_d3,
+                oy + 37,
+                0.62,
+                tod,
+                false,
+                true,
+                ox,
+                oy,
+                43,
+            );
+            fb.blit_mist_translucent_clamped(
+                mist_wisp,
+                mist_f1,
+                ox + 82 - mist_d3,
+                oy + 36,
+                0.66,
+                tod,
+                true,
+                true,
+                ox,
+                oy,
+                43,
+            );
+            fb.blit_mist_translucent_clamped(
+                mist_low,
+                mist_f0,
+                ox + 100 + mist_d3,
+                oy + 27,
+                0.50,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+                43,
+            );
+        } else {
+            // Mist Plane 3 — Wide rolling river-corridor fog hugging reeds & river surface
+            // (BEHIND boat, angler, and foreground banks for rich 3D depth separation!)
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f0,
+                ox + mist_d3,
+                oy + 44,
+                0.78,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f1,
+                ox + 58 - mist_d3,
+                oy + 45,
+                0.82,
+                tod,
+                true,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f0,
+                ox + 108 + mist_d3,
+                oy + 44,
+                0.74,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f1,
+                ox + 22 - mist_d3,
+                oy + 54,
+                0.58,
+                tod,
+                true,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f0,
+                ox + 92 + mist_d3,
+                oy + 55,
+                0.55,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+            );
+        }
+    } else if has_ambient_mist {
+        // Gentle waterfall spray mist wisp gliding behind the boat over the plunge pool!
         fb.blit_mist_translucent(
-            mist_low,
+            mist_wisp,
             mist_f0,
-            ox + mist_d3,
-            oy + 44,
-            0.78,
-            tod,
-            false,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f1,
-            ox + 58 - mist_d3,
-            oy + 45,
-            0.82,
-            tod,
-            true,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f0,
-            ox + 108 + mist_d3,
-            oy + 44,
-            0.74,
-            tod,
-            false,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f1,
-            ox + 22 - mist_d3,
-            oy + 54,
-            0.58,
-            tod,
-            true,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f0,
-            ox + 92 + mist_d3,
-            oy + 55,
-            0.55,
+            ox + 34 + mist_d3 / 2,
+            oy + 46,
+            0.34,
             tod,
             false,
             false,
@@ -519,25 +789,33 @@ pub fn render_diorama(
     }
 
     // -------------------------------------------------------------------------
-    // Layer 6 — Modular Boat (Lv.1-3), Angler + Modular Rod, Fishing Line, Bobber & Splash
+    // Layer 6 — Modular Boat (Lv.1-3) OR Cliff-Seated Angler (Coral Cove), Rod, Line & Bobber
     // -------------------------------------------------------------------------
+    let boat_dx: i32 = match biome {
+        BiomeId::CozyRiverbank => 0,
+        BiomeId::BambooMistGorge => 8,
+        BiomeId::CoralCove => 0,
+    };
+    let has_boat = biome != BiomeId::CoralCove;
     let boat_frame = ((t * 2.0) as usize) % 2;
-    let boat_bob = boat_frame as i32;
-    let boat_sprite_id = &state.cfg.boat_for_level(state.save.boat_level).sprite_id;
-    fb.blit_sprite(
-        assets.get(boat_sprite_id),
-        boat_frame,
-        ox + 48,
-        oy + 48,
-        Some(tod),
-    );
-    // Warm golden bow-lantern water reflection for Lv.3 Lantern Sampan at night
-    if state.save.boat_level >= 3 && tod == TimeOfDay::Night {
-        let bt = (t * 2.0) as i32;
-        let w = if (bt % 2) == 0 { 0 } else { 1 };
-        fb.fill_rect(ox + 50 + w, oy + 71, 4, 1, palette::HONEY_GLOW);
-        fb.fill_rect(ox + 49, oy + 73, 5, 1, palette::AMBER_GOLD);
-        fb.fill_rect(ox + 51 - w, oy + 75, 3, 1, palette::AMBER_GOLD);
+    let boat_bob = if has_boat { boat_frame as i32 } else { 0 };
+    if has_boat {
+        let boat_sprite_id = &state.cfg.boat_for_level(state.save.boat_level).sprite_id;
+        fb.blit_sprite(
+            assets.get(boat_sprite_id),
+            boat_frame,
+            ox + 48 + boat_dx,
+            oy + 48,
+            Some(tod),
+        );
+        // Warm golden bow-lantern water reflection for Lv.3 Lantern Sampan at night
+        if state.save.boat_level >= 3 && tod == TimeOfDay::Night {
+            let bt = (t * 2.0) as i32;
+            let w = if (bt % 2) == 0 { 0 } else { 1 };
+            fb.fill_rect(ox + 50 + boat_dx + w, oy + 71, 4, 1, palette::HONEY_GLOW);
+            fb.fill_rect(ox + 49 + boat_dx, oy + 73, 5, 1, palette::AMBER_GOLD);
+            fb.fill_rect(ox + 51 + boat_dx - w, oy + 75, 3, 1, palette::AMBER_GOLD);
+        }
     }
 
     // Rod strip frame layout: 0..3 idle, 4..7 cast, 8..11 reel, 12..15 catch, 16..19 break (behind)
@@ -570,8 +848,10 @@ pub fn render_diorama(
         FishingPhase::Casting => ((state.fishing.phase_elapsed * char_fps) as usize).min(3),
         _ => ((t * char_fps) as usize) % char_sheet.frames.max(1),
     };
-    let char_x = ox + 56;
-    let char_y = oy + 26 + boat_bob;
+    let (char_x, char_y) = match biome {
+        BiomeId::CoralCove => (ox + 110, oy + 14),
+        _ => (ox + 56 + boat_dx, oy + 26 + boat_bob),
+    };
 
     let rod_sprite_id = &state.cfg.rod_for_level(state.save.rod_level).sprite_id;
     let rod_sheet = assets.get(rod_sprite_id);
@@ -596,16 +876,20 @@ pub fn render_diorama(
     }
 
     // Procedural 1px crisp fishing line connecting rod tip to prop_bobber
-    // Bobber shifted slightly right to (30, 63) for clean clearance from lush left bank boulders!
     let bobber_frame = ((t * 3.0) as usize) % 2;
     let bite_dip = if state.fishing.is_biting() { 2 } else { 0 };
-    let bobber_x = ox + 30;
-    let bobber_y = oy + 63 + bite_dip;
+    let (bobber_x, bobber_y) = match biome {
+        BiomeId::CozyRiverbank => (ox + 30, oy + 63 + bite_dip),
+        // Floats cleanly over the luminous pale white-sand shallows!
+        BiomeId::BambooMistGorge => (ox + 32, oy + 66 + bite_dip),
+        // Cast directly out from the coastal promontory into the sunlit turquoise canyon!
+        BiomeId::CoralCove => (ox + 68, oy + 39 + bite_dip),
+    };
 
     if state.fishing.bobber_visible() {
         if let Some((tx, ty)) = rod_tip_local {
             let line_col = if tod == TimeOfDay::Night {
-                palette::PARCHMENT_MID
+                palette::CREAM_PAPER
             } else {
                 palette::DEEP_SLATE
             };
@@ -617,11 +901,19 @@ pub fn render_diorama(
                 line_col,
             );
         }
+        // Subtle submerged translucent fishing line dangling into the crystal-clear Coral Cove canyon
+        if biome == BiomeId::CoralCove {
+            for sy in (bobber_y + 7)..(bobber_y + 17) {
+                fb.blend_opaque_pixel(bobber_x + 4, sy, [0xCB, 0xE3, 0xE6], 0.28);
+            }
+            for dx in [-4, -3, 3, 4] {
+                fb.blend_opaque_pixel(bobber_x + 4 + dx, bobber_y + 6, [0xCB, 0xE3, 0xE6], 0.55);
+            }
+        }
     }
 
     if state.fishing.bobber_visible() {
         if state.fishing.is_biting() {
-            // Animated water-foam bite ripples around dipping bobber
             let rtick = ((t * 8.0) as i32) % 3;
             let rad = 5 + rtick * 2;
             let rcol = if rtick == 0 {
@@ -648,44 +940,120 @@ pub fn render_diorama(
         fb.blit_sprite(
             assets.get("vfx_splash"),
             sf,
-            ox + 26,
-            oy + 57,
+            bobber_x - 4,
+            bobber_y - 6,
             Some(tod),
         );
     }
 
     // -------------------------------------------------------------------------
-    // Layer 7 — Foreground Organic Shoreline Framing (Left Bush/Boulders + Right Dock)
-    // Eliminates flat vertical side cuts completely while keeping bottom flat!
+    // Layer 7 — Foreground Organic Shoreline Framing (Per-Biome Composition!)
+    // Riverbank: Left bush/rock + Cedar wooden pier + Pier lantern
+    // Bamboo Gorge: Overhanging left shoulder foliage, mossy boulders & Stone Toro
+    // Coral Cove: Seaside cliffside Dock Decor + Tidepool Si Kodock + Beach Lantern!
     // -------------------------------------------------------------------------
-    let left_bush_f = ((t * 1.5 * wind) as usize) % bush_sheet.frames.max(1);
-    fb.blit_sprite(bush_sheet, left_bush_f, ox + 1, oy + 55, Some(tod));
-    fb.blit_sprite(
-        assets.get("scenery_rock_mossy"),
-        0,
-        ox + 2,
-        oy + 70,
-        Some(tod),
-    );
+    match biome {
+        BiomeId::CozyRiverbank => {
+            let left_bush_f = ((t * 1.5 * wind) as usize) % bush_sheet.frames.max(1);
+            fb.blit_sprite(bush_sheet, left_bush_f, ox + 1, oy + 55, Some(tod));
+            fb.blit_sprite(
+                assets.get("scenery_rock_mossy"),
+                0,
+                ox + 2,
+                oy + 70,
+                Some(tod),
+            );
 
-    // Biome Dock (wooden cedar pier or lashed bamboo pier, anchored at (114, 38))
-    fb.blit_sprite(assets.get(biome_def.dock_sprite), 0, ox + 114, oy + 38, Some(tod));
+            // Wooden cedar pier at (114, 38)
+            fb.blit_sprite(assets.get(biome_def.dock_sprite), 0, ox + 114, oy + 38, Some(tod));
 
-    // Phase 4C: Equipped Cozy Dock Decor resting flush on pier planks!
-    draw_equipped_dock_decor(
-        fb,
-        assets,
-        &state.save.equipped_decor,
-        ox + 131,
-        oy + 43,
-        t,
-        wind,
-        tod,
-    );
+            // Equipped Cozy Dock Decor resting flush on pier planks
+            draw_equipped_dock_decor(
+                fb,
+                assets,
+                &state.save.equipped_decor,
+                ox + 131,
+                oy + 43,
+                t,
+                wind,
+                tod,
+            );
+        }
+        BiomeId::BambooMistGorge => {
+            let grass_sheet = assets.get("scenery_grass_undergrowth");
+            let fern_sheet = assets.get("scenery_fern_clump");
+            let grass_f0 = ((t * 1.5 * wind) as usize) % grass_sheet.frames.max(1);
+            let fern_f0 = ((t * 1.45 * wind) as usize) % fern_sheet.frames.max(1);
+            let fern_f1 = (((t * 1.35 * wind) as usize) + 1) % fern_sheet.frames.max(1);
 
-    // Layer 7b — Clickable Mascot Frog "Si Kodock" perched on left boulder or wooden dock!
+            // Organic overhanging far-left foliage + stepped mossy river boulders (NO vertical box wall!)
+            fb.blit_sprite(bush_sheet, bush_b_f, ox + 1, oy + 55, Some(tod));
+            fb.blit_sprite(fern_sheet, fern_f0, ox + 14, oy + 62, Some(tod));
+            fb.blit_sprite(
+                assets.get("scenery_rock_bank_left"),
+                0,
+                ox + 1,
+                oy + 69,
+                Some(tod),
+            );
+
+            // Front-right organically rounded mossy boulder headland (NO DOCK!)
+            fb.blit_sprite(assets.get(biome_def.dock_sprite), 0, ox + 109, oy + 49, Some(tod));
+
+            // Lush rimbun foreground ferns & grass hugging the front-right mossy boulders
+            fb.blit_sprite(fern_sheet, fern_f0, ox + 117, oy + 73, Some(tod));
+            fb.blit_sprite_flipped(fern_sheet, fern_f1, ox + 159, oy + 63, Some(tod), true);
+            fb.blit_sprite(grass_sheet, grass_f0, ox + 145, oy + 77, Some(tod));
+
+            // Equipped Dock Decor resting naturally on the FLAT MOSSY BOULDER plateau!
+            draw_equipped_dock_decor(
+                fb,
+                assets,
+                &state.save.equipped_decor,
+                ox + 130,
+                oy + 58,
+                t,
+                wind,
+                tod,
+            );
+        }
+        BiomeId::CoralCove => {
+            // Equipped Cozy Dock Decor resting naturally on the sunlit sandy cliff beside the angler!
+            draw_equipped_dock_decor(
+                fb,
+                assets,
+                &state.save.equipped_decor,
+                ox + 137,
+                oy + 28,
+                t,
+                wind,
+                tod,
+            );
+        }
+    }
+
+    // Layer 7b — Clickable Mascot Frog "Si Kodock" perched on left boulder or right pier/rock!
     if let Some(frog) = state.wildlife.frog {
-        let (fx, fy, f_frame, flip_x) = frog.render_pose();
+        let (raw_fx, raw_fy, f_frame, flip_x) = frog.render_pose();
+        let (fx, fy) = match biome {
+            BiomeId::CozyRiverbank => (raw_fx, raw_fy),
+            BiomeId::BambooMistGorge => {
+                // Ground Si Kodock snugly onto the stepped mossy left boulder or right plateau!
+                if raw_fx < 60 {
+                    (raw_fx + 1, raw_fy + 2)
+                } else {
+                    (raw_fx - 6, raw_fy + 16)
+                }
+            }
+            BiomeId::CoralCove => {
+                // Perch Si Kodock happily on the sunlit left tidepool rock (or sandy right cliff!)
+                if raw_fx < 60 {
+                    (7, 29 + (raw_fy - 60).clamp(-4, 2))
+                } else {
+                    (145, 25 + (raw_fy - 42).clamp(-4, 2))
+                }
+            }
+        };
         fb.blit_sprite_flipped(
             assets.get("fx_frog"),
             f_frame,
@@ -695,7 +1063,6 @@ pub fn render_diorama(
             flip_x,
         );
         if frog.is_clickable() {
-            // Subtle golden sparkle cue showing Si Kodock offers a cozy Blessing click!
             if ((t * 4.0) as usize) % 2 == 0 {
                 fb.put_pixel(ox + fx + 7, oy + fy - 1, palette::HONEY_GLOW);
                 fb.put_pixel(ox + fx + 8, oy + fy - 2, palette::CREAM_PAPER);
@@ -711,67 +1078,135 @@ pub fn render_diorama(
     }
 
     // -------------------------------------------------------------------------
-    // Layer 8 — Dock Lantern at (152, 28): Day=Frame 0 (tinted), Night=Frames 1..2 FULL BRIGHT
+    // Layer 8 — Biome Lantern & Atmospheric Night Lighting
     // -------------------------------------------------------------------------
-    let lantern_sheet = assets.get("prop_lantern");
-    if tod == TimeOfDay::Night {
-        let lf = 1 + (((t * 4.0) as usize) % 2);
-        fb.blit_sprite(lantern_sheet, lf, ox + 152, oy + 28, None);
-    } else {
-        fb.blit_sprite(lantern_sheet, 0, ox + 152, oy + 28, Some(tod));
+    match biome {
+        BiomeId::CozyRiverbank => {
+            let lantern_sheet = assets.get("prop_lantern");
+            if tod == TimeOfDay::Night {
+                let lf = 1 + (((t * 4.0) as usize) % 2);
+                fb.blit_sprite(lantern_sheet, lf, ox + 152, oy + 28, None);
+            } else {
+                fb.blit_sprite(lantern_sheet, 0, ox + 152, oy + 28, Some(tod));
+            }
+        }
+        BiomeId::BambooMistGorge => {
+            let toro_sheet = assets.get("prop_stone_toro");
+            if tod == TimeOfDay::Night {
+                let lf = 1 + (((t * 3.0) as usize) % 2);
+                fb.blit_sprite(toro_sheet, lf, ox + 150, oy + 49, None);
+            } else {
+                fb.blit_sprite(toro_sheet, 0, ox + 150, oy + 49, Some(tod));
+            }
+            // Serene Night-only Stone Toro radial lantern glow & golden water glint (zero god-rays!)
+            render_bamboo_gorge_lighting(fb, ox, oy, tod, t);
+        }
+        BiomeId::CoralCove => {
+            let beach_lantern = assets.get("prop_beach_lantern");
+            if tod == TimeOfDay::Night {
+                let lf = 1 + (((t * 3.2) as usize) % 2);
+                fb.blit_sprite(beach_lantern, lf, ox + 157, oy + 20, None);
+            } else {
+                fb.blit_sprite(beach_lantern, 0, ox + 157, oy + 20, Some(tod));
+            }
+            // Cozy Night Seaside Lantern radial glow + gentle underwater reef bioluminescence!
+            crate::renderer::coral_cove::render_coral_cove_lighting(fb, ox, oy, tod, t);
+        }
     }
 
     // Mist Plane 4 — Silky low-lying foreground mist ribbons gliding smoothly across
-    // the lower river surface & pier pilings (translucent so wood & lantern glow show through!)
+    // the shoreline & water surface (for Coral Cove, strictly clamped ABOVE waterline y<=43!)
     if is_misty {
-        fb.blit_mist_translucent(
-            mist_wisp,
-            mist_f0,
-            ox + 2 + mist_d4,
-            oy + 65,
-            0.52,
-            tod,
-            false,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_wisp,
-            mist_f1,
-            ox + 48 - mist_d4,
-            oy + 72,
-            0.45,
-            tod,
-            true,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_low,
-            mist_f0,
-            ox + 88 + mist_d4,
-            oy + 69,
-            0.48,
-            tod,
-            false,
-            false,
-            ox,
-            oy,
-        );
-        fb.blit_mist_translucent(
-            mist_wisp,
-            mist_f1,
-            ox + 134 - mist_d4,
-            oy + 73,
-            0.46,
-            tod,
-            true,
-            false,
-            ox,
-            oy,
-        );
+        if biome == BiomeId::CoralCove {
+            fb.blit_mist_translucent_clamped(
+                mist_wisp,
+                mist_f0,
+                ox + 2 + mist_d4,
+                oy + 31,
+                0.48,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+                43,
+            );
+            fb.blit_mist_translucent_clamped(
+                mist_wisp,
+                mist_f1,
+                ox + 108 - mist_d4,
+                oy + 27,
+                0.44,
+                tod,
+                true,
+                false,
+                ox,
+                oy,
+                43,
+            );
+            fb.blit_mist_translucent_clamped(
+                mist_wisp,
+                mist_f0,
+                ox + 136 + mist_d4 / 2,
+                oy + 31,
+                0.42,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+                43,
+            );
+        } else {
+            fb.blit_mist_translucent(
+                mist_wisp,
+                mist_f0,
+                ox + 2 + mist_d4,
+                oy + 65,
+                0.52,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_wisp,
+                mist_f1,
+                ox + 48 - mist_d4,
+                oy + 72,
+                0.45,
+                tod,
+                true,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_low,
+                mist_f0,
+                ox + 88 + mist_d4,
+                oy + 69,
+                0.48,
+                tod,
+                false,
+                false,
+                ox,
+                oy,
+            );
+            fb.blit_mist_translucent(
+                mist_wisp,
+                mist_f1,
+                ox + 134 - mist_d4,
+                oy + 73,
+                0.46,
+                tod,
+                true,
+                false,
+                ox,
+                oy,
+            );
+        }
     }
 
     // Cozy Sailing Mist Wipe when switching biomes (0.55s, strictly hard binary alpha!)
@@ -819,13 +1254,19 @@ pub fn render_diorama(
 
     if state.fishing.is_biting() {
         let af = ((t * 6.0) as usize) % 2;
-        fb.blit_sprite(assets.get("vfx_alert"), af, ox + 68, oy + 12, None);
+        let alert_x = char_x + 12;
+        let alert_y = (char_y - 14).max(oy + 2);
+        fb.blit_sprite(assets.get("vfx_alert"), af, alert_x, alert_y, None);
         // Optional Quick-Hook hitboxes (clicking !, angler, or bobber during bite window)
-        hits.push(HitRect::new(ox + 22, oy + 54, 24, 20, UiAction::QuickHook));
-        hits.push(HitRect::new(ox + 56, oy + 10, 28, 44, UiAction::QuickHook));
+        hits.push(HitRect::new(bobber_x - 8, bobber_y - 9, 24, 22, UiAction::QuickHook));
+        hits.push(HitRect::new(char_x, (char_y - 16).max(oy), 28, 44, UiAction::QuickHook));
     } else if state.fishing.phase == FishingPhase::BreakCoffee && !state.meeting_stealth_active {
-        // Optional cozy manual cast by clicking the calm river casting zone while resting
-        hits.push(HitRect::new(ox + 22, oy + 54, 30, 22, UiAction::ManualCast));
+        // Optional cozy manual cast by clicking the calm casting water zone while resting
+        if biome == BiomeId::CoralCove {
+            hits.push(HitRect::new(ox + 26, oy + 42, 74, 36, UiAction::ManualCast));
+        } else {
+            hits.push(HitRect::new(ox + 20, oy + 54, 34, 26, UiAction::ManualCast));
+        }
     }
 
     if let FishingPhase::Caught {
@@ -840,13 +1281,9 @@ pub fn render_diorama(
     } = &state.fishing.phase
     {
         let float_dy = -((state.fishing.phase_elapsed * 4.0).min(4.0) as i32);
-        fb.blit_sprite(
-            assets.get(sprite_id),
-            0,
-            ox + 64,
-            oy + 8 + float_dy,
-            None,
-        );
+        let catch_x = char_x + 8;
+        let catch_y = (char_y - 18).max(oy + 4) + float_dy;
+        fb.blit_sprite(assets.get(sprite_id), 0, catch_x, catch_y, None);
 
         let high_tier = *perfect_hook
             || *grade >= 3
@@ -860,8 +1297,8 @@ pub fn render_diorama(
             fb.blit_sprite(
                 assets.get("vfx_sparkle"),
                 spf,
-                ox + 66,
-                oy + 2 + float_dy,
+                catch_x + 2,
+                (catch_y - 6).max(oy + 1),
                 None,
             );
             if *perfect_hook || *grade >= 3 || rarity == "Mythic" {
@@ -869,14 +1306,20 @@ pub fn render_diorama(
                 fb.blit_sprite(
                     assets.get("vfx_sparkle"),
                     spf2,
-                    ox + 55,
-                    oy + 10 + float_dy,
+                    catch_x - 9,
+                    catch_y + 2,
                     None,
                 );
             }
         }
 
         // Crisp celebration micro-badge (HOOK! / NEW! / REC!) + Trophy star pips
+        // Placed to the left of the caught sprite in Coral Cove so it stays well inside the frame
+        let badge_x = if biome == BiomeId::CoralCove {
+            (catch_x - 34).max(ox + 4)
+        } else {
+            catch_x + 18
+        };
         let badge = if *perfect_hook {
             Some(("HOOK!", palette::HONEY_GLOW))
         } else if *is_new_species {
@@ -887,7 +1330,7 @@ pub fn render_diorama(
             None
         };
         if let Some((lbl, col)) = badge {
-            font::draw_text_outlined(fb, ox + 82, oy + 6 + float_dy, lbl, col, palette::INK_PLUM);
+            font::draw_text_outlined(fb, badge_x, (catch_y - 2).max(oy + 2), lbl, col, palette::INK_PLUM);
         }
         if *grade >= 1 && rarity != "Bonus" {
             let stars = match *grade {
@@ -901,17 +1344,23 @@ pub fn render_diorama(
                 _ => palette::CREAM_PAPER,
             };
             let sy = if badge.is_some() {
-                oy + 15 + float_dy
+                (catch_y + 7).max(oy + 10)
             } else {
-                oy + 11 + float_dy
+                (catch_y + 3).max(oy + 6)
             };
-            font::draw_text_outlined(fb, ox + 82, sy, stars, star_col, palette::INK_PLUM);
+            font::draw_text_outlined(fb, badge_x, sy, stars, star_col, palette::INK_PLUM);
         }
     }
 
     if state.external_sparkle_timer > 0.0 {
         let spf = ((t * 8.0) as usize) % 4;
-        fb.blit_sprite(assets.get("vfx_sparkle"), spf, ox + 66, oy + 14, None);
+        fb.blit_sprite(
+            assets.get("vfx_sparkle"),
+            spf,
+            char_x + 10,
+            (char_y - 12).max(oy + 2),
+            None,
+        );
     }
 
     if tod == TimeOfDay::Night || (weather == WeatherKind::Misty && tod == TimeOfDay::Evening) {
@@ -1249,4 +1698,293 @@ pub fn draw_equipped_dock_decor(
     let frame = ((t * speed) as usize) % sheet.frames.max(1);
     fb.blit_sprite(sheet, frame, dx, dy, Some(tod));
 }
+
+#[inline]
+fn lerp_rgb(c1: [u8; 3], c2: [u8; 3], t: f32) -> [u8; 3] {
+    let t = t.clamp(0.0, 1.0);
+    [
+        (c1[0] as f32 + (c2[0] as f32 - c1[0] as f32) * t).round() as u8,
+        (c1[1] as f32 + (c2[1] as f32 - c1[1] as f32) * t).round() as u8,
+        (c1[2] as f32 + (c2[2] as f32 - c1[2] as f32) * t).round() as u8,
+    ]
+}
+
+#[inline]
+fn tint_rgb(rgb: [u8; 3], tod: TimeOfDay) -> [u8; 3] {
+    let c = apply_time_tint([rgb[0], rgb[1], rgb[2], 255], tod);
+    [c[0], c[1], c[2]]
+}
+
+#[inline]
+fn gorge_pond_depth(lx: i32, ly: i32) -> f32 {
+    let fx = lx as f32;
+    let fy = ly as f32;
+
+    // Luminous shallow pale white-sand bars hugging front-left bay, right headland & waterfall toe
+    let dx_s1 = (fx - 36.0) / 34.0;
+    let dy_s1 = (fy - 76.0) / 14.0;
+    let shoal_left = (-(dx_s1 * dx_s1 + dy_s1 * dy_s1)).exp();
+
+    let dx_s2 = (fx - 114.0) / 24.0;
+    let dy_s2 = (fy - 75.0) / 14.0;
+    let shoal_right = (-(dx_s2 * dx_s2 + dy_s2 * dy_s2)).exp();
+
+    let dx_wf = (fx - 62.0) / 18.0;
+    let dy_wf = (fy - 57.0) / 7.5;
+    let shoal_wf = (-(dx_wf * dx_wf + dy_wf * dy_wf)).exp();
+
+    // Smooth calm deep emerald-teal center pocket beneath & slightly right of the boat
+    let dx_dp = (fx - 82.0) / 32.0;
+    let dy_dp = (fy - 69.0) / 13.0;
+    let deep_pocket = (-(dx_dp * dx_dp + dy_dp * dy_dp)).exp();
+
+    (0.42 + 0.44 * deep_pocket - 0.52 * shoal_left - 0.42 * shoal_right - 0.28 * shoal_wf)
+        .clamp(0.0, 1.0)
+}
+
+#[inline]
+fn is_gorge_pond_pixel(fb: &Framebuffer, ox: i32, oy: i32, lx: i32, ly: i32) -> bool {
+    if !(54..87).contains(&ly) || !(4..176).contains(&lx) {
+        return false;
+    }
+    if ly < 56 && !(50..=76).contains(&lx) {
+        return false;
+    }
+    let t = (ly as f32 - 53.0) / 34.0;
+    let left_curve = 16.0 - 9.5 * t.powf(0.85) + 1.2 * (ly as f32 * 0.30).sin();
+    let right_curve = 160.0 + 7.5 * t.powf(0.75) + 1.2 * (ly as f32 * 0.28).cos();
+    let fx = lx as f32;
+    fx >= left_curve && fx <= right_curve && fb.alpha_at(ox + lx, oy + ly) == 255
+}
+
+/// Silky smooth crystal-clear mountain spring water for Bamboo Mist Gorge (V4c).
+/// 100% opaque (`alpha == 255`) to Windows while creating the optical illusion of glassy
+/// translucent water revealing pale white sand, 5 smooth rounded submerged stones,
+/// 5 pale pebbles, feathered boat & lily-pad underwater shadows, and soft localized
+/// waterfall plunge-pool foam. Strictly writes ONLY onto already-opaque pond pixels!
+fn render_crystal_clear_spring_water(
+    fb: &mut Framebuffer,
+    ox: i32,
+    oy: i32,
+    tod: TimeOfDay,
+    t: f64,
+) {
+    // --- SUB-LAYER A: Silky Smooth Riverbed (Pale White Sand -> Warm Wet Sand -> Deep Bed) ---
+    let (bed_shallow, bed_mid, bed_deep): ([u8; 3], [u8; 3], [u8; 3]) = match tod {
+        TimeOfDay::Morning => ([0xF5, 0xEA, 0xD2], [0xD0, 0xC8, 0xAC], [0x3A, 0x62, 0x66]),
+        TimeOfDay::Day => ([0xF2, 0xE6, 0xCE], [0xCC, 0xC6, 0xA8], [0x36, 0x5E, 0x62]),
+        TimeOfDay::Evening => ([0xE8, 0xCE, 0xAE], [0xB8, 0xA4, 0x8A], [0x32, 0x4E, 0x58]),
+        TimeOfDay::Night => ([0x92, 0xA4, 0xAC], [0x5A, 0x72, 0x82], [0x1E, 0x36, 0x4A]),
+    };
+
+    for ly in 54..87 {
+        for lx in 4..176 {
+            if !is_gorge_pond_pixel(fb, ox, oy, lx, ly) {
+                continue;
+            }
+            let d = gorge_pond_depth(lx, ly);
+            let col = if d < 0.48 {
+                lerp_rgb(bed_shallow, bed_mid, d / 0.48)
+            } else {
+                lerp_rgb(bed_mid, bed_deep, (d - 0.48) / 0.52)
+            };
+            fb.put_pixel(ox + lx, oy + ly, [col[0], col[1], col[2], 255]);
+        }
+    }
+
+    // Curated minimal smooth submerged river stones (5 softly feathered rounded stones, zero ink outlines)
+    let stones: [(i32, i32, i32, i32, bool); 5] = [
+        (31, 80, 5, 3, false),
+        (46, 74, 4, 2, true),
+        (56, 82, 5, 2, false),
+        (109, 77, 5, 3, true),
+        (119, 69, 4, 2, true),
+    ];
+    let stone_shadow = tint_rgb([0x28, 0x48, 0x56], tod);
+    for (cx, cy, rx, ry, is_pale) in stones {
+        let (top_c, bot_c) = if is_pale {
+            (tint_rgb([0xEA, 0xDF, 0xC6], tod), tint_rgb([0x88, 0x8B, 0x8E], tod))
+        } else {
+            (tint_rgb([0x8A, 0x94, 0x8C], tod), tint_rgb([0x4E, 0x58, 0x62], tod))
+        };
+        let frx = (rx as f32).max(1.0);
+        let fry = (ry as f32).max(1.0);
+        for dy in -(ry + 1)..=(ry + 1) {
+            for dx in -(rx + 1)..=(rx + 1) {
+                let lx = cx + dx;
+                let ly = cy + dy;
+                if !is_gorge_pond_pixel(fb, ox, oy, lx, ly) {
+                    continue;
+                }
+                let dist = (dx as f32 / frx).powi(2) + (dy as f32 / fry).powi(2);
+                if dist <= 1.0 {
+                    let st_t = ((dy as f32 + fry) / (2.0 * fry)).clamp(0.0, 1.0);
+                    let scol = lerp_rgb(top_c, bot_c, st_t);
+                    let edge_a = if dist < 0.70 { 0.85 } else { 0.55 };
+                    fb.blend_opaque_pixel(ox + lx, oy + ly, scol, edge_a);
+                } else if dist <= 1.38 && dy >= 0 {
+                    fb.blend_opaque_pixel(ox + lx, oy + ly, stone_shadow, 0.22);
+                }
+            }
+        }
+    }
+
+    // 5 tiny soft pale pebbles resting on the white sand shallows
+    let pebble_hi = tint_rgb([0xF5, 0xEC, 0xD6], tod);
+    let pebble_lo = tint_rgb([0xA6, 0xA8, 0x9E], tod);
+    for (px, py) in [(27, 73), (38, 82), (43, 68), (104, 81), (114, 73)] {
+        if is_gorge_pond_pixel(fb, ox, oy, px, py) {
+            fb.blend_opaque_pixel(ox + px, oy + py, pebble_hi, 0.72);
+        }
+        if is_gorge_pond_pixel(fb, ox, oy, px + 1, py) {
+            fb.blend_opaque_pixel(ox + px + 1, oy + py, pebble_lo, 0.55);
+        }
+    }
+
+    // Smooth underwater shadows (boat hull + lily pad + gentle shoreline foliage reflection)
+    let shadow_col = tint_rgb([0x1C, 0x3B, 0x46], tod);
+    // Boat submerged shadow (~3px below hull, silky feathered oval)
+    for ly in 65..75 {
+        for lx in 60..103 {
+            let nx = (lx as f32 - 81.5) / 21.0;
+            let ny = (ly as f32 - 70.0) / 4.5;
+            let r2 = nx * nx + ny * ny;
+            if r2 < 1.0 && is_gorge_pond_pixel(fb, ox, oy, lx, ly) {
+                fb.blend_opaque_pixel(ox + lx, oy + ly, shadow_col, 0.36 * (1.0 - r2));
+            }
+        }
+    }
+    // Lily pad submerged shadow (~2px below floating lily pad)
+    for ly in 77..83 {
+        for lx in 94..113 {
+            let nx = (lx as f32 - 103.5) / 9.0;
+            let ny = (ly as f32 - 80.0) / 2.8;
+            let r2 = nx * nx + ny * ny;
+            if r2 < 1.0 && is_gorge_pond_pixel(fb, ox, oy, lx, ly) {
+                fb.blend_opaque_pixel(ox + lx, oy + ly, shadow_col, 0.30 * (1.0 - r2));
+            }
+        }
+    }
+    // Silky soft green bank reflection right along top shoreline (y=54..62)
+    let refl_col = tint_rgb([0x28, 0x56, 0x46], tod);
+    for lx in 8..172 {
+        let edge_y = 58.0 + 1.5 * (lx as f32 * 0.16).sin();
+        for ly in 54..63 {
+            if (ly as f32) < edge_y + 3.0 && is_gorge_pond_pixel(fb, ox, oy, lx, ly) {
+                let t_fade = (1.0 - (ly as f32 - 54.0) / (edge_y - 51.0)).max(0.0);
+                fb.blend_opaque_pixel(ox + lx, oy + ly, refl_col, 0.36 * t_fade);
+            }
+        }
+    }
+
+    // --- SUB-LAYER B: Silky Translucent Crystal Aqua-Jade Glaze ---
+    let (shallow_g, deep_g): ([u8; 3], [u8; 3]) = match tod {
+        TimeOfDay::Morning => ([0x6C, 0xCC, 0xC2], [0x32, 0x7E, 0x84]),
+        TimeOfDay::Day => ([0x62, 0xC6, 0xBC], [0x2D, 0x7A, 0x80]),
+        TimeOfDay::Evening => ([0x68, 0xAE, 0xA4], [0x30, 0x62, 0x6E]),
+        TimeOfDay::Night => ([0x34, 0x70, 0x7A], [0x1B, 0x3E, 0x52]),
+    };
+
+    for ly in 54..87 {
+        for lx in 4..176 {
+            if !is_gorge_pond_pixel(fb, ox, oy, lx, ly) {
+                continue;
+            }
+            let d = gorge_pond_depth(lx, ly);
+            let gcol = lerp_rgb(shallow_g, deep_g, d);
+            // Smooth translucent water opacity: 0.50 in shallows -> 0.74 in deep center
+            let glaze_a = 0.50 + 0.24 * d;
+            fb.blend_opaque_pixel(ox + lx, oy + ly, gcol, glaze_a);
+        }
+    }
+
+    // --- SUB-LAYER C: Soft Localized Waterfall Plunge Foam + 5 Glassy Horizontal Surface Glints ---
+    let foam_hi = tint_rgb([0xCB, 0xE3, 0xE6], tod);
+    let foam_pulse = (1.0 + 0.08 * (t * 2.8).sin()) as f32;
+    let ring_shift = (0.04 * (t * 2.2).cos()) as f32;
+    for ly in 54..62 {
+        for lx in 47..78 {
+            if !is_gorge_pond_pixel(fb, ox, oy, lx, ly) {
+                continue;
+            }
+            let rx = (lx as f32 - 62.0) / (14.0 * foam_pulse);
+            let ry = (ly as f32 - 54.5) / (5.0 * foam_pulse);
+            let r2 = rx * rx + ry * ry;
+            if r2 < 0.42 {
+                fb.blend_opaque_pixel(ox + lx, oy + ly, foam_hi, 0.62 * (1.0 - r2 / 0.42));
+            } else if r2 > (0.55 + ring_shift) && r2 < (0.78 + ring_shift) {
+                fb.blend_opaque_pixel(ox + lx, oy + ly, foam_hi, 0.28);
+            }
+        }
+    }
+
+    // 5 serene, softly tapered horizontal glassy surface glints
+    let (spec_col, spec_a): ([u8; 3], f32) = match tod {
+        TimeOfDay::Morning | TimeOfDay::Day => ([0xEC, 0xFB, 0xF7], 0.36),
+        TimeOfDay::Evening => ([0xF7, 0xEB, 0xD2], 0.28),
+        TimeOfDay::Night => ([0xCB, 0xE3, 0xE6], 0.24),
+    };
+    let glints: [(i32, i32, i32, f64); 5] = [
+        (29, 63, 7, 0.0),
+        (43, 77, 8, 1.3),
+        (85, 65, 7, 2.5),
+        (73, 81, 8, 3.7),
+        (112, 68, 5, 4.9),
+    ];
+    for (gx, gy, glen, phase) in glints {
+        let drift = ((t * 0.65 + phase).sin() * 1.0).round() as i32;
+        let x0 = gx + drift;
+        for i in 0..glen {
+            let xx = x0 + i;
+            if is_gorge_pond_pixel(fb, ox, oy, xx, gy) {
+                let end_fade = if i == 0 || i == glen - 1 { 0.55 } else { 1.0 };
+                fb.blend_opaque_pixel(ox + xx, oy + gy, spec_col, spec_a * end_fade);
+            }
+        }
+    }
+}
+
+/// Serene Night-only Stone Toro radial lantern glow & subtle warm golden water shimmer for
+/// Bamboo Mist Gorge (V4c — zero diagonal god-rays, zero moonbeams, zero pollen noise!).
+/// Strictly blends onto already-opaque diorama pixels (`alpha == 255`), preserving hard
+/// binary window alpha (`0` or `255`) for Windows click-through!
+fn render_bamboo_gorge_lighting(
+    fb: &mut Framebuffer,
+    ox: i32,
+    oy: i32,
+    tod: TimeOfDay,
+    t: f64,
+) {
+    if tod != TimeOfDay::Night {
+        return;
+    }
+
+    let flicker = (0.94 + 0.06 * (t * 4.0).sin()) as f32;
+    for ly in 36..(MIN_H as i32 - 4) {
+        let py = oy + ly;
+        let dy = (ly as f32 - 57.0) * 0.92;
+        for lx in 126..(MIN_W as i32) {
+            let px = ox + lx;
+            if fb.alpha_at(px, py) != 255 {
+                continue;
+            }
+            let dx = (lx as f32 - 158.0) * 0.85;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > 2.2 && dist < 26.0 {
+                let falloff = (1.0 - dist / 26.0).powf(1.65) * 0.42 * flicker;
+                fb.blend_opaque_pixel(px, py, [0xF0, 0xB9, 0x54], falloff);
+            }
+        }
+    }
+
+    // Subtle warm golden Stone Toro lantern reflection on the calm dark jade water
+    let glint_shift = ((t * 1.4).sin() * 0.8).round() as i32;
+    for xx in (111 + glint_shift)..(120 + glint_shift) {
+        fb.blend_opaque_pixel(ox + xx, oy + 74, [0xF0, 0xB9, 0x54], 0.58);
+    }
+    for xx in (113 - glint_shift)..(119 - glint_shift) {
+        fb.blend_opaque_pixel(ox + xx, oy + 76, [0xF0, 0xB9, 0x54], 0.40);
+    }
+}
+
 

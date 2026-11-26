@@ -43,6 +43,7 @@ impl BiomeNotchTheme {
         match biome {
             BiomeId::CozyRiverbank => Self::cozy_riverbank(tod),
             BiomeId::BambooMistGorge => Self::bamboo_mist_gorge(tod),
+            BiomeId::CoralCove => Self::coral_cove(tod),
         }
     }
 
@@ -161,15 +162,79 @@ impl BiomeNotchTheme {
             water_accent,
             mini_pine_sprite: "scenery_mini_bamboo",
             tree_cozy_sprite: "scenery_bamboo",
-            tree_pine_sprite: "scenery_bamboo",
-            bush_sprite: "scenery_bush_lush",
-            reeds_sprite: "scenery_reeds",
+            tree_pine_sprite: "scenery_bamboo_leaning",
+            bush_sprite: "scenery_grass_undergrowth",
+            reeds_sprite: "scenery_mini_bamboo",
             vines_sprite: "scenery_hanging_vines",
             rock_large_sprite: "scenery_rock_mossy",
             rock_mini_sprite: "prop_mini_rock",
-            tuft_mini_sprite: "prop_mini_tuft",
+            tuft_mini_sprite: "scenery_bamboo_shoot",
             mini_dock_sprite: "prop_bamboo_mini_dock",
-            lantern_sprite: "prop_lantern",
+            lantern_sprite: "prop_stone_toro",
+            bobber_sprite: "prop_bobber",
+        }
+    }
+
+    pub fn coral_cove(tod: TimeOfDay) -> Self {
+        let (sky_top, sky_mid, hill_col, water_mid, water_deep, water_shimmer, water_accent) =
+            match tod {
+                TimeOfDay::Morning => (
+                    palette::RIVER_SHALLOW,
+                    palette::WATER_FOAM,
+                    palette::RIVER_MID,
+                    palette::RIVER_SHALLOW,
+                    palette::RIVER_DEEP,
+                    palette::HONEY_GLOW,
+                    palette::CORAL_FISH,
+                ),
+                TimeOfDay::Day => (
+                    palette::RIVER_SHALLOW,
+                    palette::WATER_FOAM,
+                    palette::RIVER_MID,
+                    palette::RIVER_SHALLOW,
+                    palette::RIVER_DEEP,
+                    palette::WATER_FOAM,
+                    palette::CORAL_FISH,
+                ),
+                TimeOfDay::Evening => (
+                    palette::DENIM_COZY,
+                    palette::CORAL_FISH,
+                    palette::SOFT_BERRY,
+                    palette::RIVER_MID,
+                    palette::RIVER_DEEP,
+                    palette::HONEY_GLOW,
+                    palette::AMBER_GOLD,
+                ),
+                TimeOfDay::Night => (
+                    palette::INK_PLUM,
+                    palette::RIVER_DEEP,
+                    palette::DEEP_SLATE,
+                    palette::RIVER_DEEP,
+                    palette::INK_PLUM,
+                    palette::WATER_FOAM,
+                    palette::RIVER_SHALLOW,
+                ),
+            };
+
+        Self {
+            sky_top,
+            sky_mid,
+            hill_col,
+            water_mid,
+            water_deep,
+            water_shimmer,
+            water_accent,
+            mini_pine_sprite: "scenery_mini_palm",
+            tree_cozy_sprite: "scenery_palm_tree",
+            tree_pine_sprite: "scenery_mini_palm",
+            bush_sprite: "scenery_coral_bush",
+            reeds_sprite: "scenery_coral_cluster",
+            vines_sprite: "scenery_coral_bush",
+            rock_large_sprite: "scenery_coral_cluster",
+            rock_mini_sprite: "scenery_coral_cluster",
+            tuft_mini_sprite: "scenery_coral_bush",
+            mini_dock_sprite: "prop_coral_mini_dock",
+            lantern_sprite: "prop_beach_lantern",
             bobber_sprite: "prop_bobber",
         }
     }
@@ -324,7 +389,8 @@ fn render_top_organic_biome_notch(
     let t = state.anim_time;
     let tod = state.current_time_of_day();
     let weather = state.effective_weather();
-    let theme = BiomeNotchTheme::for_biome(state.active_biome(), tod);
+    let biome = state.active_biome();
+    let theme = BiomeNotchTheme::for_biome(biome, tod);
     let stealth = state.meeting_stealth_active;
     let is_biting = state.fishing.is_biting() && !stealth;
     let is_night_or_eve = matches!(tod, TimeOfDay::Evening | TimeOfDay::Night);
@@ -335,7 +401,7 @@ fn render_top_organic_biome_notch(
     };
 
     // Core sky+water strip inset horizontally (6px each side) & vertically (bottom 6px)
-    // so overhanging trees, bushes, rocks & vines break freely into alpha=0 space!
+    // so overhanging trees, bushes, corals, rocks & vines break freely into alpha=0 space!
     let core_x = px + 6;
     let core_w = (w - 12).max(24);
     let core_h = (h - 6).max(16);
@@ -344,29 +410,101 @@ fn render_top_organic_biome_notch(
     fb.fill_rect(core_x, py, core_w, core_h, theme.sky_top);
     fb.fill_rect(core_x, py + (core_h / 2) - 2, core_w, 5, theme.sky_mid);
 
-    // 2. Irregular distant treeline silhouette
-    for hx in (core_x + 2)..(core_x + core_w - 2) {
-        let ridge = 2 + (((hx - core_x) * 7) / 13) % 3;
-        fb.fill_rect(hx, py + core_h - 7 - ridge, 1, ridge + 2, theme.hill_col);
-    }
+    // 2. Biome-specific distant silhouette + water strip
+    match biome {
+        BiomeId::CoralCove => {
+            // Distant sunlit tropical islet dome peeking above turquoise horizon
+            let islet_cx = core_x + core_w / 2 - 12;
+            for dx in -16..=16 {
+                let ix = islet_cx + dx;
+                if ix > core_x + 4 && ix < core_x + core_w - 4 {
+                    let h_peak = ((1.0 - (dx as f32 / 16.0).powi(2)).max(0.0) * 4.2) as i32;
+                    if h_peak > 0 {
+                        fb.fill_rect(ix, py + core_h - 8 - h_peak, 1, h_peak, theme.hill_col);
+                    }
+                }
+            }
+            // Crystal-clear sunlit turquoise-to-navy coral lagoon (8px deep!)
+            let wy = py + core_h - 8;
+            let (w_top, w_mid, w_deep, sand_c) = coral_lagoon_colors(tod);
+            fb.fill_rect(core_x, wy, core_w, 2, w_top);
+            fb.fill_rect(core_x, wy + 2, core_w, 3, w_mid);
+            fb.fill_rect(core_x, wy + 5, core_w, 2, w_deep);
+            // Sunlit golden sand channel peeking in the center floor
+            let sand_w = (core_w / 3).max(18);
+            let sand_x = core_x + (core_w - sand_w) / 2;
+            fb.fill_rect(sand_x, wy + 6, sand_w, 1, sand_c);
+            fb.fill_rect(core_x, py + core_h - 1, core_w, 1, palette::INK_PLUM);
 
-    // 3. Animated mini water strip along bottom of core
-    let wy = py + core_h - 6;
-    fb.fill_rect(core_x, wy, core_w, 5, theme.water_mid);
-    fb.fill_rect(core_x, wy + 3, core_w, 2, theme.water_deep);
-    fb.fill_rect(core_x, py + core_h - 1, core_w, 1, palette::INK_PLUM);
+            // Surface shimmer ripples
+            let wave_shift = ((t * 4.5) as i32) % 8;
+            for base_off in [22, 52, core_w - 48, core_w - 24] {
+                let sx = core_x + base_off + (wave_shift / 2) - 2;
+                if sx >= core_x + 10 && sx + 5 <= core_x + core_w - 10 {
+                    fb.fill_rect(sx, wy, 5, 1, theme.water_shimmer);
+                }
+            }
 
-    let wave_shift = ((t * 4.0) as i32) % 8;
-    for base_off in [20, 48, core_w - 46, core_w - 22] {
-        let sx = core_x + base_off + (wave_shift / 2) - 2;
-        if sx >= core_x + 8 && sx + 6 <= core_x + core_w - 8 {
-            fb.fill_rect(sx, wy + 1, 6, 1, theme.water_shimmer);
+            // Tiny animated reef fish & rising pearl bubbles swimming inside the lagoon!
+            let f1_x = core_x + 28 + (((t * 7.0).sin() * 14.0).round() as i32);
+            let f2_x = core_x + core_w - 42 + (((t * 5.5 + 1.8).cos() * 12.0).round() as i32);
+            draw_tiny_notch_fish(fb, f1_x, wy + 3, notch_tint([0xF0, 0x7A, 0x3A], tod), true);
+            draw_tiny_notch_fish(fb, f2_x, wy + 4, notch_tint([0x54, 0xC8, 0xE8], tod), false);
+            let bub_y = wy + 5 - (((t * 3.0) as i32) % 4);
+            fb.put_pixel(core_x + 42, bub_y, theme.water_shimmer);
+            fb.put_pixel(core_x + core_w - 46, wy + 5 - (((t * 3.0 + 2.0) as i32) % 4), theme.water_shimmer);
         }
-    }
-    for base_off in [32, 66] {
-        let sx = core_x + base_off - (wave_shift / 3);
-        if sx >= core_x + 8 && sx + 5 <= core_x + core_w - 8 {
-            fb.fill_rect(sx, wy + 3, 5, 1, theme.water_accent);
+        BiomeId::BambooMistGorge => {
+            // Sharp misty karst mountain peaks
+            for hx in (core_x + 2)..(core_x + core_w - 2) {
+                let rel = (hx - core_x) as f32;
+                let peak = ((rel * 0.14).sin().abs() * 4.5 + (rel * 0.06).cos().abs() * 2.0) as i32;
+                fb.fill_rect(hx, py + core_h - 7 - peak, 1, peak + 2, theme.hill_col);
+            }
+            let wy = py + core_h - 6;
+            fb.fill_rect(core_x, wy, core_w, 3, theme.water_mid);
+            fb.fill_rect(core_x, wy + 3, core_w, 2, theme.water_deep);
+            fb.fill_rect(core_x, py + core_h - 1, core_w, 1, palette::INK_PLUM);
+            // Soft misty jade shimmer bands
+            let wave_shift = ((t * 3.2) as i32) % 10;
+            for base_off in [18, 46, core_w - 48, core_w - 24] {
+                let sx = core_x + base_off + (wave_shift / 2) - 2;
+                if sx >= core_x + 8 && sx + 7 <= core_x + core_w - 8 {
+                    fb.fill_rect(sx, wy + 1, 7, 1, theme.water_shimmer);
+                }
+            }
+            for base_off in [30, 64] {
+                let sx = core_x + base_off - (wave_shift / 3);
+                if sx >= core_x + 8 && sx + 6 <= core_x + core_w - 8 {
+                    fb.fill_rect(sx, wy + 3, 6, 1, theme.water_accent);
+                }
+            }
+        }
+        BiomeId::CozyRiverbank => {
+            // Irregular distant treeline silhouette
+            for hx in (core_x + 2)..(core_x + core_w - 2) {
+                let ridge = 2 + (((hx - core_x) * 7) / 13) % 3;
+                fb.fill_rect(hx, py + core_h - 7 - ridge, 1, ridge + 2, theme.hill_col);
+            }
+            // Animated mini water strip along bottom of core
+            let wy = py + core_h - 6;
+            fb.fill_rect(core_x, wy, core_w, 5, theme.water_mid);
+            fb.fill_rect(core_x, wy + 3, core_w, 2, theme.water_deep);
+            fb.fill_rect(core_x, py + core_h - 1, core_w, 1, palette::INK_PLUM);
+
+            let wave_shift = ((t * 4.0) as i32) % 8;
+            for base_off in [20, 48, core_w - 46, core_w - 22] {
+                let sx = core_x + base_off + (wave_shift / 2) - 2;
+                if sx >= core_x + 8 && sx + 6 <= core_x + core_w - 8 {
+                    fb.fill_rect(sx, wy + 1, 6, 1, theme.water_shimmer);
+                }
+            }
+            for base_off in [32, 66] {
+                let sx = core_x + base_off - (wave_shift / 3);
+                if sx >= core_x + 8 && sx + 5 <= core_x + core_w - 8 {
+                    fb.fill_rect(sx, wy + 3, 5, 1, theme.water_accent);
+                }
+            }
         }
     }
 
@@ -411,42 +549,88 @@ fn render_top_organic_biome_notch(
         }
     }
 
-    // 4. Lush animated overhanging foliage bursting past LEFT, RIGHT, and BOTTOM!
+    // 4. Biome-specific organic overhanging edges bursting past LEFT, RIGHT, and BOTTOM!
     let pine_sheet = assets.get(theme.mini_pine_sprite);
     let bush_sheet = assets.get(theme.bush_sprite);
-    let reeds_sheet = assets.get(theme.reeds_sprite);
-    let vines_sheet = assets.get(theme.vines_sprite);
     let rock_sheet = assets.get(theme.rock_mini_sprite);
     let tuft_sheet = assets.get(theme.tuft_mini_sprite);
 
     let pine_f0 = ((t * 1.4 * wind) as usize) % pine_sheet.frames.max(1);
     let pine_f1 = (((t * 1.3 * wind) as usize) + 1) % pine_sheet.frames.max(1);
     let bush_f = ((t * 1.3 * wind) as usize) % bush_sheet.frames.max(1);
-    let reeds_f = ((t * 2.0 * wind) as usize) % reeds_sheet.frames.max(1);
-    let vines_f0 = ((t * 1.5 * wind) as usize) % vines_sheet.frames.max(1);
-    let vines_f1 = (((t * 1.5 * wind) as usize) + 1) % vines_sheet.frames.max(1);
     let tuft_f = ((t * 1.8 * wind) as usize) % tuft_sheet.frames.max(1);
 
-    // Left overhanging riverbank grove
-    fb.blit_sprite(pine_sheet, pine_f0, px, py, Some(tod));
-    fb.blit_sprite(bush_sheet, bush_f, px + 3, py + core_h - 11, Some(tod));
-    fb.blit_sprite(reeds_sheet, reeds_f, px + 16, py + core_h - 19, Some(tod));
-    fb.blit_sprite(rock_sheet, 0, px + 11, py + core_h - 10, Some(tod));
+    match biome {
+        BiomeId::CoralCove => {
+            // Left overhanging tropical palm + sandstone reef + vibrant multi-color coral reef!
+            fb.blit_sprite(pine_sheet, pine_f0, px, py, Some(tod));
+            fb.blit_sprite(rock_sheet, 0, px + 8, py + core_h - 11, Some(tod));
+            draw_notch_coral_fan(fb, px + 7, py + core_h + 1, 7, notch_tint([0xF0, 0x6E, 0x3A], tod), notch_tint([0xFF, 0xCA, 0x64], tod));
+            draw_notch_coral_dome(fb, px + 18, py + core_h + 1, 5, notch_tint([0xDE, 0x4E, 0x84], tod), notch_tint([0xFF, 0x9C, 0xBC], tod));
+            draw_notch_kelp_sprig(fb, px + 26, py + core_h + 2, 7, t, 0.0, tod);
+            draw_notch_coral_fan(fb, px + 32, py + core_h + 2, 5, notch_tint([0x46, 0xC6, 0xE6], tod), notch_tint([0xB4, 0xF2, 0xFA], tod));
+            draw_notch_starfish(fb, px + 23, py + core_h, notch_tint([0xF4, 0xB8, 0x48], tod));
 
-    // Right overhanging riverbank grove
-    fb.blit_sprite(pine_sheet, pine_f1, px + w - 16, py, Some(tod));
-    fb.blit_sprite(bush_sheet, bush_f, px + w - 27, py + core_h - 11, Some(tod));
-    fb.blit_sprite(tuft_sheet, tuft_f, px + w - 22, py + core_h - 10, Some(tod));
+            // Right overhanging tropical palm + vibrant coral cluster & kelp!
+            fb.blit_sprite(pine_sheet, pine_f1, px + w - 16, py, Some(tod));
+            fb.blit_sprite(rock_sheet, 0, px + w - 26, py + core_h - 11, Some(tod));
+            draw_notch_coral_fan(fb, px + w - 12, py + core_h + 1, 7, notch_tint([0xEC, 0x5A, 0x8C], tod), notch_tint([0xFF, 0xB6, 0xCE], tod));
+            draw_notch_coral_dome(fb, px + w - 24, py + core_h + 1, 5, notch_tint([0x96, 0x5C, 0xCC], tod), notch_tint([0xD4, 0xA8, 0xF8], tod));
+            draw_notch_kelp_sprig(fb, px + w - 33, py + core_h + 2, 7, t, 1.4, tod);
+            draw_notch_coral_fan(fb, px + w - 38, py + core_h + 2, 5, notch_tint([0xF2, 0x7A, 0x3C], tod), notch_tint([0xFF, 0xD2, 0x6E], tod));
+            draw_notch_starfish(fb, px + w - 30, py + core_h, notch_tint([0xF0, 0x68, 0x7E], tod));
+        }
+        BiomeId::BambooMistGorge => {
+            let vines_sheet = assets.get(theme.vines_sprite);
+            let vines_f0 = ((t * 1.5 * wind) as usize) % vines_sheet.frames.max(1);
+            let vines_f1 = (((t * 1.5 * wind) as usize) + 1) % vines_sheet.frames.max(1);
 
-    // Dangling vines & wildflowers gently hanging below the waterline
-    fb.blit_sprite(vines_sheet, vines_f0, px + 22, py + core_h - 2, Some(tod));
-    fb.blit_sprite(
-        vines_sheet,
-        vines_f1,
-        px + w - 48,
-        py + core_h - 2,
-        Some(tod),
-    );
+            // Left misty bamboo grove + wildflower undergrowth + mossy karst rock
+            fb.blit_sprite(pine_sheet, pine_f0, px, py, Some(tod));
+            fb.blit_sprite(pine_sheet, pine_f1, px + 8, py + 1, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f, px + 3, py + core_h - 9, Some(tod));
+            fb.blit_sprite(rock_sheet, 0, px + 11, py + core_h - 10, Some(tod));
+            fb.blit_sprite(tuft_sheet, 0, px + 22, py + core_h - 8, Some(tod));
+
+            // Right misty bamboo grove + wildflower undergrowth + bamboo shoots
+            fb.blit_sprite(pine_sheet, pine_f1, px + w - 16, py, Some(tod));
+            fb.blit_sprite(pine_sheet, pine_f0, px + w - 24, py + 1, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f, px + w - 28, py + core_h - 9, Some(tod));
+            fb.blit_sprite(tuft_sheet, 0, px + w - 34, py + core_h - 8, Some(tod));
+
+            // Delicate hanging misty vines beneath the karst ledge
+            fb.blit_sprite(vines_sheet, vines_f0, px + 24, py + core_h - 2, Some(tod));
+            fb.blit_sprite(vines_sheet, vines_f1, px + w - 50, py + core_h - 2, Some(tod));
+        }
+        BiomeId::CozyRiverbank => {
+            let reeds_sheet = assets.get(theme.reeds_sprite);
+            let vines_sheet = assets.get(theme.vines_sprite);
+            let reeds_f = ((t * 2.0 * wind) as usize) % reeds_sheet.frames.max(1);
+            let vines_f0 = ((t * 1.5 * wind) as usize) % vines_sheet.frames.max(1);
+            let vines_f1 = (((t * 1.5 * wind) as usize) + 1) % vines_sheet.frames.max(1);
+
+            // Left overhanging riverbank grove
+            fb.blit_sprite(pine_sheet, pine_f0, px, py, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f, px + 3, py + core_h - 11, Some(tod));
+            fb.blit_sprite(reeds_sheet, reeds_f, px + 16, py + core_h - 19, Some(tod));
+            fb.blit_sprite(rock_sheet, 0, px + 11, py + core_h - 10, Some(tod));
+
+            // Right overhanging riverbank grove
+            fb.blit_sprite(pine_sheet, pine_f1, px + w - 16, py, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f, px + w - 27, py + core_h - 11, Some(tod));
+            fb.blit_sprite(tuft_sheet, tuft_f, px + w - 22, py + core_h - 10, Some(tod));
+
+            // Dangling vines & wildflowers gently hanging below the waterline
+            fb.blit_sprite(vines_sheet, vines_f0, px + 22, py + core_h - 2, Some(tod));
+            fb.blit_sprite(
+                vines_sheet,
+                vines_f1,
+                px + w - 48,
+                py + core_h - 2,
+                Some(tod),
+            );
+        }
+    }
 
     // 5. Priority Content Overlays: Catch Morph -> Bite Alert -> Idle Living Biome HUD
     if let Some(toast) = &state.dock.catch_toast {
@@ -483,7 +667,7 @@ fn render_top_organic_biome_notch(
         return;
     }
 
-    // Idle Living Top Biome elements: Si Kodock peeking on left rock + bobber/lantern on right
+    // Idle Living Top Biome elements: Si Kodock peeking on left rock + biome lantern/bobber on right
     let frog_f = if ((t * 0.7) as usize) % 7 == 0 { 1 } else { 0 };
     fb.blit_sprite(
         assets.get("fx_frog"),
@@ -494,14 +678,10 @@ fn render_top_organic_biome_notch(
     );
 
     if is_night_or_eve || weather == WeatherKind::CozyRain {
+        let lantern_sheet = assets.get(theme.lantern_sprite);
         let lf = 1 + (((t * 3.0) as usize) % 2);
-        fb.blit_sprite(
-            assets.get(theme.lantern_sprite),
-            lf,
-            px + w - 30,
-            py + core_h - 16,
-            None,
-        );
+        let ly = (py + core_h - lantern_sheet.frame_height as i32).max(py);
+        fb.blit_sprite(lantern_sheet, lf, px + w - 30, ly, None);
     } else {
         let bf = ((t * 3.0) as usize) % 2;
         fb.blit_sprite(
@@ -625,7 +805,8 @@ fn render_slim_side_tab_or_activity(
 ) {
     let t = state.anim_time;
     let tod = state.current_time_of_day();
-    let theme = BiomeNotchTheme::for_biome(state.active_biome(), tod);
+    let biome = state.active_biome();
+    let theme = BiomeNotchTheme::for_biome(biome, tod);
     let stealth = state.meeting_stealth_active;
     let is_biting = state.fishing.is_biting() && !stealth;
     let is_night = matches!(tod, TimeOfDay::Evening | TimeOfDay::Night);
@@ -633,7 +814,7 @@ fn render_slim_side_tab_or_activity(
     // Priority 1: Live Catch Toast morph pill
     if let Some(toast) = &state.dock.catch_toast {
         if !stealth && state.dock.activity_morph > 0.25 && state.dock.reveal <= 0.001 {
-            render_side_catch_pill(fb, assets, edge, px, py, w, h, toast, t);
+            render_side_catch_pill(fb, assets, edge, biome, px, py, w, h, toast, t);
             return;
         }
     }
@@ -646,7 +827,7 @@ fn render_slim_side_tab_or_activity(
         } else {
             palette::AMBER_GOLD
         };
-        draw_side_pill_shell(fb, edge, px, py, w, h, is_night, Some(accent));
+        draw_side_pill_shell(fb, edge, px, py, w, h, biome, is_night, Some(accent));
         let af = ((t * 6.0) as usize) % 2;
         let iy = py + ((h - 12) / 2).max(1);
         fb.blit_sprite(assets.get("vfx_alert"), af, px + 6, iy, None);
@@ -663,7 +844,7 @@ fn render_slim_side_tab_or_activity(
         return;
     }
 
-    // Priority 3: Slim 18x60 Living Bookmark Tab
+    // Priority 3: Slim 18x60 Living Bookmark Tab (biome-themed!)
     let accent = if state.is_frenzy_active() && !stealth {
         let pulse = ((t * 4.0) as usize) % 2 == 0;
         Some(if pulse {
@@ -675,25 +856,73 @@ fn render_slim_side_tab_or_activity(
         None
     };
 
-    draw_side_pill_shell(fb, edge, px, py, w, h, is_night, accent);
+    draw_side_pill_shell(fb, edge, px, py, w, h, biome, is_night, accent);
 
-    // Cozy inner wooden/slate inset panels
-    let inner_col = if is_night {
-        palette::RIVER_DEEP
-    } else {
-        palette::CEDAR_BASE
-    };
-    let clock_band = if is_night {
-        palette::DEEP_SLATE
-    } else {
-        palette::BARK_DARK
+    // Biome-themed inner panel & clock band
+    let (inner_col, clock_band) = match biome {
+        BiomeId::CoralCove => {
+            if is_night {
+                (palette::RIVER_DEEP, palette::INK_PLUM)
+            } else {
+                (palette::RIVER_MID, palette::RIVER_DEEP)
+            }
+        }
+        BiomeId::BambooMistGorge => {
+            if is_night {
+                (palette::DEEP_SLATE, palette::INK_PLUM)
+            } else {
+                (palette::MOSS_SHADOW, palette::DEEP_SLATE)
+            }
+        }
+        BiomeId::CozyRiverbank => {
+            if is_night {
+                (palette::RIVER_DEEP, palette::DEEP_SLATE)
+            } else {
+                (palette::CEDAR_BASE, palette::BARK_DARK)
+            }
+        }
     };
     fb.fill_rect(px + 3, py + 4, (w - 6).max(1), (h - 8).max(1), inner_col);
     fb.fill_rect(px + 2, py + 20, (w - 4).max(1), 21, clock_band);
 
-    // Top living prop: Mossy stone + Si Kodock perched facing inward!
+    // Top living prop: Biome perch + Si Kodock perched facing inward!
     let fx = px + ((w - 16) / 2).max(1);
-    fb.blit_sprite(assets.get(theme.rock_mini_sprite), 0, fx, py + 11, Some(tod));
+    match biome {
+        BiomeId::CoralCove => {
+            // Colorful mini coral reef perch beneath Si Kodock
+            draw_notch_coral_dome(
+                fb,
+                px + w / 2,
+                py + 19,
+                5,
+                notch_tint([0xEC, 0x5A, 0x8C], tod),
+                notch_tint([0xFF, 0xB8, 0xCE], tod),
+            );
+            draw_notch_coral_fan(
+                fb,
+                px + 4,
+                py + 19,
+                4,
+                notch_tint([0xF2, 0x7A, 0x3C], tod),
+                notch_tint([0xFF, 0xD2, 0x6E], tod),
+            );
+            draw_notch_coral_fan(
+                fb,
+                px + w - 5,
+                py + 19,
+                4,
+                notch_tint([0x46, 0xC6, 0xE6], tod),
+                notch_tint([0xB4, 0xF2, 0xFA], tod),
+            );
+        }
+        BiomeId::BambooMistGorge => {
+            fb.blit_sprite(assets.get(theme.rock_mini_sprite), 0, fx, py + 11, Some(tod));
+            fb.blit_sprite(assets.get("scenery_bamboo_shoot"), 0, fx + 3, py + 10, Some(tod));
+        }
+        BiomeId::CozyRiverbank => {
+            fb.blit_sprite(assets.get(theme.rock_mini_sprite), 0, fx, py + 11, Some(tod));
+        }
+    }
     let frog_f = if ((t * 0.7) as usize) % 8 == 0 { 1 } else { 0 };
     // fx_frog faces right by default -> flip on Right edge so it faces inward toward center screen
     fb.blit_sprite_flipped(
@@ -717,22 +946,22 @@ fn render_slim_side_tab_or_activity(
     fb.put_pixel(px + w / 2 + 1, py + 30, palette::PARCHMENT_MID);
     font::draw_text(fb, ss_x, py + 32, ss, palette::HONEY_GLOW);
 
-    // Bottom living prop: Mini dock lantern (glows warmly at Evening/Night!) + status bar
+    // Bottom living prop: Biome lantern (glows warmly at Evening/Night!) + accent + status bar
+    let lantern_sheet = assets.get(theme.lantern_sprite);
     let lantern_f = if is_night {
         1 + (((t * 3.0) as usize) % 2)
     } else {
         0
     };
-    fb.blit_sprite(
-        assets.get(theme.lantern_sprite),
-        lantern_f,
-        fx,
-        py + 41,
-        None,
-    );
+    let ly = (py + h - 4 - lantern_sheet.frame_height as i32).max(py + 37);
+    fb.blit_sprite(lantern_sheet, lantern_f, fx, ly, None);
+    if biome == BiomeId::CoralCove {
+        draw_notch_starfish(fb, px + w / 2 - 5, py + h - 8, notch_tint([0xF4, 0xB8, 0x48], tod));
+    }
     fb.fill_rect(px + (w / 2) - 2, py + h - 5, 4, 2, status_dot_color(state));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_side_pill_shell(
     fb: &mut Framebuffer,
     edge: DockEdge,
@@ -740,22 +969,37 @@ fn draw_side_pill_shell(
     py: i32,
     w: i32,
     h: i32,
+    biome: BiomeId,
     is_night: bool,
     accent: Option<[u8; 4]>,
 ) {
     if w < 6 || h < 6 {
         return;
     }
-    let body = if is_night {
-        palette::DEEP_SLATE
-    } else {
-        palette::BARK_DARK
+    let (body, default_trim) = match biome {
+        BiomeId::CoralCove => {
+            if is_night {
+                (palette::INK_PLUM, palette::RIVER_SHALLOW)
+            } else {
+                (palette::RIVER_DEEP, palette::CORAL_FISH)
+            }
+        }
+        BiomeId::BambooMistGorge => {
+            if is_night {
+                (palette::DEEP_SLATE, palette::SAGE_LEAF)
+            } else {
+                (palette::DEEP_SLATE, palette::SAGE_LEAF)
+            }
+        }
+        BiomeId::CozyRiverbank => {
+            if is_night {
+                (palette::DEEP_SLATE, palette::AMBER_GOLD)
+            } else {
+                (palette::BARK_DARK, palette::OAK_WARM)
+            }
+        }
     };
-    let trim = accent.unwrap_or(if is_night {
-        palette::AMBER_GOLD
-    } else {
-        palette::OAK_WARM
-    });
+    let trim = accent.unwrap_or(default_trim);
 
     fb.fill_rect(px, py, w, h, body);
     fb.stroke_rect(px, py, w, h, palette::INK_PLUM);
@@ -795,6 +1039,7 @@ fn render_side_catch_pill(
     fb: &mut Framebuffer,
     assets: &AssetBank,
     edge: DockEdge,
+    biome: BiomeId,
     px: i32,
     py: i32,
     w: i32,
@@ -803,7 +1048,7 @@ fn render_side_catch_pill(
     t: f64,
 ) {
     let accent = rarity_accent(&toast.rarity);
-    draw_side_pill_shell(fb, edge, px, py, w, h, true, Some(accent));
+    draw_side_pill_shell(fb, edge, px, py, w, h, biome, true, Some(accent));
 
     let bounce = if ((t * 6.0) as usize) % 2 == 0 { 0 } else { -1 };
     let iy = py + ((h - 16) / 2 + bounce).max(1);
@@ -845,8 +1090,8 @@ fn render_side_catch_pill(
 // 3. BOTTOM EDGE — FULL-TASKBAR TRANSPARENT LUSH PROMENADE
 // 100% transparent click-through sky (alpha=0).
 // - Autonomous Si Kodock hopping full-width across the taskbar (clickable anywhere!)
-// - Overgrown lush Mini-Dock Grove anchored at dock_ratio with real Angler & Rod
-// - Scattered riverbank reeds, bushes & mossy stones hugging the taskbar rim
+// - Biome-specific Mini-Dock Grove anchored at dock_ratio with real Angler & Rod
+// - Scattered biome clusters (Riverbank reeds, Bamboo wildflowers, Coral reefs!)
 // =============================================================================
 
 fn render_bottom_taskbar_promenade(
@@ -860,7 +1105,8 @@ fn render_bottom_taskbar_promenade(
     let t = state.anim_time;
     let tod = state.current_time_of_day();
     let weather = state.effective_weather();
-    let theme = BiomeNotchTheme::for_biome(state.active_biome(), tod);
+    let biome = state.active_biome();
+    let theme = BiomeNotchTheme::for_biome(biome, tod);
     let stealth = state.meeting_stealth_active;
     let is_biting = state.fishing.is_biting() && !stealth;
     let is_night_or_eve = matches!(tod, TimeOfDay::Evening | TimeOfDay::Night);
@@ -890,7 +1136,7 @@ fn render_bottom_taskbar_promenade(
     let deck_x = bottom_deck_anchor_x(fb.width, dock_ratio);
     let deck_y = ph - 16;
 
-    // 1. Scattered riverbank micro-clusters along the taskbar (skip any overlapping the dock grove!)
+    // 1. Scattered biome micro-clusters along the taskbar (skip any overlapping the dock grove!)
     let dock_clear_l = deck_x - 36;
     let dock_clear_r = deck_x + 124;
 
@@ -900,34 +1146,85 @@ fn render_bottom_taskbar_promenade(
         ((pw as f32 * 0.64).round() as i32, true),
         (pw - 52, false),
     ];
-    for (idx, (cx, with_bush)) in candidate_clusters.into_iter().enumerate() {
+    for (idx, (cx, variant_a)) in candidate_clusters.into_iter().enumerate() {
         if cx < 4 || cx + 40 > pw {
             continue;
         }
         if cx + 40 > dock_clear_l && cx < dock_clear_r {
             continue;
         }
-        let rf = if idx % 2 == 0 { reeds_f0 } else { reeds_f1 };
-        if with_bush {
-            fb.blit_sprite(reeds_sheet, rf, cx, ph - 22, Some(tod));
-            fb.blit_sprite(bush_sheet, bush_f0, cx + 6, ph - 14, Some(tod));
-            fb.blit_sprite(rock_mini, 0, cx + 20, ph - 11, Some(tod));
-        } else {
-            fb.blit_sprite(reeds_sheet, rf, cx, ph - 21, Some(tod));
-            fb.blit_sprite(tuft_mini, tuft_f, cx + 10, ph - 11, Some(tod));
-            fb.blit_sprite(rock_large, 0, cx + 18, ph - 14, Some(tod));
+        match biome {
+            BiomeId::CoralCove => {
+                if variant_a {
+                    draw_notch_coral_cluster_a(fb, assets, cx, ph, t, tod);
+                } else {
+                    draw_notch_coral_cluster_b(fb, assets, cx, ph, t, tod);
+                }
+            }
+            BiomeId::BambooMistGorge => {
+                let bf = if idx % 2 == 0 { reeds_f0 } else { reeds_f1 };
+                if variant_a {
+                    fb.blit_sprite(reeds_sheet, bf, cx, ph - 22, Some(tod));
+                    fb.blit_sprite(bush_sheet, bush_f0, cx + 8, ph - 12, Some(tod));
+                    fb.blit_sprite(tuft_mini, 0, cx + 22, ph - 10, Some(tod));
+                } else {
+                    fb.blit_sprite(reeds_sheet, bf, cx + 2, ph - 22, Some(tod));
+                    fb.blit_sprite(rock_large, 0, cx + 14, ph - 14, Some(tod));
+                    fb.blit_sprite(bush_sheet, bush_f1, cx + 18, ph - 12, Some(tod));
+                }
+            }
+            BiomeId::CozyRiverbank => {
+                let rf = if idx % 2 == 0 { reeds_f0 } else { reeds_f1 };
+                if variant_a {
+                    fb.blit_sprite(reeds_sheet, rf, cx, ph - 22, Some(tod));
+                    fb.blit_sprite(bush_sheet, bush_f0, cx + 6, ph - 14, Some(tod));
+                    fb.blit_sprite(rock_mini, 0, cx + 20, ph - 11, Some(tod));
+                } else {
+                    fb.blit_sprite(reeds_sheet, rf, cx, ph - 21, Some(tod));
+                    fb.blit_sprite(tuft_mini, tuft_f, cx + 10, ph - 11, Some(tod));
+                    fb.blit_sprite(rock_large, 0, cx + 18, ph - 14, Some(tod));
+                }
+            }
         }
     }
 
-    // 2. Lush Overgrown Mini-Dock Grove anchored at `deck_x`
-    // 2a. Back swaying trees, reeds & bushes behind the wooden pier
-    fb.blit_sprite(tree_pine, pine_f, deck_x + 42, ph - 43, Some(tod));
-    fb.blit_sprite(tree_cozy, cozy_f, deck_x + 22, ph - 39, Some(tod));
-    fb.blit_sprite(reeds_sheet, reeds_f0, deck_x - 4, ph - 23, Some(tod));
-    fb.blit_sprite(bush_sheet, bush_f1, deck_x + 46, ph - 16, Some(tod));
-    fb.blit_sprite(bush_sheet, bush_f0, deck_x + 2, ph - 17, Some(tod));
+    // 2. Biome-specific Overgrown Mini-Dock Grove anchored at `deck_x`
+    // 2a. Back swaying trees / palms / bamboo / corals behind the pier/cliff
+    match biome {
+        BiomeId::CoralCove => {
+            // Leaning coconut palm arching gracefully behind the sandstone cliff + mini palm on right!
+            fb.blit_sprite(tree_cozy, cozy_f, deck_x + 14, ph - 44, Some(tod));
+            fb.blit_sprite(tree_pine, pine_f, deck_x + 54, ph - 25, Some(tod));
+            draw_notch_kelp_sprig(fb, deck_x - 3, ph - 2, 13, t, 0.3, tod);
+            draw_notch_coral_fan(
+                fb,
+                deck_x - 7,
+                ph - 1,
+                9,
+                notch_tint([0xF0, 0x6E, 0x3A], tod),
+                notch_tint([0xFF, 0xCA, 0x64], tod),
+            );
+            draw_notch_kelp_sprig(fb, deck_x + 56, ph - 2, 14, t, 1.7, tod);
+        }
+        BiomeId::BambooMistGorge => {
+            // Dense misty bamboo grove behind stone-and-bamboo mini pier
+            fb.blit_sprite(tree_pine, pine_f, deck_x + 44, ph - 40, Some(tod));
+            fb.blit_sprite(tree_cozy, cozy_f, deck_x + 26, ph - 44, Some(tod));
+            fb.blit_sprite(reeds_sheet, reeds_f0, deck_x - 5, ph - 22, Some(tod));
+            fb.blit_sprite(reeds_sheet, reeds_f1, deck_x + 52, ph - 22, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f1, deck_x + 42, ph - 13, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f0, deck_x - 2, ph - 13, Some(tod));
+        }
+        BiomeId::CozyRiverbank => {
+            fb.blit_sprite(tree_pine, pine_f, deck_x + 42, ph - 43, Some(tod));
+            fb.blit_sprite(tree_cozy, cozy_f, deck_x + 22, ph - 39, Some(tod));
+            fb.blit_sprite(reeds_sheet, reeds_f0, deck_x - 4, ph - 23, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f1, deck_x + 46, ph - 16, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f0, deck_x + 2, ph - 17, Some(tod));
+        }
+    }
 
-    // 2b. Compact Wooden Pier Deck + Lantern on right post
+    // 2b. Compact Biome Pier / Sandstone Cliff + Biome Lantern on right post
     fb.blit_sprite(
         assets.get(theme.mini_dock_sprite),
         0,
@@ -935,18 +1232,20 @@ fn render_bottom_taskbar_promenade(
         deck_y,
         Some(tod),
     );
+    let lantern_sheet = assets.get(theme.lantern_sprite);
     let lantern_f = if is_night_or_eve || weather == WeatherKind::CozyRain {
         1 + (((t * 3.0) as usize) % 2)
     } else {
         0
     };
-    fb.blit_sprite(
-        assets.get(theme.lantern_sprite),
-        lantern_f,
-        deck_x + 41,
-        deck_y - 13,
-        None,
-    );
+    let lantern_x = if biome == BiomeId::CoralCove {
+        deck_x + 43
+    } else {
+        deck_x + 41
+    };
+    let lantern_y = (deck_y + 3 - lantern_sheet.frame_height as i32).max(0);
+    fb.blit_sprite(lantern_sheet, lantern_f, lantern_x, lantern_y, None);
+
     // Phase 4C: Equipped Dock Decor resting on left edge of mini pier!
     scene::draw_equipped_dock_decor(
         fb,
@@ -959,7 +1258,7 @@ fn render_bottom_taskbar_promenade(
         tod,
     );
 
-    // 2c. Live Angler + Equipped Rod Lv.1..5 seated on the Mini Wooden Deck!
+    // 2c. Live Angler + Equipped Rod Lv.1..5 seated on the Mini Pier / Sandstone Cliff!
     let (char_id, char_fps, rod_state_base, rod_behind, rod_tip_local) = match &state.fishing.phase
     {
         FishingPhase::BreakCoffee => ("char_angler_break", 3.0, 16usize, true, None),
@@ -1014,13 +1313,68 @@ fn render_bottom_taskbar_promenade(
         fb.blit_sprite(rod_sheet, rod_frame, ax, ay, Some(tod));
     }
 
-    // 2d. Foreground mossy stones & swaying grass tufts hugging the pilings!
-    fb.blit_sprite(rock_large, 0, deck_x + 54, ph - 14, Some(tod));
-    fb.blit_sprite(tuft_mini, tuft_f, deck_x + 46, ph - 10, Some(tod));
-    fb.blit_sprite(tuft_mini, tuft_f, deck_x - 10, ph - 10, Some(tod));
-    fb.blit_sprite(rock_mini, 0, deck_x + 2, ph - 10, Some(tod));
+    // 2d. Foreground biome accents hugging the pier pilings / cliff base!
+    match biome {
+        BiomeId::CoralCove => {
+            // Vibrant multi-color coral reef border hugging the sandstone cliff base!
+            draw_notch_coral_dome(
+                fb,
+                deck_x + 3,
+                ph - 1,
+                5,
+                notch_tint([0xDE, 0x4E, 0x84], tod),
+                notch_tint([0xFF, 0x9E, 0xBE], tod),
+            );
+            draw_notch_coral_fan(
+                fb,
+                deck_x + 11,
+                ph - 1,
+                6,
+                notch_tint([0x46, 0xC6, 0xE6], tod),
+                notch_tint([0xB4, 0xF2, 0xFA], tod),
+            );
+            draw_notch_table_coral(
+                fb,
+                deck_x + 48,
+                ph - 3,
+                11,
+                notch_tint([0xF2, 0x7A, 0x3C], tod),
+                notch_tint([0xFF, 0xD2, 0x6E], tod),
+            );
+            draw_notch_coral_fan(
+                fb,
+                deck_x + 61,
+                ph - 1,
+                9,
+                notch_tint([0xEC, 0x5A, 0x8C], tod),
+                notch_tint([0xFF, 0xB8, 0xD0], tod),
+            );
+            draw_notch_coral_dome(
+                fb,
+                deck_x + 68,
+                ph - 1,
+                5,
+                notch_tint([0x96, 0x5C, 0xCC], tod),
+                notch_tint([0xD4, 0xA8, 0xF8], tod),
+            );
+            draw_notch_starfish(fb, deck_x + 28, ph - 3, notch_tint([0xF4, 0xB8, 0x48], tod));
+            draw_notch_starfish(fb, deck_x + 53, ph - 3, notch_tint([0xF0, 0x68, 0x7E], tod));
+        }
+        BiomeId::BambooMistGorge => {
+            fb.blit_sprite(rock_large, 0, deck_x + 54, ph - 14, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f0, deck_x + 42, ph - 11, Some(tod));
+            fb.blit_sprite(tuft_mini, 0, deck_x - 8, ph - 10, Some(tod));
+            fb.blit_sprite(rock_mini, 0, deck_x + 2, ph - 10, Some(tod));
+        }
+        BiomeId::CozyRiverbank => {
+            fb.blit_sprite(rock_large, 0, deck_x + 54, ph - 14, Some(tod));
+            fb.blit_sprite(tuft_mini, tuft_f, deck_x + 46, ph - 10, Some(tod));
+            fb.blit_sprite(tuft_mini, tuft_f, deck_x - 10, ph - 10, Some(tod));
+            fb.blit_sprite(rock_mini, 0, deck_x + 2, ph - 10, Some(tod));
+        }
+    }
 
-    // 2e. Fishing Line -> Bobber dipping into a cozy water shimmer patch on taskbar rim!
+    // 2e. Fishing Line -> Bobber dipping into a cozy water shimmer / reef tidepool patch on taskbar rim!
     let bobber_x = deck_x - 18;
     let bobber_y = ph - 9 + if is_biting { ((t * 10.0) as i32) % 2 } else { 0 };
     if let Some((tip_dx, tip_dy)) = rod_tip_local {
@@ -1031,9 +1385,30 @@ fn render_bottom_taskbar_promenade(
             bobber_y + 3,
             palette::CREAM_PAPER,
         );
-        // Subtle water ripple patch right under the bobber
-        fb.fill_rect(deck_x - 22, ph - 2, 16, 2, theme.water_mid);
-        fb.fill_rect(deck_x - 19, ph - 2, 10, 1, theme.water_shimmer);
+        if biome == BiomeId::CoralCove {
+            // Crystal-clear turquoise reef tidepool beneath the bobber with tiny coral & fish!
+            let (w_top, w_mid, w_deep, sand_c) = coral_lagoon_colors(tod);
+            fb.fill_rect(deck_x - 26, ph - 4, 22, 1, w_top);
+            fb.fill_rect(deck_x - 27, ph - 3, 24, 2, w_mid);
+            fb.fill_rect(deck_x - 25, ph - 1, 20, 1, w_deep);
+            fb.fill_rect(deck_x - 21, ph - 1, 10, 1, sand_c);
+            fb.fill_rect(deck_x - 22, ph - 4, 12, 1, theme.water_shimmer);
+            // Tiny clownfish darting inside the tidepool rim!
+            let fx = deck_x - 23 + (((t * 4.0).sin() * 4.0).round() as i32);
+            draw_tiny_notch_fish(fb, fx, ph - 3, notch_tint([0xF0, 0x7A, 0x3A], tod), true);
+            draw_notch_coral_fan(
+                fb,
+                deck_x - 27,
+                ph - 1,
+                5,
+                notch_tint([0xEC, 0x5A, 0x8C], tod),
+                notch_tint([0xFF, 0xB8, 0xD0], tod),
+            );
+        } else {
+            // Subtle water ripple patch right under the bobber
+            fb.fill_rect(deck_x - 22, ph - 2, 16, 2, theme.water_mid);
+            fb.fill_rect(deck_x - 19, ph - 2, 10, 1, theme.water_shimmer);
+        }
         let bf = if is_biting {
             1
         } else {
@@ -1279,3 +1654,246 @@ fn render_drag_snap_hint(fb: &mut Framebuffer, edge: DockEdge) {
     fb.stroke_rect(bx, by, bw, bh, palette::HONEY_GLOW);
     font::draw_text(fb, bx + 5, by + 3, label, palette::HONEY_GLOW);
 }
+
+// =============================================================================
+// Coral Cove Smart Notch Helpers (100% Hard Binary Alpha, TimeOfDay-Tinted)
+// =============================================================================
+
+#[inline]
+fn notch_tint(rgb: [u8; 3], tod: TimeOfDay) -> [u8; 4] {
+    let (r, g, b) = match tod {
+        TimeOfDay::Morning | TimeOfDay::Day => (rgb[0], rgb[1], rgb[2]),
+        TimeOfDay::Evening => (
+            ((rgb[0] as u16 * 102) / 100).min(255) as u8,
+            ((rgb[1] as u16 * 90) / 100) as u8,
+            ((rgb[2] as u16 * 86) / 100) as u8,
+        ),
+        TimeOfDay::Night => (
+            ((rgb[0] as u16 * 66) / 100) as u8,
+            ((rgb[1] as u16 * 74) / 100) as u8,
+            ((rgb[2] as u16 * 92) / 100).min(255) as u8,
+        ),
+    };
+    [r, g, b, 255]
+}
+
+fn coral_lagoon_colors(tod: TimeOfDay) -> ([u8; 4], [u8; 4], [u8; 4], [u8; 4]) {
+    match tod {
+        TimeOfDay::Morning | TimeOfDay::Day => (
+            [0x6A, 0xDF, 0xDF, 255],
+            [0x2F, 0xA8, 0xB8, 255],
+            [0x19, 0x5A, 0x7A, 255],
+            [0xEA, 0xC4, 0x78, 255],
+        ),
+        TimeOfDay::Evening => (
+            [0x76, 0xC6, 0xBC, 255],
+            [0x36, 0x86, 0x9C, 255],
+            [0x1C, 0x48, 0x6A, 255],
+            [0xDF, 0xA8, 0x6A, 255],
+        ),
+        TimeOfDay::Night => (
+            [0x34, 0x7A, 0x94, 255],
+            [0x1E, 0x4D, 0x6E, 255],
+            [0x13, 0x29, 0x46, 255],
+            [0x5E, 0x8A, 0x98, 255],
+        ),
+    }
+}
+
+fn draw_tiny_notch_fish(fb: &mut Framebuffer, x: i32, y: i32, col: [u8; 4], right: bool) {
+    let dir = if right { 1 } else { -1 };
+    fb.put_pixel(x, y, col);
+    fb.put_pixel(x + dir, y, palette::CREAM_PAPER);
+    fb.put_pixel(x + dir * 2, y, col);
+    fb.put_pixel(x - dir, y - 1, col);
+    fb.put_pixel(x - dir, y + 1, col);
+    fb.put_pixel(x + dir * 2, y - 1, palette::INK_PLUM);
+}
+
+fn draw_notch_coral_fan(
+    fb: &mut Framebuffer,
+    bx: i32,
+    by: i32,
+    h: i32,
+    body: [u8; 4],
+    tip: [u8; 4],
+) {
+    let branches: [(i32, i32, i32); 3] = [(-1, 2, h - 1), (0, 1, h), (1, 2, h - 2)];
+    for (dir, start_dy, bh) in branches {
+        for dy in 0..bh.max(1) {
+            let yy = by - dy;
+            let xx = if dy < start_dy {
+                bx
+            } else {
+                bx + dir * ((dy - start_dy) / 2 + 1)
+            };
+            let c = if dy >= bh - 2 { tip } else { body };
+            fb.put_pixel(xx, yy, c);
+            if dy < bh / 2 {
+                fb.put_pixel(xx + if dir == 0 { 1 } else { 0 }, yy, body);
+            }
+        }
+    }
+    fb.put_pixel(bx, by, palette::INK_PLUM);
+}
+
+fn draw_notch_coral_dome(
+    fb: &mut Framebuffer,
+    cx: i32,
+    by: i32,
+    rx: i32,
+    body: [u8; 4],
+    hi: [u8; 4],
+) {
+    let ry = (rx - 1).max(2);
+    for dy in 0..=ry {
+        let frac = dy as f32 / ry as f32;
+        let span = ((1.0 - frac * frac).max(0.0).sqrt() * rx as f32).round() as i32;
+        for dx in -span..=span {
+            let px = cx + dx;
+            let py = by - dy;
+            let dot = (px + py * 2) % 3 == 0 && dy >= ry / 2;
+            fb.put_pixel(px, py, if dot { hi } else { body });
+        }
+    }
+    for dx in -rx..=rx {
+        fb.put_pixel(cx + dx, by, palette::INK_PLUM);
+    }
+}
+
+fn draw_notch_table_coral(
+    fb: &mut Framebuffer,
+    cx: i32,
+    by: i32,
+    w: i32,
+    body: [u8; 4],
+    hi: [u8; 4],
+) {
+    let half = w / 2;
+    fb.fill_rect(cx - 1, by - 2, 3, 4, palette::INK_PLUM);
+    fb.fill_rect(cx, by - 2, 1, 3, body);
+    fb.fill_rect(cx - half, by - 3, w, 2, body);
+    fb.fill_rect(cx - half + 1, by - 4, (w - 2).max(1), 1, hi);
+}
+
+fn draw_notch_kelp_sprig(
+    fb: &mut Framebuffer,
+    bx: i32,
+    by: i32,
+    h: i32,
+    t: f64,
+    phase: f64,
+    tod: TimeOfDay,
+) {
+    let stem_c = notch_tint([0x36, 0x9C, 0x58], tod);
+    let leaf_c = notch_tint([0x68, 0xD2, 0x6C], tod);
+    let sway = (t * 2.2 + phase).sin();
+    for dy in 0..h {
+        let f = dy as f32 / (h.max(1) as f32);
+        let dx = (sway * f as f64 * 1.6).round() as i32;
+        let px = bx + dx;
+        let py = by - dy;
+        fb.put_pixel(px, py, if dy >= h - 2 { leaf_c } else { stem_c });
+        if dy > 1 && dy % 3 == 0 {
+            let side = if (dy / 3) % 2 == 0 { -1 } else { 1 };
+            fb.put_pixel(px + side, py, leaf_c);
+        }
+    }
+}
+
+fn draw_notch_starfish(fb: &mut Framebuffer, cx: i32, cy: i32, col: [u8; 4]) {
+    for (dx, dy) in [(0, -1), (-1, 0), (0, 0), (1, 0), (-1, 1), (1, 1)] {
+        fb.put_pixel(cx + dx, cy + dy, col);
+    }
+}
+
+/// Taskbar Promenade Coral Reef Cluster A: Sandstone reef + orange staghorn + pink dome + kelp + pearl clam.
+fn draw_notch_coral_cluster_a(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    cx: i32,
+    ph: i32,
+    t: f64,
+    tod: TimeOfDay,
+) {
+    draw_notch_kelp_sprig(fb, cx + 2, ph - 1, 14, t, 0.2, tod);
+    draw_notch_kelp_sprig(fb, cx + 6, ph - 1, 11, t, 1.1, tod);
+    fb.blit_sprite(assets.get("scenery_coral_cluster"), 0, cx + 12, ph - 14, Some(tod));
+    draw_notch_coral_fan(
+        fb,
+        cx + 9,
+        ph - 1,
+        10,
+        notch_tint([0xF0, 0x6E, 0x3A], tod),
+        notch_tint([0xFF, 0xCE, 0x66], tod),
+    );
+    draw_notch_coral_dome(
+        fb,
+        cx + 18,
+        ph - 1,
+        6,
+        notch_tint([0xDE, 0x4E, 0x84], tod),
+        notch_tint([0xFF, 0xA6, 0xC6], tod),
+    );
+    draw_notch_coral_fan(
+        fb,
+        cx + 28,
+        ph - 1,
+        8,
+        notch_tint([0x46, 0xC6, 0xE6], tod),
+        notch_tint([0xB4, 0xF2, 0xFA], tod),
+    );
+    draw_notch_starfish(fb, cx + 14, ph - 3, notch_tint([0xF4, 0xB8, 0x48], tod));
+    // Tiny pearl clam sitting beside the coral dome
+    fb.fill_rect(cx + 32, ph - 4, 6, 3, notch_tint([0x96, 0x5C, 0xCC], tod));
+    fb.fill_rect(cx + 33, ph - 3, 4, 1, notch_tint([0xEE, 0x9C, 0xBA], tod));
+    fb.put_pixel(cx + 35, ph - 3, palette::CREAM_PAPER);
+}
+
+/// Taskbar Promenade Coral Reef Cluster B: Table coral + magenta fan + purple dome + cyan staghorn + swaying kelp.
+fn draw_notch_coral_cluster_b(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    cx: i32,
+    ph: i32,
+    t: f64,
+    tod: TimeOfDay,
+) {
+    draw_notch_kelp_sprig(fb, cx + 31, ph - 1, 15, t, 2.0, tod);
+    draw_notch_kelp_sprig(fb, cx + 35, ph - 1, 11, t, 0.7, tod);
+    fb.blit_sprite(assets.get("scenery_coral_cluster"), 0, cx + 8, ph - 14, Some(tod));
+    draw_notch_table_coral(
+        fb,
+        cx + 8,
+        ph - 3,
+        12,
+        notch_tint([0xF2, 0x7A, 0x3C], tod),
+        notch_tint([0xFF, 0xD2, 0x6E], tod),
+    );
+    draw_notch_coral_fan(
+        fb,
+        cx + 16,
+        ph - 1,
+        11,
+        notch_tint([0xEC, 0x5A, 0x8C], tod),
+        notch_tint([0xFF, 0xB8, 0xD0], tod),
+    );
+    draw_notch_coral_dome(
+        fb,
+        cx + 25,
+        ph - 1,
+        5,
+        notch_tint([0x96, 0x5C, 0xCC], tod),
+        notch_tint([0xD4, 0xA8, 0xF8], tod),
+    );
+    draw_notch_coral_fan(
+        fb,
+        cx + 2,
+        ph - 1,
+        7,
+        notch_tint([0x46, 0xC6, 0xE6], tod),
+        notch_tint([0xB4, 0xF2, 0xFA], tod),
+    );
+    draw_notch_starfish(fb, cx + 22, ph - 3, notch_tint([0xF4, 0xB8, 0x48], tod));
+}
+

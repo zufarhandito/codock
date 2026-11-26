@@ -266,216 +266,106 @@ def make_fish_mist_dragon() -> Canvas:
 # =============================================================================
 
 def make_scenery_bamboo_cliffs() -> Canvas:
-    """180x44 px (1 frame): Towering misty karst gorge pillars + narrow sunlit mist canyon + cliff waterfall."""
+    """180x44 px (1 frame, drawn at oy+14 -> world y=14..57):
+    Open-sky asymmetric Guilin karst peaks + distant misty foothills for Layer 1 depth.
+    Leaves generous open sky above x=44..148 so clouds/moon/Peek toolbar breathe naturally!
+    """
     art = Canvas(180, 44)
 
-    # 1. Distant pale-mist karst pillar silhouettes inside the gorge gap (x=36..80)
-    far_pillars = [
-        (40, 22, 14, 18),
-        (56, 18, 12, 22),
-        (70, 21, 14, 19),
-    ]
-    for cx, top_y, width, height in far_pillars:
-        hw = width / 2.0
-        for y in range(top_y, min(42, top_y + height)):
-            frac = (y - top_y) / max(1.0, float(height))
-            cur_hw = hw * (0.45 + 0.55 * (frac ** 0.7))
-            x0 = int(round(cx - cur_hw))
-            x1 = int(round(cx + cur_hw))
-            for x in range(max(0, x0), min(180, x1 + 1)):
-                if y <= top_y + 2:
-                    col = "water_foam" if x < cx else "river_shallow"
-                elif frac < 0.55:
-                    col = "river_shallow" if x < cx + 1 else "denim_cozy"
-                else:
-                    col = "denim_cozy" if (x + y) % 3 != 0 else "muted_stone"
-                art.put(x, y, col)
+    def karst_peak_y(x: int) -> int | None:
+        if x < 42 or x > 152:
+            return None
+        # World y minus 14 -> local y in 0..43
+        r1 = 10 + int(abs(x - 61) * 0.72) + int(math.sin(x * 0.35) * 1.4)
+        dx2 = x - 96
+        r2 = 6 + int((abs(dx2) ** 1.35) * (0.48 if dx2 < 0 else 0.32)) + int(math.cos(x * 0.42) * 1.3)
+        dx3 = x - 127
+        r3 = 13 + int((abs(dx3) ** 1.28) * (0.42 if dx3 < 0 else 0.55)) + int(math.sin(x * 0.38) * 1.2)
+        return min(r1, r2, r3, 31)
 
-    # 2. Dramatic Left Steep Karst Cliff Pillar (x=6..42, towering steeply at x=22)
-    left_profile = [
-        (6, 38), (9, 26), (13, 14), (17, 7), (22, 5), (27, 8),
-        (31, 15), (35, 22), (39, 31), (43, 39),
-    ]
-    # 3. Dramatic Right Twin Karst Massif (x=76..168, steep misty cliff spires + ledge)
-    right_profile = [
-        (76, 39), (81, 28), (86, 17), (91, 9), (97, 5), (103, 9),
-        (108, 17), (114, 13), (120, 6), (127, 4), (134, 8), (141, 15),
-        (148, 12), (154, 18), (160, 27), (166, 36), (170, 40),
-    ]
+    # 1. Far misty limestone karst ridges (center-right scenic valley vista!)
+    for x in range(44, 152):
+        py = karst_peak_y(x)
+        if py is None:
+            continue
+        for y in range(py, 40):
+            is_left_slope = (83 <= x <= 96) or (114 <= x <= 127)
+            if y == py:
+                col = "river_shallow" if x > 80 else "muted_stone"
+            elif y < py + 3 and is_left_slope:
+                col = "river_shallow" if x > 112 else "river_mid"
+            elif y < 24:
+                col = "river_mid" if x > 112 else "river_deep"
+            elif y < 30:
+                col = "river_deep" if x < 110 else "river_mid"
+            else:
+                # Cool valley mist pooling at the foot of the distant karst peaks
+                col = "river_shallow" if (y >= 32 and x > 82) else "river_mid"
+            art.put(x, y, col)
 
-    def fill_cliff(profile: List[tuple[int, int]], ridge_x: int, has_waterfall: bool) -> None:
-        for idx in range(len(profile) - 1):
-            x0, y0 = profile[idx]
-            x1, y1 = profile[idx + 1]
-            span = max(1, x1 - x0)
-            for x in range(x0, x1 + 1):
-                t = (x - x0) / span
-                top_y = int(round(y0 + (y1 - y0) * t))
-                for y in range(top_y, 41):
-                    depth = y - top_y
-                    if depth <= 2:
-                        # Lush moss & bamboo cap on top of karst cliffs
-                        col = "sprout_tip" if (depth == 0 and x % 2 == 0) else (
-                            "sage_leaf" if depth <= 1 else "pine_base"
-                        )
-                    elif x < ridge_x:
-                        # Sunlit misty limestone face
-                        col = "muted_stone" if ((x + y) % 4 != 0) else "denim_cozy"
-                        if depth <= 6 and x % 3 == 0:
-                            col = "pine_base"
-                    else:
-                        # Deep shadowed cliff facet with vertical karst fissures
-                        col = "deep_slate" if (x % 5 != 0) else "river_deep"
-                        if depth <= 5 and x % 4 == 0:
-                            col = "moss_shadow"
-                    art.put(x, y, col)
+    # 2. Gentle rolling distant mossy foothills in the open valley (local y=29..41 -> world y=43..55)
+    for x in range(78, 158):
+        hill_y = 29 + int(math.sin((x - 80) * 0.085) * 2.8) + int(math.cos(x * 0.22) * 0.8)
+        for y in range(hill_y, 41):
+            if y == hill_y:
+                col = "sage_leaf" if x < 124 else "pine_base"
+            elif y < hill_y + 3:
+                col = "pine_base"
+            else:
+                col = "moss_shadow"
+            art.put(x, y, col)
 
-        if has_waterfall:
-            # Thin serene silver waterfall cascading down the right karst notch (x=107..110)
-            for y in range(17, 40):
-                art.put(107, y, "river_shallow")
-                art.put(108, y, "water_foam" if y % 3 != 0 else "cream_paper")
-                art.put(109, y, "water_foam" if (y + 1) % 3 != 0 else "river_shallow")
-                if y >= 36:
-                    art.put(106, y, "water_foam")
-                    art.put(110, y, "water_foam")
-
-    fill_cliff(left_profile, 22, False)
-    fill_cliff(right_profile, 127, True)
-
-    # 4. Hanging fern / moss tufts along karst ledges
-    for (cx, cy, rx, ry) in [
-        (16, 15, 4.5, 2.2),
-        (28, 17, 4.0, 2.0),
-        (95, 14, 5.2, 2.4),
-        (125, 12, 6.0, 2.6),
-        (146, 20, 5.0, 2.2),
-    ]:
-        art.ellipse(cx, cy, rx, ry, "pine_base")
-        art.ellipse(cx - 0.8, cy - 0.5, rx * 0.65, ry * 0.55, "sage_leaf")
-        art.put(int(cx - 1), int(cy - 1), "sprout_tip")
-
-    art.outline("ink_plum")
-
-    # Trim bottom 4px cleanly so cliff base merges behind banks
-    for x in range(180):
-        for y in range(40, 44):
-            art.put(x, y, (0, 0, 0, 0))
+    # 3. Tiny distant miniature bamboo silhouettes on far valley hill for atmospheric scale
+    for bx, btop in [(92, 20), (95, 22), (111, 21), (114, 23), (129, 22)]:
+        for y in range(btop, 32):
+            art.put(bx, y, "pine_base" if y % 4 != 0 else "moss_shadow")
+        art.put(bx - 1, btop + 1, "sage_leaf")
+        art.put(bx + 1, btop + 2, "sage_leaf")
 
     return art
 
 
-def _gorge_bend_bounds(y: int) -> tuple[int, int]:
-    """Match Riverbank's foreground waterline join at y=55 while curving gracefully out of the bamboo gorge."""
-    t = max(0.0, min(1.0, (y - 46.0) / 9.0))
-    center = 54.0 + 8.0 * (t ** 1.15) - 2.0 * math.sin(t * math.pi)
-    half_w = 7.0 + 31.0 * (t ** 1.28)
-    return int(round(center - half_w)), int(round(center + half_w))
-
-
 def make_scenery_bamboo_bg() -> Canvas:
-    """180x90 px (1 frame): Terraced mossy limestone gorge banks & jade river channel."""
+    """180x90 px (1 frame): Tapered mossy shoreline bank + organic curved pond silhouette.
+    Leaves far-left & far-right edges organic (NO straight vertical water walls!) so
+    render_crystal_clear_spring_water in Rust paints silky crystal-clear water cleanly inside."""
     art = Canvas(180, 90)
 
-    # 1. Distant jade-mist river channel emerging from gorge (y=46..55)
-    for y in range(46, 56):
-        xl, xr = _gorge_bend_bounds(y)
-        span = max(1, xr - xl)
-        for x in range(xl - 1, xr + 2):
-            if 0 <= x < 180:
-                if y <= 47:
-                    col = "water_foam" if ((x - xl) % 4 < 3) else "river_shallow"
-                elif y <= 50:
-                    col = "river_shallow" if ((x + y) % 5 != 0) else "water_foam"
-                elif y <= 52:
-                    col = "river_shallow" if (xl + span * 0.16 <= x <= xr - span * 0.16) else "river_mid"
-                else:
-                    col = "river_mid" if ((x + y) % 7 != 0) else "river_shallow"
-                art.put(x, y, col)
-
-    # 2. Left steep terraced mossy limestone bank (x=4..47)
-    for y in range(43, 58):
-        bend_xl, _ = _gorge_bend_bounds(min(y, 55))
-        outer_x = int(round(10.0 - 5.5 * min(1.0, (y - 43) / 12.0)))
-        for x in range(outer_x, bend_xl + 1):
-            t_in = (x - outer_x) / max(1.0, (bend_xl - outer_x))
-            crest_y = int(round(44.0 + 6.0 * (t_in ** 1.25) - 1.5 * math.sin(t_in * math.pi)))
-            if y < crest_y:
-                continue
-            depth = y - crest_y
-            if depth == 0:
-                col = "sprout_tip" if x % 2 == 0 else "sage_leaf"
-            elif depth <= 2:
-                col = "sage_leaf" if (x + y) % 3 != 0 else "pine_base"
-            elif depth <= 4:
-                col = "pine_base" if x % 3 != 0 else "moss_shadow"
+    # 1. Lush mossy shoreline bank along y=52..57 (tapered inward x=14..165, open x=52..74 for waterfall)
+    for x in range(14, 166):
+        if 52 <= x <= 74:
+            continue
+        bank_top = 52 + int(math.sin(x * 0.09) * 1.4)
+        for y in range(bank_top, bank_top + 6):
+            if y == bank_top:
+                col = "ink_plum"
+            elif y == bank_top + 1:
+                col = "sprout_tip" if x % 5 < 2 else "sage_leaf"
+            elif y == bank_top + 2:
+                col = "sage_leaf"
+            elif y <= bank_top + 4:
+                col = "pine_base"
             else:
-                # Terraced stone cliff underside
-                col = "muted_stone" if (depth == 5 and x % 4 != 0) else "deep_slate"
+                col = "moss_shadow"
             art.put(x, y, col)
 
-    # Lower-left rocky gorge wall backing (x=4..16, y=55..85)
-    for y in range(55, 86):
-        t = (y - 55) / 30.0
-        xl = int(round(6.0 - 2.0 * math.sin(t * math.pi)))
-        xr = int(round(17.0 - 4.0 * t))
-        for x in range(xl, xr + 1):
-            if x == xl:
-                col = "sage_leaf" if y < 64 else "pine_base"
-            elif x <= xl + 4:
-                col = "moss_shadow" if (y % 3 != 0) else "muted_stone"
-            else:
-                col = "deep_slate"
-            art.put(x, y, col)
-
-    # 3. Right mossy bamboo terrace & limestone cliff base (x=bend_xr..174)
-    for y in range(43, 58):
-        _, bend_xr = _gorge_bend_bounds(min(y, 55))
-        outer_x = int(round(166.0 + 7.0 * min(1.0, (y - 43) / 12.0)))
-        for x in range(bend_xr, outer_x + 1):
-            t_in = (x - bend_xr) / max(1.0, (outer_x - bend_xr))
-            crest_y = int(round(49.0 - 5.2 * math.sin(t_in * math.pi * 0.85) - 1.5 * math.cos(t_in * math.pi * 2.0)))
-            if y < crest_y:
-                continue
-            depth = y - crest_y
-            if depth == 0:
-                col = "sprout_tip" if x % 2 == 0 else "sage_leaf"
-            elif depth <= 2:
-                col = "sage_leaf" if (x + y) % 3 != 0 else "pine_base"
-            elif depth <= 4:
-                col = "moss_shadow" if x % 3 == 0 else "pine_base"
-            else:
-                col = "muted_stone" if (depth == 5 and x % 3 != 0) else "deep_slate"
-            art.put(x, y, col)
-
-    # 4. Stepped mossy limestone gorge boulders along shoreline
-    stones = [
-        (16, 53, 5.4, 3.0),
-        (28, 52, 4.6, 2.6),
-        (93, 52, 5.0, 2.8),
-        (106, 50, 5.8, 3.2),
-        (122, 50, 5.4, 3.2),
-        (138, 49, 5.8, 3.4),
-        (154, 49, 5.5, 3.2),
-        (165, 50, 5.4, 3.4),
-    ]
-    for cx, cy, rx, ry in stones:
-        art.ellipse(cx, cy, rx, ry, "muted_stone")
-        art.ellipse(cx + 1, cy + 1, rx - 0.8, ry - 0.6, "deep_slate")
-        art.ellipse(cx - 1.2, cy - 1.0, rx * 0.52, ry * 0.48, "water_foam" if cx == 106 else "parchment_mid")
-        for mx in range(int(cx - rx * 0.55), int(cx + rx * 0.45)):
-            my = int(cy - ry * 0.65)
-            art.put(mx, my, "sage_leaf")
-            if mx % 2 == 0:
-                art.put(mx, my - 1, "sprout_tip")
+    # Subtle shoreline mossy stones anchoring the grassy bank
+    for cx, cy, rx, ry in [(24, 55, 5.0, 2.6), (39, 55, 4.8, 2.5), (92, 54, 5.5, 2.8), (119, 55, 6.5, 3.2), (138, 56, 5.5, 2.8)]:
+        art.ellipse(cx, cy, rx, ry, "deep_slate")
+        art.ellipse(cx - 1.0, cy - 0.5, rx * 0.65, ry * 0.65, "muted_stone")
+        for mx in range(int(cx - rx * 0.65), int(cx + rx * 0.55)):
+            my = int(cy - ry * 0.55)
+            art.put(mx, my, "sprout_tip" if mx < cx else "sage_leaf")
             art.put(mx, my + 1, "pine_base")
 
-    art.outline("ink_plum")
-
-    # Seamless waterline join at y=55
-    bend_xl, bend_xr = _gorge_bend_bounds(55)
-    for x in range(bend_xl, bend_xr + 1):
-        art.put(x, 55, "river_mid")
+    # 2. Organic curved pond silhouette (y=56..86) — Rust crystal-water pass renders silky translucent
+    # riverbed, submerged stones & boat shadow directly onto these opaque pond pixels!
+    for y in range(56, 87):
+        t = (y - 53.0) / 34.0
+        left_x = int(round(16.0 - 9.5 * (t ** 0.85) + 1.2 * math.sin(y * 0.30)))
+        right_x = int(round(160.0 + 7.5 * (t ** 0.75) + 1.2 * math.cos(y * 0.28)))
+        for x in range(max(4, left_x), min(176, right_x + 1)):
+            art.put(x, y, "river_mid" if y < 60 else "river_deep")
 
     return art
 
@@ -618,41 +508,30 @@ def make_scenery_bamboo_dock() -> Canvas:
 
 
 def make_prop_bamboo_mini_dock() -> Canvas:
-    """54x16 px (1 frame): Lashed green bamboo mini-deck for the Bottom Full-Taskbar Promenade Notch."""
+    """54x16 px (1 frame): Natural mossy river boulders & lush grass headland for Smart Notch Bottom Edge."""
     c = Canvas(54, 16)
 
-    # Support bamboo pilings
-    for px in (5, 25, 44):
-        for y in range(7, 15):
-            c.put(px, y, "sage_leaf")
-            c.put(px + 1, y, "pine_base")
-            c.put(px + 2, y, "moss_shadow")
-        c.put(px, 10, "sprout_tip")
+    # Flat-topped mossy boulders forming a cozy natural shoreline ledge (zero dock!)
+    boulders = [
+        (11.0, 10.5, 8.5, 4.5),
+        (27.0, 10.0, 11.5, 4.8),
+        (43.0, 10.5, 8.5, 4.5),
+    ]
+    for cx, cy, rx, ry in boulders:
+        c.ellipse(cx, cy, rx, ry, "deep_slate")
+        c.ellipse(cx - 1.2, cy - 0.6, rx * 0.72, ry * 0.65, "muted_stone")
+        for mx in range(int(cx - rx * 0.75), int(cx + rx * 0.7)):
+            c.put(mx, int(cy - ry * 0.65), "sprout_tip" if mx < cx else "sage_leaf")
+            c.put(mx, int(cy - ry * 0.40), "sage_leaf" if mx < cx + 2 else "pine_base")
+            c.put(mx, int(cy - ry * 0.15), "pine_base")
 
-    # Main horizontal lashed bamboo deck (x=2..51, y=3..7)
-    for x in range(2, 52):
-        is_rope = x in (6, 26, 45)
-        is_seam = (x - 2) % 5 == 0
-        for y in range(3, 7):
-            if is_rope:
-                col = "cream_paper" if y == 3 else ("sand_highlight" if y == 4 else "oak_warm")
-            elif is_seam:
-                col = "moss_shadow"
-            elif y == 3:
-                col = "sprout_tip"
-            elif y == 4:
-                col = "sage_leaf"
-            else:
-                col = "pine_base"
-            c.put(x, y, col)
-    c.hline(2, 7, 50, "moss_shadow")
-
-    # Tiny bamboo mooring post on left end
-    for y in range(1, 5):
-        c.put(4, y, "sage_leaf")
-        c.put(5, y, "pine_base")
-    c.put(4, 1, "sprout_tip")
-    c.hline(3, 3, 4, "sand_highlight")
+    # Lush grass blades & tiny wildflowers sprouting along the rocks
+    for gx, gy in [(6, 5), (16, 4), (21, 5), (34, 4), (39, 5), (48, 5)]:
+        c.put(gx, gy, "sprout_tip")
+        c.put(gx, gy + 1, "sage_leaf")
+        c.put(gx + 1, gy + 1, "pine_base")
+    c.put(18, 5, "cream_paper")
+    c.put(37, 5, "coral_fish")
 
     c.outline("ink_plum")
     return c
