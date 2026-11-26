@@ -833,7 +833,7 @@ pub fn render_diorama(
         let clock = state.timer.display_clock();
 
         let clock_w = font::measure_text(&clock);
-        let clock_x = ox + 144 - clock_w - 4;
+        let clock_x = ox + 128 - clock_w - 3;
         font::draw_text_outlined(
             fb,
             clock_x,
@@ -842,6 +842,24 @@ pub fn render_diorama(
             palette::CREAM_PAPER,
             palette::INK_PLUM,
         );
+
+        let pin_x = ox + 130;
+        let pin_y = oy + 2;
+        let pinned = !state.save.settings.notch_auto_hide || !state.save.settings.dock_edge.is_docked();
+        let pin_bg = if pinned {
+            palette::SAGE_LEAF
+        } else {
+            palette::CEDAR_BASE
+        };
+        let pin_fg = if pinned {
+            palette::INK_PLUM
+        } else {
+            palette::CREAM_PAPER
+        };
+        fb.fill_rect(pin_x, pin_y, 14, 14, pin_bg);
+        fb.stroke_rect(pin_x, pin_y, 14, 14, palette::INK_PLUM);
+        font::draw_text(fb, pin_x + 5, pin_y + 4, "P", pin_fg);
+        hits.push(HitRect::new(pin_x, pin_y, 14, 14, UiAction::ToggleNotchAutoHide));
 
         let pp_x = ox + 146;
         let pp_y = oy + 2;

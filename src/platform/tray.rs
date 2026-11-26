@@ -28,6 +28,7 @@ pub const IDM_SCALE_2X: usize = 2005;
 pub const IDM_SCALE_3X: usize = 2006;
 pub const IDM_RESET_POS: usize = 2007;
 pub const IDM_QUIT: usize = 2008;
+pub const IDM_TOGGLE_NOTCH: usize = 2009;
 
 fn wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -126,7 +127,12 @@ impl TrayHandle {
         }
     }
 
-    pub fn show_context_menu(hwnd: HWND, locale: Locale, current_scale: u32) {
+    pub fn show_context_menu(
+        hwnd: HWND,
+        locale: Locale,
+        current_scale: u32,
+        notch_auto_hide: bool,
+    ) {
         unsafe {
             let menu = CreatePopupMenu();
             if menu.is_null() {
@@ -142,6 +148,7 @@ impl TrayHandle {
 
             add_item(IDM_TOGGLE_FOCUS, s.tray_start_pause, false);
             add_item(IDM_TOGGLE_EXPAND, s.tray_expand_min, false);
+            add_item(IDM_TOGGLE_NOTCH, "Notch Auto-Hide", notch_auto_hide);
             add_item(IDM_TOGGLE_HIDE, s.tray_hide_show, false);
             AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
             add_item(IDM_SCALE_1X, "Scale: 1x", current_scale == 1);

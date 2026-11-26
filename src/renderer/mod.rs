@@ -1,6 +1,7 @@
 pub mod account_ui;
 pub mod almanac_ui;
 pub mod font;
+pub mod notch_ui;
 pub mod palette;
 pub mod scene;
 pub mod ui;

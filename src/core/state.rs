@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::core::config::GameConfig;
+use crate::core::dock::{DockEdge, DockState};
 use crate::core::economy;
 use crate::core::fishing::{CatchOutcome, FishingMachine};
 use crate::core::i18n::Locale;
@@ -226,6 +227,10 @@ fn default_meeting_keywords() -> Vec<String> {
     ]
 }
 
+fn default_dock_ratio_permille() -> u16 {
+    900
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SettingsData {
     pub scale: u32,
@@ -236,6 +241,12 @@ pub struct SettingsData {
     pub weather_mode: String,
     pub focus_minutes: u32,
     pub break_minutes: u32,
+    #[serde(default)]
+    pub dock_edge: DockEdge,
+    #[serde(default = "default_dock_ratio_permille")]
+    pub dock_ratio_permille: u16,
+    #[serde(default = "default_true")]
+    pub notch_auto_hide: bool,
     #[serde(default = "default_true")]
     pub google_calendar_enabled: bool,
     #[serde(default = "default_true")]
@@ -254,6 +265,16 @@ pub struct SettingsData {
     pub meeting_keywords: Vec<String>,
 }
 
+impl SettingsData {
+    pub fn dock_ratio(&self) -> f32 {
+        (self.dock_ratio_permille.min(1000) as f32) / 1000.0
+    }
+
+    pub fn set_dock_ratio(&mut self, ratio: f32) {
+        self.dock_ratio_permille = (ratio.clamp(0.0, 1.0) * 1000.0).round() as u16;
+    }
+}
+
 impl Default for SettingsData {
     fn default() -> Self {
         Self {
@@ -264,6 +285,9 @@ impl Default for SettingsData {
             weather_mode: "auto".to_string(),
             focus_minutes: 25,
             break_minutes: 5,
+            dock_edge: DockEdge::Bottom,
+            dock_ratio_permille: default_dock_ratio_permille(),
+            notch_auto_hide: true,
             google_calendar_enabled: true,
             google_tasks_enabled: true,
             google_auto_focus_calendar: true,
@@ -618,6 +642,7 @@ pub struct GameState {
     pub timer: FocusTimer,
     pub fishing: FishingMachine,
     pub wildlife: AmbientWildlife,
+    pub dock: DockState,
     pub sync_ui: SyncUiState,
     pub locale: Locale,
     pub ui_mode: UiMode,
@@ -680,6 +705,7 @@ impl GameState {
             timer,
             fishing: FishingMachine::default(),
             wildlife,
+            dock: DockState::default(),
             sync_ui: SyncUiState::new(false),
             locale,
             ui_mode: UiMode::Minimized,
@@ -718,6 +744,40 @@ impl GameState {
             featured_fish_id: featured,
             rng,
         }
+    }
+
+    pub fn active_logical_size(&self) -> (u32, u32) {
+        self.dock.active_logical_size(
+            self.save.settings.dock_edge,
+            self.save.settings.notch_auto_hide,
+            self.ui_mode,
+            self.fishing.is_biting(),
+            self.meeting_stealth_active,
+        )
+    }
+
+    pub fn set_dock_edge(&mut self, edge: DockEdge, ratio: f32) {
+        self.save.settings.dock_edge = edge;
+        self.save.settings.set_dock_ratio(ratio);
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_notch_auto_hide(&mut self) {
+        self.save.settings.notch_auto_hide = !self.save.settings.notch_auto_hide;
+        if !self.save.settings.notch_auto_hide {
+            self.dock.force_reveal();
+            self.set_toast("Diorama PINNED (Always Open)");
+        } else {
+            if self.save.settings.dock_edge == DockEdge::Floating {
+                self.save.settings.dock_edge = DockEdge::Bottom;
+            }
+            self.dock.leave_grace_timer = 0.45;
+            self.set_toast(format!(
+                "Notch Auto-Hide ON ({})",
+                self.save.settings.dock_edge.short_tag()
+            ));
+        }
+        self.dirty_save = true;
     }
 
     pub fn sync_feature_flags(&self) -> SyncFeatureFlags {
@@ -1310,6 +1370,13 @@ impl GameState {
             2 => "**",
             _ => "*",
         };
+        let item_name = self.item_display_name(&outcome.item_id).to_string();
+        let sell_est = economy::sell_price_with_grade(
+            &outcome.item_id,
+            outcome.grade,
+            &self.featured_fish_id,
+            &self.cfg,
+        );
         let cap = self.basket_capacity();
         if self.save.basket.len() < cap {
             self.save.basket.push(BasketItem {
@@ -1317,21 +1384,45 @@ impl GameState {
                 weight_g: outcome.weight_g,
                 grade: outcome.grade.clamp(1, 3),
             });
-            let name = self.item_display_name(&outcome.item_id).to_string();
+            let notch_title = if outcome.rarity == "Bonus" {
+                item_name.clone()
+            } else {
+                format!("{} {}", item_name, stars)
+            };
+            let notch_sub = if outcome.perfect_hook {
+                format!("HOOK! +{}C ({}g)", outcome.bonus_coins, outcome.weight_g)
+            } else if is_new_species {
+                format!("NEW! ~{}C {}g", sell_est, outcome.weight_g)
+            } else if is_new_record {
+                format!("REC! ~{}C {}g", sell_est, outcome.weight_g)
+            } else if order_done {
+                format!("ORDER READY! ~{}C", sell_est)
+            } else {
+                format!("~{}C  {}g", sell_est, outcome.weight_g)
+            };
+            self.dock.show_catch_toast(
+                outcome.sprite_id.clone(),
+                notch_title,
+                notch_sub,
+                outcome.rarity.clone(),
+                outcome.grade,
+                outcome.perfect_hook,
+            );
+
             let toast = if outcome.perfect_hook {
                 if outcome.bonus_star_bait {
-                    format!("HOOK! {} {} +{}C +1*", name, stars, outcome.bonus_coins)
+                    format!("HOOK! {} {} +{}C +1*", item_name, stars, outcome.bonus_coins)
                 } else {
-                    format!("HOOK! {} {} +{}C", name, stars, outcome.bonus_coins)
+                    format!("HOOK! {} {} +{}C", item_name, stars, outcome.bonus_coins)
                 }
             } else if order_done {
-                format!("ORDER READY! {} {}", name, stars)
+                format!("ORDER READY! {} {}", item_name, stars)
             } else if is_new_species {
-                format!("NEW! {} {} ({}g)", name, stars, outcome.weight_g)
+                format!("NEW! {} {} ({}g)", item_name, stars, outcome.weight_g)
             } else if is_new_record {
-                format!("REC! {} {} ({}g)", name, stars, outcome.weight_g)
+                format!("REC! {} {} ({}g)", item_name, stars, outcome.weight_g)
             } else {
-                format!("{} {} ({}g)", name, stars, outcome.weight_g)
+                format!("{} {} ({}g)", item_name, stars, outcome.weight_g)
             };
             self.set_toast(toast);
         } else {
@@ -1341,6 +1432,14 @@ impl GameState {
                 &self.cfg,
             );
             self.save.coins = self.save.coins.saturating_add(coins);
+            self.dock.show_catch_toast(
+                outcome.sprite_id.clone(),
+                format!("{} {}", item_name, stars),
+                format!("SOLD +{}C (FULL)", coins),
+                outcome.rarity.clone(),
+                outcome.grade,
+                outcome.perfect_hook,
+            );
             self.set_toast(format!("Basket full! Auto-sold +{}C", coins));
         }
         self.dirty_save = true;
@@ -1516,6 +1615,17 @@ impl GameState {
         // Tick chance-based ambient river wildlife (jumping fish + mascot frog "Si Kodock")
         self.wildlife
             .tick(dt, self.timer.fast_demo, self.is_frenzy_active(), &mut self.rng);
+
+        // Tick Magnetic Multi-Edge Notch & Dock animations
+        self.dock.tick(
+            dt,
+            self.save.settings.dock_edge,
+            self.save.settings.notch_auto_hide,
+            self.ui_mode,
+            self.hovered,
+            self.fishing.is_biting(),
+            self.meeting_stealth_active,
+        );
     }
 }
 

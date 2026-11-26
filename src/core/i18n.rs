@@ -76,7 +76,9 @@ pub struct Strings {
     pub time_lbl: &'static str,
     pub weather_lbl: &'static str,
     pub top_lbl: &'static str,
+    #[allow(dead_code)]
     pub audio_lbl: &'static str,
+    #[allow(dead_code)]
     pub audio_off: &'static str,
     pub on_lbl: &'static str,
     pub off_lbl: &'static str,

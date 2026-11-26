@@ -2,8 +2,7 @@
 
 > **Last Updated:** 2026-11-26  
 > **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
-> **Latest Code Commit:** `6e34f55` (`feat(vfx): 4-plane reusable translucent depth mist assets and aerial haze`)  
-> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, and **4-Plane Translucent Depth Mist** are all **complete, tested (21/21 pass, 0 warnings), visually QA'd, and pushed to `origin/main`**.
+> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, and **Magnetic Multi-Edge Smart Notch (Feature 09)** are all **complete, tested (24/24 pass, 0 warnings), and visually QA'd**.
 
 ---
 
@@ -11,7 +10,7 @@
 
 **Codock** is an ultra-lightweight, **16-bit cozy pixel-art desktop taskbar idle fishing & productivity companion** built in pure **Rust** (Windows-first).
 
-- Sits unobtrusively right above the Windows taskbar (`Peek Mode`: `180×90` logical px, default 2x = `360×180` screen px) with an **organic floating silhouette** (trees, mountains, drifting clouds, moon/sun) and **pixel-accurate click-through** over transparent sky pixels.
+- Docks magnetically to **any screen edge** (**Top Notch**, **Bottom Taskbar**, **Left Edge**, **Right Edge**) or floats freely anywhere on screen. When auto-hide is ON, collapses into an always-visible compact edge pill/tab that smoothly slides out on hover into the organic `180×90` riverbank diorama (`Peek Mode`, default 2x = `360×180` screen px) with **pixel-accurate click-through** over transparent sky pixels, and expands dynamically into a live **Catch Toast** or clickable **`BITE! CLICK!`** Quick-Hook pill while collapsed.
 - Expands on click into a compact wooden 9-slice companion dashboard (`Expanded Mode`: `360×240` logical px) with Pomodoro focus timer, local + Google Tasks, Google Calendar Agenda, Fish Market/Shop/Daily Orders, Fishpedia, Settings, Profile/Cloud Sync, and an optional standalone **Angler's Almanac** compact calendar window (`460×340` logical px).
 - **Design Philosophy ("Stress-Free Cozy Productivity"):**
   - Fishing progresses automatically while focusing; **no punish mechanics, no fish escaping on missed clicks, no item durability, no stressful grinding**.
@@ -21,10 +20,10 @@
 ### Measured Production Footprint (`target/release/codock.exe`)
 | Metric | Current Value | Target Ceiling |
 |---|---|---|
-| Release Binary Size | **3.20 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
+| Release Binary Size | **~3.22 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
 | Live Private Memory | **~3.55 MB** | `< 40 MB` |
 | Live Working Set RAM | **~14.70 MB** | `< 40 MB` |
-| Unit Tests | **21 passed, 0 failed** (`0.08s`) | 100% pass, 0 warnings |
+| Unit Tests | **24 passed, 0 failed** (`0.14s`) | 100% pass, 0 warnings |
 | Pixel Art Assets | **57 / 57 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
 
 ---
@@ -103,36 +102,38 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 - `Cargo.toml` — Lean dependency list (`windows-sys`, `png`, `rusqlite`, `ureq`, `tiny_http`, `keyring`, `serde`/`serde_json`, `chrono`, `sha2`, `base64`, `fastrand`, `getrandom`, `jpeg-decoder`, `directories`, `open`). Release profile uses `opt-level = "z"`, `lto = true`, `strip = true`, `panic = "abort"`.
 - `codock_mvp_specification.md` — Original Build 1 MVP spec.
 - `codock_google_integration_specification.md` — Build 2 Google Account/Calendar/Tasks/Drive/Almanac spec.
-- `docs/features/` — **Complete per-feature documentation registry** (`README.md` + numbered feature specs `01`–`08`). Must be updated every time a feature is completed!
+- `docs/features/` — **Complete per-feature documentation registry** (`README.md` + numbered feature specs `01`–`09`). Must be updated every time a feature is completed!
 - `data/game_config.json` — All gameplay tuning: 12 fish species + Message Bottle loot, time/weather weights, 4 baits, 5 rods, 3 boats, 3 baskets, timer presets, reward amounts.
 - `assets/palette/cozy_riverbank_24.hex` — Master 24-color palette.
 - `assets/assets_manifest.json` — Registry of all **57 sprites** (paths, frame sizes, frame counts, fps, categories).
 - `config/google_oauth.example.json` — Template for Google Desktop OAuth client config (`config/google_oauth.json` is gitignored!).
 
-### Rust Source Modules (`src/` — ~14,500 lines total)
+### Rust Source Modules (`src/` — ~15,400 lines total)
 
 | File | Lines | Responsibility |
 |---|---:|---|
-| `src/main.rs` | 1,163 | Entry point, CLI flags, `dump_rust_ui_previews` headless PNG exporter, and all **21 automated unit tests** |
+| `src/main.rs` | 1,425 | Entry point, CLI flags, `dump_rust_ui_previews` headless PNG exporter, and all **24 automated unit tests** |
 | `src/assets/mod.rs` | 134 | `AssetBank` manifest loader with fallback handling |
 | `src/assets/sprite.rs` | 115 | Lossless PNG RGBA decoder (`SpriteSheet`) and frame pixel accessors |
 | `src/core/config.rs` | 238 | Deserialization of `data/game_config.json` (`FishItemDef`, `RodUpgradeDef`, `BoatUpgradeDef`, `BasketUpgradeDef`, 4 bait configs) + lookup helpers |
+| `src/core/dock.rs` | 463 | Magnetic Multi-Edge Smart Notch & Dock engine (`DockEdge`, `WorkArea`, `SnapSlide`, `NotchCatchToast`, `DockState`, hover intent/leave grace, live morph, Top-Right caption safety margin) |
 | `src/core/fishing.rs` | 458 | `FishingMachine` state machine (`BreakCoffee` / `Casting` / `Waiting` / `Reeling` / `Caught`), `WeatherKind` (`Sunny`, `Breezy`, `CozyRain`, `Misty`), Trophy Grade (`1★`/`2★`/`3★`), weighted species RNG by TimeOfDay + Weather + Bait + Luck, Quick-Hook & Manual Break Cast |
-| `src/core/economy.rs` | 314 | Deterministic daily featured fish (+30% price), Trophy grade sell multipliers (`1.0x`/`1.35x`/`1.80x`), deterministic **3 Daily Fishing Orders** generator/tracker/claimer, basket selling & gear purchase logic |
+| `src/core/economy.rs` | 314 | Deterministic daily featured fish (+30% price), Trophy grade sell multipliers (`1.0x`/`1.25x`/`1.60x`), deterministic **3 Daily Fishing Orders** generator/tracker/claimer, basket selling & gear purchase logic |
 | `src/core/timer.rs` | 233 | Focus timer (`Pomodoro 25/5`, `Deep Work 50/10`, `Custom`), pause/resume, completion rewards |
-| `src/core/state.rs` | 1,535 | Central `GameState`, `SaveData` schema, `SettingsData`, `WildlifeState` (jumping fish, clickable `FrogEvent` with blessing + anti-double-click), `River Frenzy` timer, local tasks, Almanac UI state, sync projection |
-| `src/core/i18n.rs` | 293 | Bilingual localization (`Locale::En` & `Locale::Id`, auto-detected from OS) |
+| `src/core/state.rs` | 1,595 | Central `GameState`, `SaveData` schema, `SettingsData` (incl. `dock_edge`, `dock_ratio_permille`, `notch_auto_hide`), `DockState`, `WildlifeState`, `River Frenzy`, local tasks, Almanac UI state, sync projection |
+| `src/core/i18n.rs` | 295 | Bilingual localization (`Locale::En` & `Locale::Id`, auto-detected from OS) |
 | `src/core/sync_trait.rs` | 87 | Sync command/event bridge types shared between UI thread and background sync worker |
 | `src/storage/mod.rs` | 61 | Atomic JSON save/load (`save.json`) with `.tmp` rename and path resolution |
-| `src/renderer/mod.rs` | 430 | CPU `Framebuffer`, `blit_sprite`, `blit_sprite_flipped`, `blit_9slice`, `TimeOfDay` palette LUT, **`blit_sprite_aerial_haze`**, **`blit_mist_translucent`** (4-tier SNES color-math fog preserving hard binary alpha), nearest-neighbor BGRA premultiplied scaler |
+| `src/renderer/mod.rs` | 431 | CPU `Framebuffer`, `blit_sprite`, `blit_sprite_flipped`, `blit_9slice`, `TimeOfDay` palette LUT, **`blit_sprite_aerial_haze`**, **`blit_mist_translucent`** (4-tier SNES color-math fog preserving hard binary alpha), nearest-neighbor BGRA premultiplied scaler |
 | `src/renderer/palette.rs` | 33 | Exact 24 `Cozy Riverbank 24` RGBA constants |
 | `src/renderer/font.rs` | 162 | Crisp custom 5×7 bitmap pixel font renderer with clipping & outlines |
-| `src/renderer/scene.rs` | 923 | Modular `180×90` organic riverbank diorama renderer: Sky/Celestials, Layer 1 Mountains (+ Aerial Haze), **4-Plane Parallax Depth Mist**, Riverbank, Animated Foliage, River Water + Shimmer, Rain/Leaves/Frenzy/Jumping Fish, Boats Lv.1–3 (+ night bow lantern reflection), Angler + Separated Rods Lv.1–5, Line/Bobber/Splash, Dock + Lantern, Clickable Si Kodock, Trophy Catch Toast, Peek Toolbar |
-| `src/renderer/ui.rs` | 1,959 | Full `360×240` Expanded Dashboard UI: Top nav tabs (`FOCUS`, `MARKET`, `LOG`, `USER`), Tab 1 (Timer + Local/Google Tasks + Compact Agenda), Tab 2 (Basket + `[SHOP]` 4-Bait Carousel / Rod / Boat / Basket + `[ORDERS]` Daily Orders cards), Tab 3 (Paginated 13-entry Fishpedia + Settings with Scale/Time/Weather/Always-Top + Stats), Companion Card |
+| `src/renderer/notch_ui.rs` | 424 | Isolated Smart Notch & Edge Tab renderer (Top/Bottom horizontal pills, Left/Right vertical tabs, live Catch Toast morph + countdown bar, clickable `BITE! CLICK!` Quick-Hook pill, wooden drop-down/slide-in bay, live drag snap banner) |
+| `src/renderer/scene.rs` | 945 | Modular `180×90` organic riverbank diorama renderer: Sky/Celestials, Layer 1 Mountains (+ Aerial Haze), **4-Plane Parallax Depth Mist**, Riverbank, Animated Foliage, River Water + Shimmer, Rain/Leaves/Frenzy/Jumping Fish, Boats Lv.1–3 (+ night bow lantern reflection), Angler + Separated Rods Lv.1–5, Line/Bobber/Splash, Dock + Lantern, Clickable Si Kodock, Trophy Catch Toast, Peek Toolbar (`P` Pin + Play/Pause + Expand) |
+| `src/renderer/ui.rs` | 1,980 | Full `360×240` Expanded Dashboard UI: Top nav tabs (`FOCUS`, `MARKET`, `LOG`, `USER`), Tab 1 (Timer + Local/Google Tasks + Compact Agenda), Tab 2 (Basket + `[SHOP]` 4-Bait Carousel / Rod / Boat / Basket + `[ORDERS]` Daily Orders cards), Tab 3 (Paginated 13-entry Fishpedia + Settings with Scale/Time/Weather/Always-Top/Notch + Stats), Companion Card |
 | `src/renderer/account_ui.rs` | 284 | Tab 4 (`USER`) Profile & Google Account connection, pixelated 24×24 avatar, scope toggles, sync status, Manual Sync, Open Almanac button |
 | `src/renderer/almanac_ui.rs` | 2,269 | Standalone `460×340` **Angler's Almanac** compact calendar UI: Month grid, 5-day Week timeline, Day inspector, inline Event Editor, recurring confirmation dialog, calendar visibility toggles |
-| `src/platform/windows.rs` | 1,131 | Win32 layered transparent main window + secondary `AlmanacWindow`, `DibSurface`, pixel-accurate click-through (`WM_NCHITTEST`), drag-to-snap, keyboard/mouse input dispatch, 30 FPS render loop |
-| `src/platform/tray.rs` | 186 | Windows system tray icon & context menu (Show/Hide, Peek/Expand, Open Almanac, Quit) |
+| `src/platform/windows.rs` | 1,245 | Win32 layered transparent main window + secondary `AlmanacWindow`, `DibSurface`, pixel-accurate click-through (`WM_NCHITTEST`), multi-edge magnetic drag-to-snap + smooth `SnapSlide`, adaptive 60/30 FPS render loop |
+| `src/platform/tray.rs` | 195 | Windows system tray icon & context menu (Show/Hide, Peek/Expand, Notch Auto-Hide, Open Almanac, Quit) |
 | `src/sync/mod.rs` | 1,490 | Background sync worker thread (`SyncHandle`), offline outbox flushing, conflict handling, Meeting Stealth detection, cloud save merge orchestration |
 | `src/sync/db.rs` | 804 | Local SQLite cache (`rusqlite`), calendar/event/task tables, transactional outbox queue, external task reward anti-double-farming ledger |
 | `src/sync/oauth.rs` | 467 | Google OAuth 2.0 Desktop loopback flow with PKCE `S256`, state validation, granular scope parsing, OS keyring token storage (`keyring`), env/file config fallback |
@@ -192,11 +193,17 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
     - **Boats Lv.1–3:** Starter Skiff (`0C`) → **Cedar Skiff Lv.2** (`350C`, `+8%` luck, `+10%` weight) → **Lantern Sampan Lv.3** (`750C`, `1.15×` speed, `+16%` luck, `+15%` weight, glowing bow-lantern reflection at night).
     - **Baskets Lv.1–3:** Capacity `12` (`0C`) → `24` (`80C`) → `48` (`220C`).
 
+### Feature 09 — Magnetic Multi-Edge Smart Notch & Live Dynamic Activity Pill
+- **Drop-Anywhere Magnetic Edge Snapping:** Drag Codock near **Top**, **Bottom**, **Left**, or **Right** (`36px` snap zone) with live `SNAP: <EDGE>` preview banner and smooth `0.20s` `ease_out_cubic` slide into place (or drop in center for Floating/Pinned). Enforces `TOP_RIGHT_SAFE_MARGIN_PX = 148` px on Top edge so Windows `_ [] X` buttons stay unobstructed.
+- **Always-Visible Edge Pill/Tab & Hover Reveal:** Collapses into `88×16` horizontal pill (Top/Bottom) or `22×56` vertical tab (Left/Right) when Auto-Hide is ON; reveals full diorama on hover (`0.13s` hover intent, `0.45s` leave grace, `60 FPS` adaptive transition cadence).
+- **Dynamic Island-Style Live Morphing:** Collapsed Notch smoothly expands on fish catch (`3.0s` bouncing fish toast with stars, weight, coins, sparkles & countdown bar) and pulses golden `BITE! CLICK!` during the bite window for instant clickable Quick-Hook without opening the diorama.
+- **User Escape Hatches & Isolated Skin:** 1-click `P` (Pin) button on Peek toolbar, `Notch: AUTO/PIN <EDGE>` in Tab 3 Settings, and checked `Notch Auto-Hide` in System Tray menu. Visual skin is completely isolated in `src/renderer/notch_ui.rs` for future redesign.
+
 ---
 
-## 6. Automated Test Suite (21/21 Passing in `src/main.rs`)
+## 6. Automated Test Suite (24/24 Passing in `src/main.rs`)
 
-All 21 unit tests run in `< 0.2s` via `cargo test`:
+All 24 unit tests run in `< 0.2s` via `cargo test`:
 1. `test_focus_timer_transition_and_bonus_coins`
 2. `test_weighted_fishing_rng_and_luck_distribution`
 3. `test_daily_market_deterministic_and_30_percent_bonus`
@@ -218,6 +225,9 @@ All 21 unit tests run in `< 0.2s` via `cargo test`:
 19. `test_river_frenzy_activation_and_luck_boost`
 20. `test_clickable_frog_blessing_and_anti_double_click`
 21. `test_daily_orders_and_new_baits_rods_boats_progression`
+22. `test_magnetic_edge_detection_and_top_right_safety_margin`
+23. `test_dock_hover_intent_leave_grace_and_live_catch_morph`
+24. `test_notch_rendering_all_edges_preserve_hard_binary_alpha`
 
 ---
 
@@ -230,6 +240,8 @@ All 21 unit tests run in `< 0.2s` via `cargo test`:
 | `f0191cc` | Build 3 Phase 3A | 12 fish species, Trophy 1–3★ grades, optional Quick-Hook, manual Break cast, paginated Fishpedia |
 | `905292c` | Build 3 Phase 3B | Living River weather, River Frenzy, clickable Si Kodock, Daily Fishing Orders, 4 baits, Rods Lv.1–5, Boats Lv.1–3 |
 | `6e34f55` | Visual Polish (Mist) | 3 reusable 4-tier density mist assets + 4-plane smooth translucent depth fog + aerial mountain/pine haze |
+| `0607a69` | Feature Docs Registry | Added `PROJECT_CONTEXT.md` + complete `docs/features/` registry (`01`–`08`) |
+| *(next)* | Feature 09 (Smart Notch) | Magnetic Multi-Edge Smart Notch (`Top`/`Bottom`/`Left`/`Right`/`Floating`), hover reveal, live Catch/Bite morph, `src/core/dock.rs` + `src/renderer/notch_ui.rs` |
 
 ---
 
@@ -242,8 +254,10 @@ All 21 unit tests run in `< 0.2s` via `cargo test`:
 - [x] Build 3 Phase 3A — 12 fish species, Trophy 1–3★ system, optional Quick-Hook (`!`), manual Break cast, paginated Fishpedia
 - [x] Build 3 Phase 3B — Dynamic Weather (`Sunny`/`Breezy`/`CozyRain`/`Misty` + Deep Work auto-rain), River Frenzy, clickable Si Kodock frog blessing, Daily Fishing Orders, 4-bait carousel, Rod Lv.1–5, Boat Lv.1–3
 - [x] Atmospheric VFX Polish — Reusable 4-plane smooth translucent depth mist & aerial haze
+- [x] Feature 09 — Magnetic Multi-Edge Smart Notch & Live Dynamic Activity Pill (mechanics complete; visual skin isolated in `src/renderer/notch_ui.rs` for future redesign)
 
 ### Upcoming / User's Next Priority Ideas (Not Started — Ready for Design Blueprint)
+- [ ] **Smart Notch Visual Skin Redesign (`src/renderer/notch_ui.rs`):** Upgrade the placeholder pill/tab aesthetic into a super cozy, polished pixel-art design (now that mechanics are rock-solid).
 - [ ] **Phase 4A — Bag Redesign (RPG Visual Grid Inventory):**
   - Replace the 3-row text basket list with a visual `16×16` pixel icon grid (e.g. `4×3` or `5×3` slots per page) with quick sub-tabs: `[FISH]` | `[MATS]` | `[GEAR]` + right-hand inspection card (2x sprite preview, weight/stars, description, **Lock/Favorite** toggle so trophy fish/materials aren't accidentally sold on `SELL ALL`).
 - [ ] **Phase 4B — Cozy Crafting ("Tackle Bench"):**

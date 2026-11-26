@@ -7,8 +7,9 @@ use crate::core::state::{
 use crate::core::timer::TimerMode;
 use crate::renderer::account_ui;
 use crate::renderer::font;
+use crate::renderer::notch_ui;
 use crate::renderer::palette;
-use crate::renderer::scene::{self, MIN_H, MIN_W};
+use crate::renderer::scene;
 use crate::renderer::Framebuffer;
 use crate::sync::SyncCommand;
 
@@ -64,6 +65,7 @@ pub enum UiAction {
     CycleTimeMode,
     CycleWeatherMode,
     ToggleAlwaysOnTop,
+    ToggleNotchAutoHide,
     ConnectGoogle,
     DisconnectGoogle,
     SyncNow,
@@ -104,9 +106,7 @@ pub fn render_app(
     hits.clear();
     match state.ui_mode {
         UiMode::Minimized => {
-            fb.resize_if_needed(MIN_W, MIN_H);
-            fb.clear();
-            scene::render_diorama(fb, assets, state, 0, 0, hits, true);
+            notch_ui::render_minimized_with_dock(fb, assets, state, hits);
         }
         UiMode::Expanded => {
             fb.resize_if_needed(EXP_W, EXP_H);
@@ -1496,14 +1496,14 @@ fn render_tab_log(
 
     font::draw_text(fb, 218, 29, s.settings_title, palette::CEDAR_BASE);
 
-    font::draw_text(fb, 218, 42, s.scale_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 218, 41, s.scale_lbl, palette::INK_PLUM);
     for sc in 1..=3u32 {
         let bx = 262 + (sc as i32 - 1) * 29;
         let active = state.save.settings.scale == sc;
         draw_button(
             fb,
             bx,
-            39,
+            38,
             26,
             13,
             &format!("{}x", sc),
@@ -1518,7 +1518,7 @@ fn render_tab_log(
         );
     }
 
-    font::draw_text(fb, 218, 58, s.time_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 218, 56, s.time_lbl, palette::INK_PLUM);
     let tm_lbl = match state.save.settings.time_mode.as_str() {
         "day" => s.time_day,
         "evening" => s.time_eve,
@@ -1528,7 +1528,7 @@ fn render_tab_log(
     draw_button(
         fb,
         262,
-        55,
+        53,
         84,
         13,
         tm_lbl,
@@ -1538,7 +1538,7 @@ fn render_tab_log(
         UiAction::CycleTimeMode,
     );
 
-    font::draw_text(fb, 218, 74, s.weather_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 218, 71, s.weather_lbl, palette::INK_PLUM);
     let wthr_lbl = match state.save.settings.weather_mode.as_str() {
         "sunny" => s.wthr_sun,
         "breezy" => s.wthr_brz,
@@ -1549,7 +1549,7 @@ fn render_tab_log(
     draw_button(
         fb,
         262,
-        71,
+        68,
         84,
         13,
         wthr_lbl,
@@ -1559,12 +1559,12 @@ fn render_tab_log(
         UiAction::CycleWeatherMode,
     );
 
-    font::draw_text(fb, 218, 90, s.top_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 218, 86, s.top_lbl, palette::INK_PLUM);
     let top_on = state.save.settings.always_on_top;
     draw_button(
         fb,
         292,
-        87,
+        83,
         54,
         13,
         if top_on { s.on_lbl } else { s.off_lbl },
@@ -1578,8 +1578,29 @@ fn render_tab_log(
         UiAction::ToggleAlwaysOnTop,
     );
 
-    font::draw_text(fb, 218, 104, s.audio_lbl, palette::INK_PLUM);
-    font::draw_text(fb, 262, 104, s.audio_off, palette::MUTED_STONE);
+    font::draw_text(fb, 218, 101, "Notch:", palette::INK_PLUM);
+    let notch_on = state.save.settings.notch_auto_hide && state.save.settings.dock_edge.is_docked();
+    let notch_lbl = format!(
+        "{} {}",
+        if notch_on { "AUTO" } else { "PIN" },
+        state.save.settings.dock_edge.short_tag()
+    );
+    draw_button(
+        fb,
+        262,
+        98,
+        84,
+        13,
+        &notch_lbl,
+        if notch_on {
+            palette::SAGE_LEAF
+        } else {
+            palette::PARCHMENT_MID
+        },
+        palette::INK_PLUM,
+        hits,
+        UiAction::ToggleNotchAutoHide,
+    );
 
     fb.fill_rect(218, 115, 130, 25, palette::PARCHMENT_MID);
     fb.stroke_rect(218, 115, 130, 25, palette::CEDAR_BASE);
@@ -1900,6 +1921,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::CycleTimeMode => state.cycle_time_mode(),
         UiAction::CycleWeatherMode => state.cycle_weather_mode(),
         UiAction::ToggleAlwaysOnTop => state.toggle_always_on_top(),
+        UiAction::ToggleNotchAutoHide => state.toggle_notch_auto_hide(),
         UiAction::ConnectGoogle => {
             cmds.push(SyncCommand::Connect);
         }

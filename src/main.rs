@@ -336,6 +336,91 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     almanac.open_edit_event(state, "gcal:work@codock.dev:mock_ev_2");
     renderer::almanac_ui::render_almanac(&mut almanac_fb, assets, state, &almanac, &mut almanac_hits);
     save_fb_png_2x(&almanac_fb, &preview_dir.join("rust_almanac_editor_2x.png"));
+
+    // 10. Magnetic Multi-Edge Smart Notch Showcase (6 real Rust states on one reference sheet)
+    let mut sheet = Framebuffer::new(380, 178);
+    sheet.fill_rect(0, 0, 380, 178, renderer::palette::INK_PLUM);
+    let mut tmp_fb = Framebuffer::new(184, 94);
+    let mut tmp_hits = Vec::new();
+
+    let blit_fb = |dst: &mut Framebuffer, src: &Framebuffer, dx: i32, dy: i32| {
+        for y in 0..src.height as i32 {
+            for x in 0..src.width as i32 {
+                let si = (((y as u32) * src.width + (x as u32)) * 4) as usize;
+                let a = src.pixels[si + 3];
+                if a > 0 {
+                    dst.put_pixel(
+                        dx + x,
+                        dy + y,
+                        [src.pixels[si], src.pixels[si + 1], src.pixels[si + 2], a],
+                    );
+                }
+            }
+        }
+    };
+
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.notch_auto_hide = true;
+    state.hovered = false;
+    state.dock.dragging = false;
+    state.dock.drag_preview_edge = None;
+    state.timer.running = true;
+
+    // 10a. Top Idle Pill
+    state.save.settings.dock_edge = core::dock::DockEdge::Top;
+    state.dock.force_collapse();
+    state.dock.activity_morph = 0.0;
+    state.dock.catch_toast = None;
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    renderer::font::draw_text(&mut sheet, 8, 6, "1. TOP IDLE", renderer::palette::PARCHMENT_MID);
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut sheet, &tmp_fb, 8, 16);
+
+    // 10b. Top Bite Pill (clickable BITE! CLICK!)
+    state.fishing.phase = core::fishing::FishingPhase::Reeling;
+    state.dock.activity_morph = 1.0;
+    renderer::font::draw_text(&mut sheet, 110, 6, "2. TOP BITE", renderer::palette::HONEY_GLOW);
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut sheet, &tmp_fb, 110, 16);
+
+    // 10c. Top Live Catch Morph Toast
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    state.dock.show_catch_toast(
+        "fish_spirit_koi".to_string(),
+        "Spirit Koi".to_string(),
+        "*** 3120G +192C".to_string(),
+        "Mythic".to_string(),
+        3,
+        true,
+    );
+    state.dock.activity_morph = 1.0;
+    renderer::font::draw_text(&mut sheet, 8, 42, "3. TOP CATCH MORPH", renderer::palette::CREAM_PAPER);
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut sheet, &tmp_fb, 8, 52);
+
+    // 10d. Bottom Taskbar Tab
+    state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
+    state.dock.catch_toast = None;
+    state.dock.activity_morph = 0.0;
+    renderer::font::draw_text(&mut sheet, 8, 86, "4. BOTTOM TAB", renderer::palette::PARCHMENT_MID);
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut sheet, &tmp_fb, 8, 96);
+
+    // 10e. Right Vertical Edge Tab
+    state.save.settings.dock_edge = core::dock::DockEdge::Right;
+    renderer::font::draw_text(&mut sheet, 112, 86, "5. RIGHT TAB", renderer::palette::PARCHMENT_MID);
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut sheet, &tmp_fb, 126, 98);
+
+    // 10f. Top Revealed Wooden Bay
+    state.save.settings.dock_edge = core::dock::DockEdge::Top;
+    state.dock.reveal = 1.0;
+    state.hovered = true;
+    renderer::font::draw_text(&mut sheet, 190, 42, "6. TOP BAY REVEAL", renderer::palette::PARCHMENT_MID);
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut sheet, &tmp_fb, 190, 52);
+
+    save_fb_png_2x(&sheet, &preview_dir.join("rust_notch_states_2x.png"));
 }
 
 #[cfg(test)]
@@ -1159,5 +1244,181 @@ mod tests {
             assert_eq!(state.save.boat_level, expected_boat);
         }
         assert!(!economy::buy_next_boat(&mut state.save, &cfg));
+    }
+
+    // =========================================================================
+    // Magnetic Multi-Edge Smart Notch Tests
+    // =========================================================================
+
+    #[test]
+    fn test_magnetic_edge_detection_and_top_right_safety_margin() {
+        use crate::core::dock::{
+            compute_dock_ratio, compute_window_pos_for_edge, detect_drop_edge, DockEdge, WorkArea,
+            TOP_RIGHT_SAFE_MARGIN_PX,
+        };
+
+        let work = WorkArea {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1040,
+        };
+
+        // Top / Bottom / Left / Right magnetic snap zones
+        assert_eq!(detect_drop_edge(600, 12, 360, 180, work), DockEdge::Top);
+        assert_eq!(detect_drop_edge(600, 845, 360, 180, work), DockEdge::Bottom);
+        assert_eq!(detect_drop_edge(10, 420, 360, 180, work), DockEdge::Left);
+        assert_eq!(detect_drop_edge(1545, 420, 360, 180, work), DockEdge::Right);
+
+        // Far from all edges -> Floating
+        assert_eq!(detect_drop_edge(700, 420, 360, 180, work), DockEdge::Floating);
+
+        // Normalized ratio clamping
+        assert!((compute_dock_ratio(DockEdge::Top, 780, 0, 360, 180, work) - 0.5).abs() < 0.01);
+
+        // Top edge MUST enforce TOP_RIGHT_SAFE_MARGIN_PX so `_ [] X` caption buttons stay unobstructed
+        let (tx, ty) = compute_window_pos_for_edge(DockEdge::Top, 0.99, 176, 32, work);
+        assert_eq!(ty, work.top);
+        assert!(
+            tx + 176 <= work.right - TOP_RIGHT_SAFE_MARGIN_PX,
+            "Top notch right edge ({}) must stay left of caption buttons ({})",
+            tx + 176,
+            work.right - TOP_RIGHT_SAFE_MARGIN_PX
+        );
+
+        // Bottom / Left / Right flush alignment
+        let (_, by) = compute_window_pos_for_edge(DockEdge::Bottom, 0.90, 176, 32, work);
+        assert_eq!(by + 32, work.bottom);
+        let (lx, _) = compute_window_pos_for_edge(DockEdge::Left, 0.50, 44, 112, work);
+        assert_eq!(lx, work.left);
+        let (rx, _) = compute_window_pos_for_edge(DockEdge::Right, 0.50, 44, 112, work);
+        assert_eq!(rx + 44, work.right);
+    }
+
+    #[test]
+    fn test_dock_hover_intent_leave_grace_and_live_catch_morph() {
+        use crate::core::dock::{
+            DockEdge, NOTCH_H_CATCH_W, NOTCH_H_IDLE_W,
+        };
+
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.set_dock_edge(DockEdge::Top, 0.5);
+        state.save.settings.notch_auto_hide = true;
+        state.dock.reveal = 0.0;
+        state.dock.leave_grace_timer = 0.0;
+        state.dock.hover_intent_timer = 0.0;
+        state.hovered = false;
+
+        // 1. Brief cursor graze (< 0.13s hover intent) must NOT pop open the diorama
+        state.hovered = true;
+        state.tick(0.06);
+        assert_eq!(state.dock.reveal, 0.0, "Brief graze under hover intent must stay collapsed");
+
+        // 2. Sustained hover past 0.13s opens smoothly to 1.0
+        for _ in 0..20 {
+            state.tick(0.03);
+        }
+        assert!(
+            (state.dock.reveal - 1.0).abs() < 1e-4,
+            "Sustained hover must reveal full diorama"
+        );
+
+        // 3. Mouse leaves -> stays open during 0.45s leave grace, then collapses cleanly
+        state.hovered = false;
+        state.tick(0.20);
+        assert!(
+            state.dock.reveal > 0.95,
+            "Leave grace must prevent jitter collapse on brief cursor exit"
+        );
+        for _ in 0..30 {
+            state.tick(0.03);
+        }
+        assert!(
+            state.dock.reveal < 0.01,
+            "After leave grace + close transition, dock must return to compact pill"
+        );
+        assert_eq!(state.active_logical_size().0, NOTCH_H_IDLE_W);
+
+        // 4. Catch while collapsed -> triggers live catch toast & expands pill width
+        state.handle_catch(core::fishing::CatchOutcome {
+            item_id: "fish_spirit_koi".to_string(),
+            sprite_id: "fish_spirit_koi".to_string(),
+            rarity: "Mythic".to_string(),
+            weight_g: 2950,
+            grade: 3,
+            used_star_bait: true,
+            perfect_hook: false,
+            bonus_coins: 0,
+            bonus_star_bait: false,
+        });
+        assert!(state.dock.catch_toast.is_some());
+        for _ in 0..15 {
+            state.tick(0.03);
+        }
+        assert!(state.dock.activity_morph > 0.95);
+        assert_eq!(state.active_logical_size().0, NOTCH_H_CATCH_W);
+
+        // 5. After 3.0s toast expires -> smoothly shrinks back to idle pill
+        for _ in 0..130 {
+            state.tick(0.03);
+        }
+        assert!(state.dock.catch_toast.is_none());
+        assert_eq!(state.active_logical_size().0, NOTCH_H_IDLE_W);
+    }
+
+    #[test]
+    fn test_notch_rendering_all_edges_preserve_hard_binary_alpha() {
+        use crate::core::dock::DockEdge;
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.save.settings.notch_auto_hide = true;
+        state.ui_mode = UiMode::Minimized;
+
+        let mut fb = Framebuffer::new(180, 90);
+        let mut hits = Vec::new();
+
+        for edge in [
+            DockEdge::Top,
+            DockEdge::Bottom,
+            DockEdge::Left,
+            DockEdge::Right,
+            DockEdge::Floating,
+        ] {
+            state.save.settings.dock_edge = edge;
+
+            for reveal in [0.0, 0.5, 1.0] {
+                state.dock.reveal = reveal;
+                state.dock.activity_morph = 0.0;
+                state.dock.catch_toast = None;
+                state.fishing.phase = core::fishing::FishingPhase::Waiting;
+                ui::render_app(&mut fb, &bank, &state, &mut hits);
+                for chunk in fb.pixels.chunks_exact(4) {
+                    assert!(
+                        chunk[3] == 0 || chunk[3] == 255,
+                        "Edge {edge:?} reveal={reveal} produced invalid alpha {}",
+                        chunk[3]
+                    );
+                }
+            }
+
+            // Also verify Bite pill emits clickable QuickHook hit rect & hard alpha
+            if edge.is_docked() {
+                state.dock.reveal = 0.0;
+                state.dock.activity_morph = 1.0;
+                state.fishing.phase = core::fishing::FishingPhase::Reeling;
+                ui::render_app(&mut fb, &bank, &state, &mut hits);
+                assert!(
+                    hits.iter().any(|h| h.action == renderer::ui::UiAction::QuickHook),
+                    "Collapsed Bite pill on {edge:?} must expose clickable QuickHook action"
+                );
+                for chunk in fb.pixels.chunks_exact(4) {
+                    assert!(chunk[3] == 0 || chunk[3] == 255);
+                }
+            }
+        }
     }
 }

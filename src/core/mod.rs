@@ -1,4 +1,5 @@
 pub mod config;
+pub mod dock;
 pub mod economy;
 pub mod fishing;
 pub mod i18n;

@@ -1,17 +1,21 @@
 #![cfg(windows)]
 
 use crate::assets::AssetBank;
+use crate::core::dock::{
+    compute_dock_ratio, compute_window_pos_for_edge, detect_drop_edge, DockEdge, SnapSlide,
+    WorkArea,
+};
 use crate::core::state::{GameState, UiMode};
 use crate::platform::tray::{
     TrayHandle, IDM_QUIT, IDM_RESET_POS, IDM_SCALE_1X, IDM_SCALE_2X, IDM_SCALE_3X,
-    IDM_TOGGLE_EXPAND, IDM_TOGGLE_FOCUS, IDM_TOGGLE_HIDE, WM_TRAY_ICON,
+    IDM_TOGGLE_EXPAND, IDM_TOGGLE_FOCUS, IDM_TOGGLE_HIDE, IDM_TOGGLE_NOTCH, WM_TRAY_ICON,
 };
 use crate::renderer::almanac_ui::{
     self, AlmanacAction, AlmanacHitRect, AlmanacModal, AlmanacState, AlmanacView, ALMANAC_H,
     ALMANAC_W,
 };
 use crate::renderer::scene::{MIN_H, MIN_W};
-use crate::renderer::ui::{self, HitRect, UiAction, EXP_H, EXP_W};
+use crate::renderer::ui::{self, HitRect, UiAction};
 use crate::renderer::Framebuffer;
 use crate::storage;
 use crate::sync::{SyncCommand, SyncHandle};
@@ -62,9 +66,14 @@ fn work_area_rect() -> RECT {
     rc
 }
 
-fn work_area_bottom_right() -> (i32, i32) {
+fn work_area() -> WorkArea {
     let rc = work_area_rect();
-    (rc.right, rc.bottom)
+    WorkArea {
+        left: rc.left,
+        top: rc.top,
+        right: rc.right,
+        bottom: rc.bottom,
+    }
 }
 
 struct DibSurface {
@@ -173,11 +182,11 @@ struct AppRuntime {
     dib: DibSurface,
     hits: Vec<HitRect>,
     almanac: Option<AlmanacWindow>,
-    anchor_right: i32,
-    anchor_bottom: i32,
+    float_x: i32,
+    float_y: i32,
     dragging: bool,
     drag_start_cursor: POINT,
-    drag_start_anchor: (i32, i32),
+    drag_start_pos: (i32, i32),
     tracking_mouse: bool,
     current_timer_ms: u32,
     last_tick: Instant,
@@ -187,10 +196,7 @@ struct AppRuntime {
 
 impl AppRuntime {
     fn logical_size(&self) -> (u32, u32) {
-        match self.state.ui_mode {
-            UiMode::Minimized => (MIN_W, MIN_H),
-            UiMode::Expanded => (EXP_W, EXP_H),
-        }
+        self.state.active_logical_size()
     }
 
     fn window_rect(&self) -> (i32, i32, i32, i32) {
@@ -198,9 +204,25 @@ impl AppRuntime {
         let s = self.state.save.settings.scale.clamp(1, 3) as i32;
         let w = (lw as i32) * s;
         let h = (lh as i32) * s;
-        let x = self.anchor_right - w;
-        let y = self.anchor_bottom - h;
-        (x, y, w, h)
+        let work = work_area();
+
+        if self.dragging {
+            return (self.float_x, self.float_y, w, h);
+        }
+        if let Some(slide) = &self.state.dock.snap_slide {
+            let (sx, sy) = slide.current_pos();
+            return (sx, sy, w, h);
+        }
+        let edge = self.state.save.settings.dock_edge;
+        if edge.is_docked() {
+            let ratio = self.state.save.settings.dock_ratio();
+            let (x, y) = compute_window_pos_for_edge(edge, ratio, w, h, work);
+            (x, y, w, h)
+        } else {
+            let x = self.float_x.clamp(work.left, (work.right - w).max(work.left));
+            let y = self.float_y.clamp(work.top, (work.bottom - h).max(work.top));
+            (x, y, w, h)
+        }
     }
 
     fn cursor_in_window_bounds(&self) -> bool {
@@ -234,11 +256,14 @@ impl AppRuntime {
     }
 
     fn desired_timer_ms(&self) -> u32 {
-        if self.almanac.is_some() {
-            33 // ~30 FPS while Angler's Almanac is open for smooth cursor/sync feedback
-        } else if self.state.hidden_to_tray {
+        if self.state.hidden_to_tray {
             1000 // 1 FPS logic-only when hidden to tray
-        } else if self.state.ui_mode == UiMode::Expanded || self.state.hovered || self.dragging {
+        } else if self.dragging || self.state.dock.is_animating() {
+            16 // ~60 FPS silky slide/morph transitions (only while actively animating!)
+        } else if self.almanac.is_some()
+            || self.state.ui_mode == UiMode::Expanded
+            || self.state.hovered
+        {
             33 // ~30 FPS for responsive hover/UI interaction
         } else {
             66 // ~15 FPS ultra-low CPU idle
@@ -343,9 +368,13 @@ impl AppRuntime {
     }
 
     fn reset_position(&mut self) {
-        let (rx, ry) = work_area_bottom_right();
-        self.anchor_right = rx;
-        self.anchor_bottom = ry;
+        self.state.set_dock_edge(DockEdge::Bottom, 0.90);
+        self.state.dock.snap_slide = None;
+        self.state.dock.force_reveal();
+        let (wx, wy, _, _) = self.window_rect();
+        self.float_x = wx;
+        self.float_y = wy;
+        self.sync_adaptive_timer();
         self.render_and_present();
     }
 
@@ -618,10 +647,27 @@ impl AppRuntime {
             GetCursorPos(&mut pt);
             SetCapture(self.hwnd);
         }
+        let (wx, wy, _, _) = self.window_rect();
+        if self.state.ui_mode == UiMode::Minimized && self.state.dock.reveal < 0.8 {
+            // Dragging directly from collapsed Notch/Tab -> pop full diorama centered under cursor
+            let s = self.state.save.settings.scale.clamp(1, 3) as i32;
+            let fw = (MIN_W as i32) * s;
+            let fh = (MIN_H as i32) * s;
+            let work = work_area();
+            self.float_x = (pt.x - fw / 2).clamp(work.left, (work.right - fw).max(work.left));
+            self.float_y = (pt.y - fh / 2).clamp(work.top, (work.bottom - fh).max(work.top));
+        } else {
+            self.float_x = wx;
+            self.float_y = wy;
+        }
         self.dragging = true;
+        self.state.dock.dragging = true;
+        self.state.dock.snap_slide = None;
+        self.state.dock.force_reveal();
         self.drag_start_cursor = pt;
-        self.drag_start_anchor = (self.anchor_right, self.anchor_bottom);
+        self.drag_start_pos = (self.float_x, self.float_y);
         self.sync_adaptive_timer();
+        self.render_and_present();
     }
 }
 
@@ -847,8 +893,11 @@ unsafe extern "system" fn wnd_proc(
             if app.dragging {
                 let mut pt = POINT { x: 0, y: 0 };
                 GetCursorPos(&mut pt);
-                app.anchor_right = app.drag_start_anchor.0 + (pt.x - app.drag_start_cursor.x);
-                app.anchor_bottom = app.drag_start_anchor.1 + (pt.y - app.drag_start_cursor.y);
+                app.float_x = app.drag_start_pos.0 + (pt.x - app.drag_start_cursor.x);
+                app.float_y = app.drag_start_pos.1 + (pt.y - app.drag_start_cursor.y);
+                let (_, _, ww, wh) = app.window_rect();
+                let preview = detect_drop_edge(app.float_x, app.float_y, ww, wh, work_area());
+                app.state.dock.drag_preview_edge = Some(preview);
                 app.render_and_present();
                 return 0;
             }
@@ -872,8 +921,7 @@ unsafe extern "system" fn wnd_proc(
         WM_MOUSELEAVE => {
             app.tracking_mouse = false;
             // With WS_EX_LAYERED per-pixel alpha, moving over transparent sky triggers WM_MOUSELEAVE.
-            // Keep Peek Mode toolbar visible while cursor stays inside the widget box so the user
-            // can reach and click the floating Start/Pause & Maximize buttons cleanly!
+            // Keep Peek Mode toolbar & hover state active while cursor stays inside the widget box.
             if app.state.hovered && !app.cursor_in_window_bounds() {
                 app.state.hovered = false;
                 app.sync_adaptive_timer();
@@ -888,9 +936,44 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_LBUTTONUP => {
             if app.dragging {
+                let (_, _, ww, wh) = app.window_rect();
+                let work = work_area();
+                let edge = detect_drop_edge(app.float_x, app.float_y, ww, wh, work);
+
                 app.dragging = false;
+                app.state.dock.dragging = false;
+                app.state.dock.drag_preview_edge = None;
                 ReleaseCapture();
+
+                if edge.is_docked() {
+                    let ratio = compute_dock_ratio(edge, app.float_x, app.float_y, ww, wh, work);
+                    app.state.set_dock_edge(edge, ratio);
+                    // Compute final revealed window size & snapped position for smooth SnapSlide!
+                    let (lw, lh) = app.logical_size();
+                    let s = app.state.save.settings.scale.clamp(1, 3) as i32;
+                    let target_w = (lw as i32) * s;
+                    let target_h = (lh as i32) * s;
+                    let (tx, ty) =
+                        compute_window_pos_for_edge(edge, ratio, target_w, target_h, work);
+                    app.state.dock.snap_slide =
+                        Some(SnapSlide::new(app.float_x, app.float_y, tx, ty));
+                    app.state.dock.leave_grace_timer = 0.65;
+                    app.float_x = tx;
+                    app.float_y = ty;
+                } else {
+                    app.state.set_dock_edge(DockEdge::Floating, 0.90);
+                    app.float_x = app
+                        .float_x
+                        .clamp(work.left, (work.right - ww).max(work.left));
+                    app.float_y = app
+                        .float_y
+                        .clamp(work.top, (work.bottom - wh).max(work.top));
+                    app.state.dock.snap_slide = None;
+                }
+
+                app.flush_save(false);
                 app.sync_adaptive_timer();
+                app.render_and_present();
             }
             0
         }
@@ -908,7 +991,12 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_RBUTTONUP => {
-            TrayHandle::show_context_menu(hwnd, app.state.locale, app.state.save.settings.scale);
+            TrayHandle::show_context_menu(
+                hwnd,
+                app.state.locale,
+                app.state.save.settings.scale,
+                app.state.save.settings.notch_auto_hide,
+            );
             0
         }
         WM_CHAR => {
@@ -949,6 +1037,7 @@ unsafe extern "system" fn wnd_proc(
                     hwnd,
                     app.state.locale,
                     app.state.save.settings.scale,
+                    app.state.save.settings.notch_auto_hide,
                 );
             } else if event == WM_LBUTTONDBLCLK || event == WM_LBUTTONUP {
                 if app.state.hidden_to_tray {
@@ -970,6 +1059,9 @@ unsafe extern "system" fn wnd_proc(
                         app.toggle_hide_to_tray();
                     }
                     app.state.toggle_expand();
+                }
+                IDM_TOGGLE_NOTCH => {
+                    app.state.toggle_notch_auto_hide();
                 }
                 IDM_TOGGLE_HIDE => {
                     app.toggle_hide_to_tray();
@@ -1058,18 +1150,26 @@ pub fn run_windows_app(
             };
 
         let title = wide_null("Codock");
-        let (anchor_right, anchor_bottom) = work_area_bottom_right();
+        let work = work_area();
         let s = state.save.settings.scale.clamp(1, 3) as i32;
-        let init_w = (MIN_W as i32) * s;
-        let init_h = (MIN_H as i32) * s;
+        let (init_lw, init_lh) = state.active_logical_size();
+        let init_w = (init_lw as i32) * s;
+        let init_h = (init_lh as i32) * s;
+        let (init_x, init_y) = compute_window_pos_for_edge(
+            state.save.settings.dock_edge,
+            state.save.settings.dock_ratio(),
+            init_w,
+            init_h,
+            work,
+        );
 
         let hwnd = CreateWindowExW(
             ex_style,
             class_name.as_ptr(),
             title.as_ptr(),
             WS_POPUP,
-            anchor_right - init_w,
-            anchor_bottom - init_h,
+            init_x,
+            init_y,
             init_w,
             init_h,
             ptr::null_mut(),
@@ -1090,18 +1190,18 @@ pub fn run_windows_app(
             assets,
             save_path,
             sync,
-            fb: Framebuffer::new(MIN_W, MIN_H),
+            fb: Framebuffer::new(init_lw, init_lh),
             scaled_bgra: Vec::new(),
             dib: DibSurface::new(),
             hits: Vec::with_capacity(64),
             almanac: None,
-            anchor_right,
-            anchor_bottom,
+            float_x: init_x,
+            float_y: init_y,
             dragging: false,
             drag_start_cursor: POINT { x: 0, y: 0 },
-            drag_start_anchor: (anchor_right, anchor_bottom),
+            drag_start_pos: (init_x, init_y),
             tracking_mouse: false,
-            current_timer_ms: 66,
+            current_timer_ms: 16,
             last_tick: Instant::now(),
             last_save: Instant::now(),
             _tray: Some(tray),
