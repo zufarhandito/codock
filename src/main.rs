@@ -90,22 +90,69 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     let mut hits = Vec::new();
     let preview_dir = root.join("preview");
 
-    // Seed sample catches (including Phase 3A Trophy grades & new species) for visual inspection
+    // Start preview captures from a clean deterministic basket so local save.json never shifts page 1
+    state.save.basket.clear();
+    state.save.materials.clear();
+    state.save.rod_level = 2;
+    state.save.boat_level = 1;
+    state.save.basket_level = 2;
+
+    // Seed sample catches (including Phase 3A Trophy grades & Phase 4A Locked Spirit Koi!)
     state.save.basket.push(core::state::BasketItem {
         item_id: "fish_carp".to_string(),
         weight_g: 460,
         grade: 1,
+        locked: false,
     });
     state.save.basket.push(core::state::BasketItem {
         item_id: "fish_trout".to_string(),
         weight_g: 910,
         grade: 2,
+        locked: false,
     });
     state.save.basket.push(core::state::BasketItem {
         item_id: "fish_spirit_koi".to_string(),
         weight_g: 3120,
         grade: 3,
+        locked: true,
     });
+    state.save.basket.push(core::state::BasketItem {
+        item_id: "fish_arowana".to_string(),
+        weight_g: 2180,
+        grade: 3,
+        locked: true,
+    });
+    state.save.basket.push(core::state::BasketItem {
+        item_id: "fish_bluegill".to_string(),
+        weight_g: 340,
+        grade: 1,
+        locked: false,
+    });
+    state.save.basket.push(core::state::BasketItem {
+        item_id: "fish_eel".to_string(),
+        weight_g: 960,
+        grade: 2,
+        locked: false,
+    });
+    // Seed sample Phase 4B materials & crafted Phase 4C gear for visual inspection
+    state.add_material("mat_driftwood", 6);
+    state.add_material("mat_river_moss", 5);
+    state.add_material("mat_glow_pebble", 3);
+    state.add_material("mat_river_pearl", 2);
+    state.add_material("mat_golden_scale", 1);
+    for gid in [
+        "charm_frog_bell",
+        "hat_bamboo",
+        "hat_beanie",
+        "bobber_duck",
+        "bobber_lantern",
+        "decor_coffee",
+        "decor_bonsai",
+    ] {
+        if !state.is_gear_unlocked(gid) {
+            state.save.unlocked_gear.push(gid.to_string());
+        }
+    }
     for (id, cnt, max_w, best_g) in [
         ("fish_carp", 4, 620, 2),
         ("fish_loach", 3, 215, 3),
@@ -214,6 +261,19 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.save.rod_level = prev_rod_m;
     state.wildlife.frog = None;
 
+    // 1e. Phase 4C — Custom Diorama Showcase (Bamboo Caping + Glowing Lantern Float + Steaming Coffee Mug at Evening!)
+    state.save.equipped_hat = "hat_bamboo".to_string();
+    state.save.equipped_bobber = "bobber_lantern".to_string();
+    state.save.equipped_decor = "decor_coffee".to_string();
+    state.save.equipped_charm = "charm_frog_bell".to_string();
+    state.save.settings.time_mode = "evening".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.save.boat_level = 2;
+    state.save.rod_level = 4;
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_custom_diorama_2x.png"));
+    state.save.settings.time_mode = "day".to_string();
+
     // 2. Expanded Tab 1 (Focus & Local Tasks)
     state.ui_mode = UiMode::Expanded;
     state.active_tab = ActiveTab::FocusTasks;
@@ -221,29 +281,53 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_focus_2x.png"));
 
-    // 3. Expanded Tab 2 (Basket + Shop with 4-Bait Carousel + Boat/Rod/Basket + Claimable Order Badge)
+    // 3. Expanded Tab 2 — Phase 4A/4B/4C: BAG (Fish + Gear), CRAFT (Tackle Bench), SHOP, ORDERS
     state.save.coins = 420;
     state.save.bait_counts.insert("bait_moss".to_string(), 3);
     state.save.bait_counts.insert("bait_firefly".to_string(), 2);
     state.save.equipped_bait = "bait_firefly".to_string();
     state.save.frog_blessing_catches = 3;
-    state.shop_bait_idx = 2; // Showcase Glow Firefly in carousel
     if state.save.daily_orders.len() >= 3 {
         state.save.daily_orders[0].progress = 1;
+        state.save.daily_orders[0].claimed = false;
         state.save.daily_orders[1].progress = state.save.daily_orders[1].target; // Ready to CLAIM!
+        state.save.daily_orders[1].claimed = false;
         state.save.daily_orders[2].progress = state.save.daily_orders[2].target;
         state.save.daily_orders[2].claimed = true; // DONE!
     }
     state.active_tab = ActiveTab::BasketMarket;
+
+    // 3a. Phase 4A — RPG Visual Grid Bag (FISH view with locked 3* Spirit Koi selected!)
+    state.market_sub_view = core::state::MarketSubView::Bag;
+    state.bag_filter = core::state::BagFilter::Fish;
+    state.selected_basket_idx = 2; // Locked 3* Spirit Koi!
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_tab_bag_2x.png"));
+
+    // 3b. Phase 4A/4C — RPG Bag (GEAR view showing Hats, Bobbers, Charms, Dock Decor + E badges)
+    state.bag_filter = core::state::BagFilter::Gear;
+    state.selected_gear_idx = 2; // Bamboo Caping!
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_tab_bag_gear_2x.png"));
+    state.bag_filter = core::state::BagFilter::Fish;
+
+    // 3c. Phase 4B — Tackle Bench Crafting UI (STYLE tab showing craftable/owned cosmetics)
+    state.market_sub_view = core::state::MarketSubView::Craft;
+    state.craft_filter = core::crafting::CraftCategory::Style;
+    state.selected_recipe_idx = 0; // Raincoat Hood (ready to craft!)
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_tab_craft_2x.png"));
+
+    // 3d. Full-width Shop sub-view (all 4 baits + Rod/Boat/Basket)
     state.market_sub_view = core::state::MarketSubView::Shop;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_market_2x.png"));
 
-    // 3b. Phase 3B — Expanded Tab 2 Daily Fishing Orders sub-view
+    // 3e. Full-width Daily Fishing Orders sub-view
     state.market_sub_view = core::state::MarketSubView::Orders;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_orders_2x.png"));
-    state.market_sub_view = core::state::MarketSubView::Shop;
+    state.market_sub_view = core::state::MarketSubView::Bag;
 
     // 4. Expanded Tab 3 (Fishpedia Page 1 & Page 2 + Settings with Weather)
     state.active_tab = ActiveTab::LogSettings;
@@ -601,6 +685,7 @@ mod tests {
             item_id: "fish_golden_carp".to_string(),
             weight_g: 1540,
             grade: 2,
+            locked: true,
         });
 
         let tmp = std::env::temp_dir().join("codock_test_roundtrip_save.json");
@@ -616,8 +701,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            62,
-            "All 62 modular sprites (12 fish + 5 rods + 3 boats + 4 baits + 3 mist + 5 mini-biome notch props + scenery + wildlife + UI) must load"
+            80,
+            "All 80 modular sprites (62 base + 18 Phase 4 materials/charms/hats/bobbers/dock decor) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -1530,6 +1615,208 @@ mod tests {
                     assert!(chunk[3] == 0 || chunk[3] == 255);
                 }
             }
+        }
+    }
+
+    // =========================================================================
+    // Phase 4 (4A + 4B + 4C) — RPG Bag Lock, Tackle Bench Crafting & Live Cosmetics
+    // =========================================================================
+
+    #[test]
+    fn test_phase4_trophy_lock_protects_sell_one_and_sell_all() {
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg.clone(), SaveData::default(), true, Locale::En);
+        state.save.basket.push(core::state::BasketItem {
+            item_id: "fish_carp".to_string(),
+            weight_g: 420,
+            grade: 1,
+            locked: false,
+        });
+        state.save.basket.push(core::state::BasketItem {
+            item_id: "fish_spirit_koi".to_string(),
+            weight_g: 3150,
+            grade: 3,
+            locked: true,
+        });
+        state.save.basket.push(core::state::BasketItem {
+            item_id: "fish_trout".to_string(),
+            weight_g: 880,
+            grade: 2,
+            locked: false,
+        });
+
+        // 1. sell_one refuses to sell locked Spirit Koi at index 1
+        assert!(
+            economy::sell_one(&mut state.save, 1, &state.featured_fish_id, &cfg).is_none(),
+            "Locked trophy fish must be protected from Sell 1"
+        );
+        assert_eq!(state.save.basket.len(), 3);
+
+        // 2. sell_all sells only the 2 unlocked fish and preserves the locked Spirit Koi!
+        let (sold_cnt, earned) = economy::sell_all(&mut state.save, &state.featured_fish_id, &cfg);
+        assert_eq!(sold_cnt, 2);
+        assert!(earned > 0);
+        assert_eq!(state.save.basket.len(), 1);
+        assert_eq!(state.save.basket[0].item_id, "fish_spirit_koi");
+        assert!(state.save.basket[0].locked);
+
+        // 3. Toggling lock off allows selling it cleanly
+        state.selected_basket_idx = 0;
+        assert!(state.toggle_lock_selected_fish());
+        assert!(!state.save.basket[0].locked);
+        assert!(economy::sell_one(&mut state.save, 0, &state.featured_fish_id, &cfg).is_some());
+        assert!(state.save.basket.is_empty());
+
+        // 4. Backward compatibility: legacy JSON BasketItem without `locked` defaults to false
+        let legacy: core::state::BasketItem =
+            serde_json::from_str(r#"{"item_id":"fish_carp","weight_g":450}"#).unwrap();
+        assert!(!legacy.locked);
+    }
+
+    #[test]
+    fn test_phase4_tackle_bench_crafting_auto_equip_and_charms() {
+        use crate::core::state::WeatherKind;
+
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+
+        // Default unlocked gear includes classic hat & bobber
+        assert!(state.is_gear_unlocked("hat_straw"));
+        assert!(state.is_gear_unlocked("bobber_classic"));
+        assert!(!state.is_gear_unlocked("charm_frog_bell"));
+
+        // Seed crafting materials
+        state.add_material("mat_driftwood", 10);
+        state.add_material("mat_river_moss", 10);
+        state.add_material("mat_glow_pebble", 10);
+        state.add_material("mat_river_pearl", 10);
+        state.add_material("mat_golden_scale", 5);
+
+        // 1. Craft repeatable bait recipe (Moss Crumb x3)
+        let moss_before = state.bait_count("bait_moss");
+        assert!(state.can_craft("rcp_bait_moss"));
+        assert!(state.craft_recipe("rcp_bait_moss"));
+        assert_eq!(state.bait_count("bait_moss"), moss_before + 3);
+
+        // 2. Craft Frog Bell charm -> unlocks & auto-equips + cannot be crafted twice!
+        assert!(state.craft_recipe("rcp_charm_frog_bell"));
+        assert!(state.is_gear_unlocked("charm_frog_bell"));
+        assert_eq!(state.save.equipped_charm, "charm_frog_bell");
+        assert!(!state.can_craft("rcp_charm_frog_bell"));
+
+        // Frog Bell grants 4x Frog Blessing instead of 3x!
+        state.wildlife.frog = Some(core::state::FrogEvent {
+            spot: core::state::FrogSpot::RightDock,
+            elapsed: 0.5,
+            sit_duration: 2.8,
+            crouch_duration: 0.28,
+            jump_duration: 0.62,
+            splash_duration: 0.30,
+            blessed: false,
+        });
+        assert!(state.click_frog());
+        assert_eq!(state.save.frog_blessing_catches, 4);
+
+        // 3. Craft & equip Raindrop Charm -> adds +12% Luck during CozyRain
+        assert!(state.craft_recipe("rcp_charm_raindrop"));
+        assert_eq!(state.save.equipped_charm, "charm_raindrop");
+        state.save.settings.weather_mode = "sunny".to_string();
+        let luck_sunny = state.total_base_luck();
+        state.save.settings.weather_mode = "rain".to_string();
+        let luck_rain = state.total_base_luck();
+        assert!(
+            (luck_rain - luck_sunny - 0.12).abs() < 1e-6,
+            "Raindrop Charm must grant +12% luck in CozyRain (diff={})",
+            luck_rain - luck_sunny
+        );
+        assert_eq!(state.effective_weather(), WeatherKind::CozyRain);
+
+        // 4. Craft Style cosmetics -> unlocks & auto-equips Hat, Bobber, Dock Decor
+        assert!(state.craft_recipe("rcp_hat_bamboo"));
+        assert_eq!(state.save.equipped_hat, "hat_bamboo");
+        assert!(state.craft_recipe("rcp_bobber_lantern"));
+        assert_eq!(state.save.equipped_bobber, "bobber_lantern");
+        assert!(state.craft_recipe("rcp_decor_coffee"));
+        assert_eq!(state.save.equipped_decor, "decor_coffee");
+
+        // Toggling equipped Dock Decor removes it cleanly back to "none"
+        state.equip_or_toggle_gear("decor_coffee");
+        assert_eq!(state.save.equipped_decor, "none");
+        state.equip_or_toggle_gear("decor_coffee");
+        assert_eq!(state.save.equipped_decor, "decor_coffee");
+    }
+
+    #[test]
+    fn test_phase4_custom_diorama_and_rpg_ui_preserve_hard_alpha() {
+        use crate::core::crafting::CraftCategory;
+        use crate::core::dock::DockEdge;
+        use crate::core::state::{BagFilter, MarketSubView};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+
+        state.save.basket.push(core::state::BasketItem {
+            item_id: "fish_spirit_koi".to_string(),
+            weight_g: 3100,
+            grade: 3,
+            locked: true,
+        });
+        state.add_material("mat_driftwood", 4);
+        state.add_material("mat_river_moss", 3);
+        state.save.equipped_hat = "hat_bamboo".to_string();
+        state.save.equipped_bobber = "bobber_lantern".to_string();
+        state.save.equipped_decor = "decor_coffee".to_string();
+        state.save.settings.time_mode = "night".to_string();
+
+        let mut fb = Framebuffer::new(180, 90);
+        let mut hits = Vec::new();
+
+        // 1. Main Diorama (180x90) wearing custom Hat + Glowing Lantern Bobber + Steaming Coffee Mug
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = DockEdge::Floating;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 2. Bottom Promenade wearing custom Hat + Lantern Bobber + Coffee Mug
+        state.save.settings.dock_edge = DockEdge::Bottom;
+        state.save.settings.notch_auto_hide = true;
+        state.dock.force_collapse();
+        state.dock.promenade_logical_w = 460;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 3. Expanded RPG Bag (Fish / Mats / Gear), Craft (Bait / Charm / Style), Shop & Orders
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::BasketMarket;
+        for sub in [
+            MarketSubView::Bag,
+            MarketSubView::Craft,
+            MarketSubView::Shop,
+            MarketSubView::Orders,
+        ] {
+            state.market_sub_view = sub;
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+        state.market_sub_view = MarketSubView::Bag;
+        for flt in [BagFilter::Fish, BagFilter::Mats, BagFilter::Gear] {
+            state.bag_filter = flt;
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            assert!(!hits.is_empty());
+        }
+        state.market_sub_view = MarketSubView::Craft;
+        for cat in [CraftCategory::Bait, CraftCategory::Charm, CraftCategory::Style] {
+            state.craft_filter = cat;
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            assert!(!hits.is_empty());
         }
     }
 }

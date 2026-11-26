@@ -486,6 +486,150 @@
       "fps": 0,
       "category": "prop"
     },
+    "mat_driftwood": {
+      "path": "sprites/items/mat_driftwood_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "item"
+    },
+    "mat_river_moss": {
+      "path": "sprites/items/mat_river_moss_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "item"
+    },
+    "mat_glow_pebble": {
+      "path": "sprites/items/mat_glow_pebble_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "item"
+    },
+    "mat_river_pearl": {
+      "path": "sprites/items/mat_river_pearl_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "item"
+    },
+    "mat_golden_scale": {
+      "path": "sprites/items/mat_golden_scale_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "item"
+    },
+    "charm_frog_bell": {
+      "path": "sprites/items/charm_frog_bell_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "item"
+    },
+    "charm_raindrop": {
+      "path": "sprites/items/charm_raindrop_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "item"
+    },
+    "charm_golden_lure": {
+      "path": "sprites/items/charm_golden_lure_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "item"
+    },
+    "hat_straw": {
+      "path": "sprites/props/hat_straw_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
+    "hat_rainhood": {
+      "path": "sprites/props/hat_rainhood_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
+    "hat_bamboo": {
+      "path": "sprites/props/hat_bamboo_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
+    "hat_beanie": {
+      "path": "sprites/props/hat_beanie_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
+    "bobber_duck": {
+      "path": "sprites/props/bobber_duck_12x12.png",
+      "frame_width": 12,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 3,
+      "category": "prop"
+    },
+    "bobber_lotus": {
+      "path": "sprites/props/bobber_lotus_12x12.png",
+      "frame_width": 12,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 3,
+      "category": "prop"
+    },
+    "bobber_lantern": {
+      "path": "sprites/props/bobber_lantern_12x12.png",
+      "frame_width": 12,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 3,
+      "category": "prop"
+    },
+    "decor_coffee": {
+      "path": "sprites/props/decor_coffee_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
+    "decor_bonsai": {
+      "path": "sprites/props/decor_bonsai_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
+    "decor_windchime": {
+      "path": "sprites/props/decor_windchime_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
     "ui_panel_9slice": {
       "path": "ui/ui_panel_9slice_24x24.png",
       "frame_width": 24,

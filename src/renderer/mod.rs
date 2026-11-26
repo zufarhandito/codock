@@ -182,6 +182,35 @@ impl Framebuffer {
         }
     }
 
+    /// Nearest-neighbor 2x sprite blit for RPG Inspector & Tackle Bench previews.
+    /// Strictly preserves hard binary alpha (`0` or `255`).
+    pub fn blit_sprite_2x(
+        &mut self,
+        sheet: &SpriteSheet,
+        frame_idx: usize,
+        dst_x: i32,
+        dst_y: i32,
+        tint: Option<TimeOfDay>,
+    ) {
+        for fy in 0..sheet.frame_height {
+            let py = dst_y + (fy as i32) * 2;
+            for fx in 0..sheet.frame_width {
+                let mut col = sheet.pixel_in_frame(frame_idx, fx, fy);
+                if col[3] == 0 {
+                    continue;
+                }
+                if let Some(tod) = tint {
+                    col = apply_time_tint(col, tod);
+                }
+                let px = dst_x + (fx as i32) * 2;
+                self.put_pixel(px, py, col);
+                self.put_pixel(px + 1, py, col);
+                self.put_pixel(px, py + 1, col);
+                self.put_pixel(px + 1, py + 1, col);
+            }
+        }
+    }
+
     /// Blit a distant scenery sprite with smooth vertical aerial-perspective haze
     /// (used for far mountains & back pines in `WeatherKind::Misty`).
     /// Strictly preserves hard binary alpha (`255`).

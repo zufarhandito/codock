@@ -1,4 +1,5 @@
 pub mod config;
+pub mod crafting;
 pub mod dock;
 pub mod economy;
 pub mod fishing;

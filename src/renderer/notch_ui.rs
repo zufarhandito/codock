@@ -875,6 +875,17 @@ fn render_bottom_taskbar_promenade(
         deck_y - 13,
         None,
     );
+    // Phase 4C: Equipped Dock Decor resting on left edge of mini pier!
+    scene::draw_equipped_dock_decor(
+        fb,
+        assets,
+        &state.save.equipped_decor,
+        deck_x + 1,
+        deck_y - 12,
+        t,
+        wind,
+        tod,
+    );
 
     // 2c. Live Angler + Equipped Rod Lv.1..5 seated on the Mini Wooden Deck!
     let (char_id, char_fps, rod_state_base, rod_behind, rod_tip_local) = match &state.fishing.phase
@@ -917,6 +928,16 @@ fn render_bottom_taskbar_promenade(
         fb.blit_sprite(rod_sheet, rod_frame, ax, ay, Some(tod));
     }
     fb.blit_sprite(char_sheet, char_frame, ax, ay, Some(tod));
+    scene::draw_angler_hat_overlay(
+        fb,
+        assets,
+        &state.save.equipped_hat,
+        &state.fishing.phase,
+        char_frame,
+        ax,
+        ay,
+        tod,
+    );
     if !rod_behind {
         fb.blit_sprite(rod_sheet, rod_frame, ax, ay, Some(tod));
     }
@@ -946,7 +967,15 @@ fn render_bottom_taskbar_promenade(
         } else {
             ((t * 3.0) as usize) % 2
         };
-        fb.blit_sprite(assets.get(theme.bobber_sprite), bf, bobber_x, bobber_y, None);
+        scene::draw_equipped_bobber(
+            fb,
+            assets,
+            &state.save.equipped_bobber,
+            bf,
+            bobber_x,
+            bobber_y,
+            tod,
+        );
     }
 
     // Active Bite `!` alert above bobber -> clickable Quick-Hook!

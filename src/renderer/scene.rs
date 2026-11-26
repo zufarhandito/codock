@@ -501,6 +501,16 @@ pub fn render_diorama(
         fb.blit_sprite(rod_sheet, rod_frame, char_x, char_y, Some(tod));
     }
     fb.blit_sprite(char_sheet, char_frame, char_x, char_y, Some(tod));
+    draw_angler_hat_overlay(
+        fb,
+        assets,
+        &state.save.equipped_hat,
+        &state.fishing.phase,
+        char_frame,
+        char_x,
+        char_y,
+        tod,
+    );
     if !rod_behind {
         fb.blit_sprite(rod_sheet, rod_frame, char_x, char_y, Some(tod));
     }
@@ -544,12 +554,14 @@ pub fn render_diorama(
             fb.put_pixel(bobber_x + 4 - rad + 1, bobber_y + 6, palette::WATER_FOAM);
             fb.put_pixel(bobber_x + 3 + rad, bobber_y + 6, palette::WATER_FOAM);
         }
-        fb.blit_sprite(
-            assets.get("prop_bobber"),
+        draw_equipped_bobber(
+            fb,
+            assets,
+            &state.save.equipped_bobber,
             bobber_frame,
             bobber_x,
             bobber_y,
-            Some(tod),
+            tod,
         );
     }
     if let Some(sf) = state.fishing.splash_frame() {
@@ -578,6 +590,18 @@ pub fn render_diorama(
 
     // Wooden Dock with fully rounded right stone abutment (anchored at (114, 38))
     fb.blit_sprite(assets.get("scenery_river_dock"), 0, ox + 114, oy + 38, Some(tod));
+
+    // Phase 4C: Equipped Cozy Dock Decor resting flush on pier planks!
+    draw_equipped_dock_decor(
+        fb,
+        assets,
+        &state.save.equipped_decor,
+        ox + 131,
+        oy + 43,
+        t,
+        wind,
+        tod,
+    );
 
     // Layer 7b — Clickable Mascot Frog "Si Kodock" perched on left boulder or wooden dock!
     if let Some(frog) = state.wildlife.frog {
@@ -999,3 +1023,119 @@ fn render_river_bend_shimmer(
         }
     }
 }
+
+/// Phase 4C: Renders a custom crafted Angler hat (16x16) seamlessly aligned over the
+/// Angler's head across all 5 animation states (`Waiting`, `BreakCoffee`, `Casting`,
+/// `Reeling`, `Caught`). Skips when `hat_straw` (default bucket hat) is active since
+/// it is already baked into `char_angler_*`.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_angler_hat_overlay(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    equipped_hat: &str,
+    phase: &FishingPhase,
+    char_frame: usize,
+    char_x: i32,
+    char_y: i32,
+    tod: TimeOfDay,
+) {
+    if equipped_hat.is_empty() || equipped_hat == "hat_straw" || equipped_hat == "none" {
+        return;
+    }
+    let f = char_frame % 4;
+    let (body_dx, head_y_off) = match phase {
+        FishingPhase::Waiting | FishingPhase::BreakCoffee => [(0, 0), (0, 0), (0, 1), (0, 0)][f],
+        FishingPhase::Casting => [(1, 0), (0, -1), (-1, 0), (0, 0)][f],
+        FishingPhase::Reeling => [(1, 0), (2, -1), (1, 0), (2, 0)][f],
+        FishingPhase::Caught { .. } => [(0, 0), (0, -2), (0, -1), (0, 0)][f],
+    };
+    let sheet = assets.get(equipped_hat);
+    fb.blit_sprite(
+        sheet,
+        0,
+        char_x + 8 + body_dx,
+        char_y + 3 + head_y_off,
+        Some(tod),
+    );
+}
+
+/// Phase 4C: Renders either the classic 8x8 wooden bobber or a crafted 12x12 custom
+/// bobber (`bobber_duck`, `bobber_lotus`, `bobber_lantern`) in both the Main Diorama
+/// and Bottom Taskbar Promenade. `bobber_lantern` glows warm full-bright at Evening/Night!
+pub fn draw_equipped_bobber(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    equipped_bobber: &str,
+    bobber_frame: usize,
+    bobber_x: i32,
+    bobber_y: i32,
+    tod: TimeOfDay,
+) {
+    match equipped_bobber {
+        "bobber_duck" | "bobber_lotus" => {
+            let sheet = assets.get(equipped_bobber);
+            fb.blit_sprite(
+                sheet,
+                bobber_frame % sheet.frames.max(1),
+                bobber_x - 2,
+                bobber_y - 3,
+                Some(tod),
+            );
+        }
+        "bobber_lantern" => {
+            let sheet = assets.get("bobber_lantern");
+            let glowing = matches!(tod, TimeOfDay::Evening | TimeOfDay::Night);
+            let tint = if glowing { None } else { Some(tod) };
+            fb.blit_sprite(
+                sheet,
+                bobber_frame % sheet.frames.max(1),
+                bobber_x - 2,
+                bobber_y - 3,
+                tint,
+            );
+            if glowing {
+                // Cozy golden reflection shimmer right beneath the floating lantern
+                fb.fill_rect(bobber_x + 1, bobber_y + 9, 6, 1, palette::AMBER_GOLD);
+                fb.fill_rect(bobber_x + 2, bobber_y + 10, 4, 1, palette::HONEY_GLOW);
+            }
+        }
+        _ => {
+            let sheet = assets.get("prop_bobber");
+            fb.blit_sprite(
+                sheet,
+                bobber_frame % sheet.frames.max(1),
+                bobber_x,
+                bobber_y,
+                Some(tod),
+            );
+        }
+    }
+}
+
+/// Phase 4C: Renders the equipped animated 16x16 Dock Decor prop (`decor_coffee`,
+/// `decor_bonsai`, `decor_windchime`) on the wooden pier planks in both Main Diorama
+/// and Bottom Taskbar Promenade.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_equipped_dock_decor(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    equipped_decor: &str,
+    dx: i32,
+    dy: i32,
+    t: f64,
+    wind: f64,
+    tod: TimeOfDay,
+) {
+    if equipped_decor.is_empty() || equipped_decor == "none" {
+        return;
+    }
+    let sheet = assets.get(equipped_decor);
+    let speed = match equipped_decor {
+        "decor_coffee" => 1.8,
+        "decor_windchime" => 2.2 * wind,
+        _ => 1.35 * wind,
+    };
+    let frame = ((t * speed) as usize) % sheet.frames.max(1);
+    fb.blit_sprite(sheet, frame, dx, dy, Some(tod));
+}
+

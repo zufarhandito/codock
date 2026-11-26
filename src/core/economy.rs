@@ -59,14 +59,14 @@ pub fn overflow_auto_sell_price_with_grade(item_id: &str, grade: u8, cfg: &GameC
     (((base as f64) * grade_multiplier(grade)).round() as u32).max(1)
 }
 
-/// Sell a single item at index from basket; returns earned coins if sold.
+/// Sell a single unlocked item at index from basket; returns earned coins if sold.
 pub fn sell_one(
     save: &mut SaveData,
     index: usize,
     featured_fish_id: &str,
     cfg: &GameConfig,
 ) -> Option<(BasketItem, u32)> {
-    if index >= save.basket.len() {
+    if index >= save.basket.len() || save.basket[index].locked {
         return None;
     }
     let item = save.basket.remove(index);
@@ -75,27 +75,35 @@ pub fn sell_one(
     Some((item, coins))
 }
 
-/// Sell all items currently in basket; returns (count_sold, total_coins).
+/// Sell all UNLOCKED items currently in basket (safely preserving locked trophies!).
+/// Returns (count_sold, total_coins).
 pub fn sell_all(
     save: &mut SaveData,
     featured_fish_id: &str,
     cfg: &GameConfig,
 ) -> (usize, u32) {
-    let count = save.basket.len();
-    if count == 0 {
+    if save.basket.is_empty() {
         return (0, 0);
     }
+    let mut kept = Vec::new();
+    let mut sold_count = 0usize;
     let mut total = 0u32;
     for item in save.basket.drain(..) {
-        total = total.saturating_add(sell_price_with_grade(
-            &item.item_id,
-            item.effective_grade(),
-            featured_fish_id,
-            cfg,
-        ));
+        if item.locked {
+            kept.push(item);
+        } else {
+            sold_count += 1;
+            total = total.saturating_add(sell_price_with_grade(
+                &item.item_id,
+                item.effective_grade(),
+                featured_fish_id,
+                cfg,
+            ));
+        }
     }
+    save.basket = kept;
     save.coins = save.coins.saturating_add(total);
-    (count, total)
+    (sold_count, total)
 }
 
 pub fn buy_worm_pack(save: &mut SaveData, cfg: &GameConfig) -> bool {

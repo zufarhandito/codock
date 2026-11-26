@@ -17,7 +17,8 @@
 | 06 | [Living River: Weather, River Frenzy & Clickable Si Kodock](06_living_river_weather_frenzy_and_frog.md) | Build 3 (Phase 3B) | Complete | `src/core/fishing.rs`, `src/core/state.rs`, `src/renderer/scene.rs`, `src/renderer/ui.rs` | `905292c` |
 | 07 | [Daily Fishing Orders & Gear Progression (Baits, Rods, Boats, Baskets)](07_daily_orders_and_gear_progression.md) | Build 3 (Phase 3B) | Complete | `src/core/economy.rs`, `src/core/config.rs`, `data/game_config.json`, `src/renderer/ui.rs` | `905292c` |
 | 08 | [4-Plane Reusable Translucent Depth Mist & Aerial Haze VFX](08_translucent_depth_mist_vfx.md) | Visual Polish | Complete | `src/renderer/mod.rs`, `src/renderer/scene.rs`, `scripts/art_fish_props.py` | `6e34f55` |
-| 09 | [Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign](09_magnetic_multi_edge_notch.md) | UX / Visual Upgrade | Complete | `src/core/dock.rs`, `src/renderer/notch_ui.rs`, `src/platform/windows.rs`, `scripts/art_foliage.py` | `a97a55e`, `9d4f08c`, *(current)* |
+| 09 | [Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign](09_magnetic_multi_edge_notch.md) | UX / Visual Upgrade | Complete | `src/core/dock.rs`, `src/renderer/notch_ui.rs`, `src/platform/windows.rs`, `scripts/art_foliage.py` | `a97a55e`, `9d4f08c`, `35033c3` |
+| 10 | [RPG Visual Grid Bag, Tackle Bench Crafting & Live Custom Diorama](10_rpg_bag_crafting_and_custom_diorama.md) | Phase 4 (4A+4B+4C) | Complete | `src/core/crafting.rs`, `src/core/state.rs`, `src/core/economy.rs`, `src/renderer/ui.rs`, `src/renderer/scene.rs`, `src/renderer/notch_ui.rs`, `scripts/art_crafting.py` | *(current)* |
 
 ---
 

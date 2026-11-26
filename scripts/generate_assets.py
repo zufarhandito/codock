@@ -81,6 +81,26 @@ from art_rods import (
     make_rod_cedar,
     make_rod_spirit,
 )
+from art_crafting import (
+    make_mat_driftwood,
+    make_mat_river_moss,
+    make_mat_glow_pebble,
+    make_mat_river_pearl,
+    make_mat_golden_scale,
+    make_charm_frog_bell,
+    make_charm_raindrop,
+    make_charm_golden_lure,
+    make_hat_straw,
+    make_hat_rainhood,
+    make_hat_bamboo,
+    make_hat_beanie,
+    make_bobber_duck,
+    make_bobber_lotus,
+    make_bobber_lantern,
+    make_decor_coffee,
+    make_decor_bonsai,
+    make_decor_windchime,
+)
 
 
 ASSET_BUILDERS = {
@@ -139,6 +159,25 @@ ASSET_BUILDERS = {
     "sprites/props/bait_moss_16x16.png": make_bait_moss,
     "sprites/props/bait_firefly_16x16.png": make_bait_firefly,
     "sprites/props/loot_bottle_16x16.png": make_loot_bottle,
+    # E2. Phase 4 Crafting Materials, Charms & Custom Diorama Cosmetics
+    "sprites/items/mat_driftwood_16x16.png": make_mat_driftwood,
+    "sprites/items/mat_river_moss_16x16.png": make_mat_river_moss,
+    "sprites/items/mat_glow_pebble_16x16.png": make_mat_glow_pebble,
+    "sprites/items/mat_river_pearl_16x16.png": make_mat_river_pearl,
+    "sprites/items/mat_golden_scale_16x16.png": make_mat_golden_scale,
+    "sprites/items/charm_frog_bell_16x16.png": make_charm_frog_bell,
+    "sprites/items/charm_raindrop_16x16.png": make_charm_raindrop,
+    "sprites/items/charm_golden_lure_16x16.png": make_charm_golden_lure,
+    "sprites/props/hat_straw_16x16.png": make_hat_straw,
+    "sprites/props/hat_rainhood_16x16.png": make_hat_rainhood,
+    "sprites/props/hat_bamboo_16x16.png": make_hat_bamboo,
+    "sprites/props/hat_beanie_16x16.png": make_hat_beanie,
+    "sprites/props/bobber_duck_12x12.png": make_bobber_duck,
+    "sprites/props/bobber_lotus_12x12.png": make_bobber_lotus,
+    "sprites/props/bobber_lantern_12x12.png": make_bobber_lantern,
+    "sprites/props/decor_coffee_16x16.png": make_decor_coffee,
+    "sprites/props/decor_bonsai_16x16.png": make_decor_bonsai,
+    "sprites/props/decor_windchime_16x16.png": make_decor_windchime,
     # F. VFX & Ambient Wildlife & Reusable Atmospheric Mist
     "sprites/vfx/vfx_splash_16x16.png": make_vfx_splash,
     "sprites/vfx/vfx_alert_8x12.png": make_vfx_alert,

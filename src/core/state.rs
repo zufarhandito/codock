@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::core::config::GameConfig;
+use crate::core::crafting::{self, CraftCategory, CraftOutput, GearCategory};
 use crate::core::dock::{DockEdge, DockState};
 use crate::core::economy;
 use crate::core::fishing::{CatchOutcome, FishingMachine};
@@ -121,8 +122,17 @@ pub enum FocusSubView {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarketSubView {
+    Bag,
+    Craft,
     Shop,
     Orders,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BagFilter {
+    Fish,
+    Mats,
+    Gear,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -162,12 +172,26 @@ fn default_auto_str() -> String {
     "auto".to_string()
 }
 
+fn default_none_str() -> String {
+    "none".to_string()
+}
+
+fn default_hat_str() -> String {
+    "hat_straw".to_string()
+}
+
+fn default_bobber_str() -> String {
+    "bobber_classic".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BasketItem {
     pub item_id: String,
     pub weight_g: u32,
     #[serde(default = "default_grade")]
     pub grade: u8,
+    #[serde(default)]
+    pub locked: bool,
 }
 
 impl BasketItem {
@@ -333,6 +357,24 @@ pub struct SaveData {
     /// Active Daily Fishing Orders (3 deterministic quests per day).
     #[serde(default)]
     pub daily_orders: Vec<DailyOrder>,
+    /// Phase 4B: Passive bonus crafting materials (`mat_driftwood`, `mat_river_moss`, etc.).
+    #[serde(default)]
+    pub materials: BTreeMap<String, u32>,
+    /// Phase 4B/4C: Unlocked charms, hats, custom bobbers, and dock decor IDs.
+    #[serde(default = "crafting::default_unlocked_gear")]
+    pub unlocked_gear: Vec<String>,
+    /// Equipped passive charm (`"none"` or `"charm_*"`).
+    #[serde(default = "default_none_str")]
+    pub equipped_charm: String,
+    /// Equipped Angler hat (`"hat_straw"` default or crafted `"hat_*"`).
+    #[serde(default = "default_hat_str")]
+    pub equipped_hat: String,
+    /// Equipped custom bobber (`"bobber_classic"` default or crafted `"bobber_*"`).
+    #[serde(default = "default_bobber_str")]
+    pub equipped_bobber: String,
+    /// Equipped wooden dock decor prop (`"none"` or crafted `"decor_*"`).
+    #[serde(default = "default_none_str")]
+    pub equipped_decor: String,
 }
 
 impl Default for SaveData {
@@ -372,6 +414,12 @@ impl Default for SaveData {
             frog_blessing_catches: 0,
             daily_orders_date: String::new(),
             daily_orders: Vec::new(),
+            materials: BTreeMap::new(),
+            unlocked_gear: crafting::default_unlocked_gear(),
+            equipped_charm: default_none_str(),
+            equipped_hat: default_hat_str(),
+            equipped_bobber: default_bobber_str(),
+            equipped_decor: default_none_str(),
         }
     }
 }
@@ -547,6 +595,7 @@ impl AmbientWildlife {
         dt: f64,
         fast_demo: bool,
         frenzy_active: bool,
+        frog_bell_active: bool,
         rng: &mut fastrand::Rng,
     ) {
         if let Some(ev) = &mut self.fish_jump {
@@ -606,9 +655,11 @@ impl AmbientWildlife {
                 };
             }
         } else {
-            self.frog_cooldown -= dt;
+            let frog_dt = if frog_bell_active { dt * 1.35 } else { dt };
+            self.frog_cooldown -= frog_dt;
             if self.frog_cooldown <= 0.0 {
-                if rng.f64() < 0.68 {
+                let visit_chance = if frog_bell_active { 0.85 } else { 0.68 };
+                if rng.f64() < visit_chance {
                     let spot = if rng.bool() {
                         FrogSpot::LeftBoulder
                     } else {
@@ -649,6 +700,13 @@ pub struct GameState {
     pub active_tab: ActiveTab,
     pub focus_sub_view: FocusSubView,
     pub market_sub_view: MarketSubView,
+    pub bag_filter: BagFilter,
+    pub bag_page: usize,
+    pub selected_mat_idx: usize,
+    pub selected_gear_idx: usize,
+    pub craft_filter: CraftCategory,
+    pub selected_recipe_idx: usize,
+    pub craft_scroll: usize,
     pub shop_bait_idx: usize,
     pub auto_weather: WeatherKind,
     pub weather_timer: f64,
@@ -686,6 +744,23 @@ impl GameState {
         save.settings.scale = save.settings.scale.clamp(1, 3);
         save.settings.sound_enabled = false; // Audio disabled for MVP
         save.boat_level = save.boat_level.clamp(1, 3);
+        for def_id in crafting::default_unlocked_gear() {
+            if !save.unlocked_gear.contains(&def_id) {
+                save.unlocked_gear.push(def_id);
+            }
+        }
+        if save.equipped_hat.is_empty() {
+            save.equipped_hat = "hat_straw".to_string();
+        }
+        if save.equipped_bobber.is_empty() {
+            save.equipped_bobber = "bobber_classic".to_string();
+        }
+        if save.equipped_charm.is_empty() {
+            save.equipped_charm = "none".to_string();
+        }
+        if save.equipped_decor.is_empty() {
+            save.equipped_decor = "none".to_string();
+        }
         let timer = FocusTimer::new(
             save.settings.focus_minutes,
             save.settings.break_minutes,
@@ -714,7 +789,14 @@ impl GameState {
             ui_mode: UiMode::Minimized,
             active_tab: ActiveTab::FocusTasks,
             focus_sub_view: FocusSubView::Tasks,
-            market_sub_view: MarketSubView::Shop,
+            market_sub_view: MarketSubView::Bag,
+            bag_filter: BagFilter::Fish,
+            bag_page: 0,
+            selected_mat_idx: 0,
+            selected_gear_idx: 0,
+            craft_filter: CraftCategory::Bait,
+            selected_recipe_idx: 0,
+            craft_scroll: 0,
             shop_bait_idx: 0,
             auto_weather: WeatherKind::Sunny,
             weather_timer,
@@ -834,7 +916,16 @@ impl GameState {
         } else {
             0.0
         };
-        self.timer.focus_luck_bonus() + rod.base_luck + boat.base_luck + frenzy + frog
+        let rain_charm = if self.save.equipped_charm == "charm_raindrop"
+            && matches!(
+                self.effective_weather(),
+                WeatherKind::CozyRain | WeatherKind::Misty
+            ) {
+            0.12
+        } else {
+            0.0
+        };
+        self.timer.focus_luck_bonus() + rod.base_luck + boat.base_luck + frenzy + frog + rain_charm
     }
 
     pub fn cycle_shop_bait(&mut self, delta: i32) {
@@ -857,17 +948,203 @@ impl GameState {
                 "bait_star" => "Star",
                 _ => "Worm",
             };
+            self.add_material("mat_river_pearl", 1);
             self.external_sparkle_timer = 2.0;
-            self.set_toast(format!("Order done! +{}C +{} {}", coins, bait_qty, bait_name));
+            self.set_toast(format!(
+                "Order! +{}C +{} {} +1 Pearl",
+                coins, bait_qty, bait_name
+            ));
             self.dirty_save = true;
             return true;
         }
         false
     }
 
+    // -------------------------------------------------------------------------
+    // Phase 4: Materials, Trophy Lock, Tackle Bench Crafting & Live Gear Equip
+    // -------------------------------------------------------------------------
+
+    pub fn material_count(&self, mat_id: &str) -> u32 {
+        *self.save.materials.get(mat_id).unwrap_or(&0)
+    }
+
+    pub fn add_material(&mut self, mat_id: &str, qty: u32) {
+        if qty == 0 {
+            return;
+        }
+        let entry = self.save.materials.entry(mat_id.to_string()).or_insert(0);
+        *entry = entry.saturating_add(qty);
+    }
+
+    pub fn is_gear_unlocked(&self, gear_id: &str) -> bool {
+        self.save.unlocked_gear.iter().any(|id| id == gear_id)
+    }
+
+    pub fn is_gear_equipped(&self, gear_id: &str) -> bool {
+        self.save.equipped_charm == gear_id
+            || self.save.equipped_hat == gear_id
+            || self.save.equipped_bobber == gear_id
+            || self.save.equipped_decor == gear_id
+    }
+
+    pub fn unlocked_gear_list(&self) -> Vec<&'static crafting::GearItemDef> {
+        crafting::GEAR_ITEMS
+            .iter()
+            .filter(|g| self.is_gear_unlocked(g.id))
+            .collect()
+    }
+
+    pub fn toggle_lock_selected_fish(&mut self) -> bool {
+        let info = if let Some(item) = self.save.basket.get_mut(self.selected_basket_idx) {
+            item.locked = !item.locked;
+            Some((item.item_id.clone(), item.locked))
+        } else {
+            None
+        };
+        if let Some((item_id, locked)) = info {
+            let name = self.item_display_name(&item_id).to_string();
+            if locked {
+                self.set_toast(format!("Locked {} (safe from Sell All)", name));
+            } else {
+                self.set_toast(format!("Unlocked {}", name));
+            }
+            self.dirty_save = true;
+            return true;
+        }
+        false
+    }
+
+    pub fn unlocked_sell_summary(&self) -> (usize, u32) {
+        let mut count = 0usize;
+        let mut total = 0u32;
+        for item in &self.save.basket {
+            if !item.locked {
+                count += 1;
+                total = total.saturating_add(economy::sell_price_with_grade(
+                    &item.item_id,
+                    item.effective_grade(),
+                    &self.featured_fish_id,
+                    &self.cfg,
+                ));
+            }
+        }
+        (count, total)
+    }
+
+    pub fn can_craft(&self, recipe_id: &str) -> bool {
+        let Some(rcp) = crafting::find_recipe(recipe_id) else {
+            return false;
+        };
+        if let CraftOutput::Gear { gear_id } = rcp.output {
+            if self.is_gear_unlocked(gear_id) {
+                return false;
+            }
+        }
+        rcp.ingredients
+            .iter()
+            .all(|(mat_id, need)| self.material_count(mat_id) >= *need)
+    }
+
+    pub fn any_craftable_recipe(&self) -> bool {
+        crafting::CRAFT_RECIPES
+            .iter()
+            .any(|r| self.can_craft(r.id))
+    }
+
+    pub fn craft_recipe(&mut self, recipe_id: &str) -> bool {
+        let Some(rcp) = crafting::find_recipe(recipe_id) else {
+            return false;
+        };
+        if !self.can_craft(recipe_id) {
+            return false;
+        }
+        for (mat_id, need) in rcp.ingredients {
+            if let Some(entry) = self.save.materials.get_mut(*mat_id) {
+                *entry = entry.saturating_sub(*need);
+                if *entry == 0 {
+                    self.save.materials.remove(*mat_id);
+                }
+            }
+        }
+        match rcp.output {
+            CraftOutput::Bait { bait_id, qty } => {
+                *self.save.bait_counts.entry(bait_id.to_string()).or_insert(0) += qty;
+                self.external_sparkle_timer = 1.6;
+                self.set_toast(format!("Crafted {}!", rcp.name(self.locale)));
+            }
+            CraftOutput::Gear { gear_id } => {
+                if !self.is_gear_unlocked(gear_id) {
+                    self.save.unlocked_gear.push(gear_id.to_string());
+                }
+                // Auto-equip newly crafted style/charm so the user sees it LIVE right away!
+                self.equip_gear_internal(gear_id);
+                self.external_sparkle_timer = 2.0;
+                self.set_toast(format!("Crafted & Equipped {}!", rcp.name(self.locale)));
+            }
+        }
+        self.dirty_save = true;
+        true
+    }
+
+    fn equip_gear_internal(&mut self, gear_id: &str) {
+        if let Some(def) = crafting::find_gear(gear_id) {
+            match def.category {
+                GearCategory::Charm => self.save.equipped_charm = gear_id.to_string(),
+                GearCategory::Hat => self.save.equipped_hat = gear_id.to_string(),
+                GearCategory::Bobber => self.save.equipped_bobber = gear_id.to_string(),
+                GearCategory::Decor => self.save.equipped_decor = gear_id.to_string(),
+            }
+        }
+    }
+
+    pub fn equip_or_toggle_gear(&mut self, gear_id: &str) -> bool {
+        let Some(def) = crafting::find_gear(gear_id) else {
+            return false;
+        };
+        if !self.is_gear_unlocked(gear_id) {
+            return false;
+        }
+        let already = self.is_gear_equipped(gear_id);
+        match def.category {
+            GearCategory::Charm => {
+                if already {
+                    self.save.equipped_charm = "none".to_string();
+                    self.set_toast(format!("Removed {}", def.name(self.locale)));
+                } else {
+                    self.save.equipped_charm = gear_id.to_string();
+                    self.set_toast(format!("Equipped {}", def.name(self.locale)));
+                }
+            }
+            GearCategory::Decor => {
+                if already {
+                    self.save.equipped_decor = "none".to_string();
+                    self.set_toast(format!("Removed {}", def.name(self.locale)));
+                } else {
+                    self.save.equipped_decor = gear_id.to_string();
+                    self.set_toast(format!("Placed {} on dock!", def.name(self.locale)));
+                }
+            }
+            GearCategory::Hat => {
+                self.save.equipped_hat = gear_id.to_string();
+                self.set_toast(format!("Wearing {}!", def.name(self.locale)));
+            }
+            GearCategory::Bobber => {
+                self.save.equipped_bobber = gear_id.to_string();
+                self.set_toast(format!("Using {}!", def.name(self.locale)));
+            }
+        }
+        self.dirty_save = true;
+        true
+    }
+
     /// Click Si Kodock while perched (or hopping along the Bottom Taskbar Promenade!)
-    /// to receive +15% Luck for the next 3 catches & +5C!
+    /// to receive +15% Luck for the next 3 catches (4 catches with Frog Bell!) & +5C!
     pub fn click_frog(&mut self) -> bool {
+        let bless_catches: u8 = if self.save.equipped_charm == "charm_frog_bell" {
+            4
+        } else {
+            3
+        };
         if self.dock.is_bottom_promenade_active(
             self.save.settings.dock_edge,
             self.save.settings.notch_auto_hide,
@@ -876,11 +1153,11 @@ impl GameState {
             let pw = self.dock.promenade_logical_w;
             let granted = self.dock.taskbar_frog.on_pet(pw);
             if granted {
-                self.save.frog_blessing_catches = 3;
+                self.save.frog_blessing_catches = bless_catches;
                 self.save.coins = self.save.coins.saturating_add(5);
                 self.save.stats.frog_blessings = self.save.stats.frog_blessings.saturating_add(1);
                 self.external_sparkle_timer = 2.2;
-                self.set_toast("Si Kodock! +15% Luck(3x) +5C");
+                self.set_toast(format!("Si Kodock! +15% Luck({}x) +5C", bless_catches));
                 self.dirty_save = true;
             }
             return true;
@@ -896,11 +1173,11 @@ impl GameState {
         if frog.elapsed < frog.sit_duration {
             frog.elapsed = frog.sit_duration;
         }
-        self.save.frog_blessing_catches = 3;
+        self.save.frog_blessing_catches = bless_catches;
         self.save.coins = self.save.coins.saturating_add(5);
         self.save.stats.frog_blessings = self.save.stats.frog_blessings.saturating_add(1);
         self.external_sparkle_timer = 2.2;
-        self.set_toast("Si Kodock! +15% Luck(3x) +5C");
+        self.set_toast(format!("Si Kodock! +15% Luck({}x) +5C", bless_catches));
         self.dirty_save = true;
         true
     }
@@ -1401,12 +1678,34 @@ impl GameState {
             &self.featured_fish_id,
             &self.cfg,
         );
+        // Phase 4B: Passive bonus crafting material drop (never replaces the fish!)
+        let weather_now = self.effective_weather();
+        let tod_now = self.current_time_of_day();
+        let mat_drop = crafting::roll_catch_material_drop(
+            weather_now,
+            tod_now,
+            outcome.grade,
+            &outcome.rarity,
+            self.is_frenzy_active(),
+            &mut self.rng,
+        );
+        let mat_suffix = if let Some((mat_id, qty)) = mat_drop {
+            self.add_material(mat_id, qty);
+            let mname = crafting::find_material(mat_id)
+                .map(|m| m.name(self.locale))
+                .unwrap_or(mat_id);
+            format!(" +{} {}", qty, mname)
+        } else {
+            String::new()
+        };
+
         let cap = self.basket_capacity();
         if self.save.basket.len() < cap {
             self.save.basket.push(BasketItem {
                 item_id: outcome.item_id.clone(),
                 weight_g: outcome.weight_g,
                 grade: outcome.grade.clamp(1, 3),
+                locked: false,
             });
             let notch_title = if outcome.rarity == "Bonus" {
                 item_name.clone()
@@ -1437,7 +1736,10 @@ impl GameState {
                 if outcome.bonus_star_bait {
                     format!("HOOK! {} {} +{}C +1*", item_name, stars, outcome.bonus_coins)
                 } else {
-                    format!("HOOK! {} {} +{}C", item_name, stars, outcome.bonus_coins)
+                    format!(
+                        "HOOK! {} {} +{}C{}",
+                        item_name, stars, outcome.bonus_coins, mat_suffix
+                    )
                 }
             } else if order_done {
                 format!("ORDER READY! {} {}", item_name, stars)
@@ -1445,6 +1747,8 @@ impl GameState {
                 format!("NEW! {} {} ({}g)", item_name, stars, outcome.weight_g)
             } else if is_new_record {
                 format!("REC! {} {} ({}g)", item_name, stars, outcome.weight_g)
+            } else if !mat_suffix.is_empty() {
+                format!("{} {}{}", item_name, stars, mat_suffix)
             } else {
                 format!("{} {} ({}g)", item_name, stars, outcome.weight_g)
             };
@@ -1464,7 +1768,7 @@ impl GameState {
                 outcome.grade,
                 outcome.perfect_hook,
             );
-            self.set_toast(format!("Basket full! Auto-sold +{}C", coins));
+            self.set_toast(format!("Basket full! Auto-sold +{}C{}", coins, mat_suffix));
         }
         self.dirty_save = true;
     }
@@ -1537,6 +1841,13 @@ impl GameState {
                         .entry(self.today_date.clone())
                         .or_insert(0) += 1;
 
+                    // Guaranteed passive bonus crafting material drop on Focus completion!
+                    let (fmat_id, fmat_qty) = crafting::roll_focus_material_drop(&mut self.rng);
+                    self.add_material(fmat_id, fmat_qty);
+                    let fmat_name = crafting::find_material(fmat_id)
+                        .map(|m| m.name(self.locale))
+                        .unwrap_or(fmat_id);
+
                     // Calendar-linked Focus Block bonus: Almanac Stamp + +1 Star Bait + +15C (once per event)
                     if let Some(ev_id) = linked_event_id {
                         if !self.save.rewarded_focus_events.contains(&ev_id) {
@@ -1548,12 +1859,21 @@ impl GameState {
                                 .or_insert(0) += 1;
                             self.save.coins = self.save.coins.saturating_add(15);
                             self.external_sparkle_timer = 2.6;
-                            self.set_toast("Focus Block done! +1 Star, +15C +Stamp");
+                            self.set_toast(format!(
+                                "Focus Block! +1* +15C +{} {}",
+                                fmat_qty, fmat_name
+                            ));
                         } else {
-                            self.set_toast(format!("Focus done! +{}C Break time", bonus_coins));
+                            self.set_toast(format!(
+                                "Focus done! +{}C +{} {}",
+                                bonus_coins, fmat_qty, fmat_name
+                            ));
                         }
                     } else {
-                        self.set_toast(format!("Focus done! +{}C Break time", bonus_coins));
+                        self.set_toast(format!(
+                            "Focus done! +{}C +{} {}",
+                            bonus_coins, fmat_qty, fmat_name
+                        ));
                     }
                     self.save.updated_at = Utc::now().timestamp();
                     self.dirty_save = true;
@@ -1589,8 +1909,18 @@ impl GameState {
         let boat = self.cfg.boat_for_level(self.save.boat_level).clone();
         let weather = self.effective_weather();
         let frenzy_speed = if self.is_frenzy_active() { 1.50 } else { 1.0 };
-        let total_speed_mult =
-            rod.speed_multiplier * boat.speed_multiplier * weather.speed_multiplier() * frenzy_speed;
+        let rain_charm_speed = if self.save.equipped_charm == "charm_raindrop"
+            && matches!(weather, WeatherKind::CozyRain | WeatherKind::Misty)
+        {
+            1.15
+        } else {
+            1.0
+        };
+        let total_speed_mult = rod.speed_multiplier
+            * boat.speed_multiplier
+            * weather.speed_multiplier()
+            * frenzy_speed
+            * rain_charm_speed;
 
         let worm_avail =
             self.save.equipped_bait == "bait_worm" && self.bait_count("bait_worm") > 0;
@@ -1608,7 +1938,13 @@ impl GameState {
         } else {
             0.0
         };
+        let lure_charm_weight = if self.save.equipped_charm == "charm_golden_lure" {
+            0.10
+        } else {
+            0.0
+        };
         let weight_bonus = boat.weight_bonus
+            + lure_charm_weight
             + if moss_avail {
                 self.cfg.bait_moss_weight_bonus
             } else {
@@ -1637,8 +1973,14 @@ impl GameState {
         }
 
         // Tick chance-based ambient river wildlife (jumping fish + mascot frog "Si Kodock")
-        self.wildlife
-            .tick(dt, self.timer.fast_demo, self.is_frenzy_active(), &mut self.rng);
+        let frog_bell = self.save.equipped_charm == "charm_frog_bell";
+        self.wildlife.tick(
+            dt,
+            self.timer.fast_demo,
+            self.is_frenzy_active(),
+            frog_bell,
+            &mut self.rng,
+        );
 
         // Tick Magnetic Multi-Edge Notch & Dock animations (incl. Full-Taskbar Frog AI)
         self.dock.tick(
