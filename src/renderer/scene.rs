@@ -86,16 +86,88 @@ pub fn render_diorama(
         }
     }
 
+    // Reusable atmospheric mist assets (used across 4 parallax depth planes in Misty weather)
+    let is_misty = weather == WeatherKind::Misty;
+    let mist_tall = assets.get("fx_mist_bank_tall");
+    let mist_low = assets.get("fx_mist_bank_low");
+    let mist_wisp = assets.get("fx_mist_wisp_near");
+    let mist_f0 = ((t * 0.7) as usize) % mist_tall.frames.max(1);
+    let mist_f1 = (((t * 0.6) as usize) + 1) % mist_low.frames.max(1);
+    let mist_d1 = ((t * 0.22).sin() * 4.0).round() as i32;
+    let mist_d2 = ((t * 0.30 + 1.4).sin() * 5.0).round() as i32;
+    let mist_d3 = ((t * 0.38 + 2.7).sin() * 6.0).round() as i32;
+    let mist_d4 = ((t * 0.48 + 4.1).sin() * 7.0).round() as i32;
+
     // -------------------------------------------------------------------------
     // Layer 1 — Craggy Rocky Cliff Mountains & Off-Center Gorge (180x44 at (0, 14))
     // -------------------------------------------------------------------------
-    fb.blit_sprite(
-        assets.get("scenery_river_mountains"),
-        0,
-        ox,
-        oy + 14,
-        Some(tod),
-    );
+    if is_misty {
+        fb.blit_sprite_aerial_haze(
+            assets.get("scenery_river_mountains"),
+            0,
+            ox,
+            oy + 14,
+            tod,
+            1.08,
+        );
+        // Mist Plane 1 — Far valley & mountain foothill blanket (BEHIND forest & riverbank!)
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f1,
+            ox + 54 - mist_d1,
+            oy + 21,
+            0.68,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_tall,
+            mist_f0,
+            ox + 18 + mist_d1,
+            oy + 27,
+            0.92,
+            tod,
+            false,
+            true,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_tall,
+            mist_f1,
+            ox + 78 - mist_d1,
+            oy + 25,
+            0.88,
+            tod,
+            true,
+            true,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f0,
+            ox + 40 + mist_d1,
+            oy + 35,
+            0.95,
+            tod,
+            false,
+            true,
+            ox,
+            oy,
+        );
+    } else {
+        fb.blit_sprite(
+            assets.get("scenery_river_mountains"),
+            0,
+            ox,
+            oy + 14,
+            Some(tod),
+        );
+    }
 
     // -------------------------------------------------------------------------
     // Layer 2 — Organic Midground Riverbanks & Off-Center Winding Gorge (180x90)
@@ -128,17 +200,60 @@ pub fn render_diorama(
     let bush_a_f = ((t * 1.3 * wind) as usize) % bush_sheet.frames.max(1);
     let bush_b_f = (((t * 1.15 * wind) as usize) + 1) % bush_sheet.frames.max(1);
 
-    // Left dense lush forest framing left cliff & river gorge
-    fb.blit_sprite(pine_sheet, left_pine_f, ox + 14, oy + 11, Some(tod));
+    // Layer 3a — Back pine conifers (softly veiled in deep forest fog when Misty!)
+    if is_misty {
+        fb.blit_sprite_aerial_haze(pine_sheet, left_pine_f, ox + 14, oy + 11, tod, 0.38);
+        fb.blit_sprite_aerial_haze(pine_sheet, right_pine_f, ox + 119, oy + 15, tod, 0.38);
+
+        // Mist Plane 2 — Mid-forest translucent veil between back pines & front trees/reeds
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f0,
+            ox + 2 + mist_d2,
+            oy + 34,
+            0.68,
+            tod,
+            false,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f1,
+            ox + 86 - mist_d2,
+            oy + 33,
+            0.66,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_wisp,
+            mist_f0,
+            ox + 126 + mist_d2,
+            oy + 36,
+            0.62,
+            tod,
+            false,
+            false,
+            ox,
+            oy,
+        );
+    } else {
+        fb.blit_sprite(pine_sheet, left_pine_f, ox + 14, oy + 11, Some(tod));
+        fb.blit_sprite(pine_sheet, right_pine_f, ox + 119, oy + 15, Some(tod));
+    }
+
+    // Layer 3b — Front lush trees, bamboo, shrubs & reeds (crisp silhouette in front of forest fog!)
     fb.blit_sprite(tree_sheet, left_tree_f, ox + 1, oy + 17, Some(tod));
     fb.blit_sprite(bush_sheet, bush_a_f, ox + 18, oy + 41, Some(tod));
     fb.blit_sprite(reeds_sheet, left_reeds_f, ox + 25, oy + 35, Some(tod));
 
-    // Center-right & far-right lush forest carpeting base of craggy cliffs & framing dock
-    // (All top tips stay cleanly below Peek Mode clock/buttons at y=2..14!)
     fb.blit_sprite(bush_sheet, bush_b_f, ox + 85, oy + 40, Some(tod));
     fb.blit_sprite(reeds_sheet, mid_reeds_f, ox + 99, oy + 35, Some(tod));
-    fb.blit_sprite(pine_sheet, right_pine_f, ox + 119, oy + 15, Some(tod));
     fb.blit_sprite(bamboo_sheet, bamboo_f, ox + 135, oy + 14, Some(tod));
     fb.blit_sprite(tree_sheet, right_tree_f, ox + 146, oy + 19, Some(tod));
     fb.blit_sprite(reeds_sheet, right_reeds_f, ox + 113, oy + 35, Some(tod));
@@ -258,31 +373,69 @@ pub fn render_diorama(
         }
     }
 
-    if weather == WeatherKind::Misty {
-        // Soft dithered 1px pixel mist wisps drifting gently over the gorge & water
-        let mist_bands: [(i32, i32, i32, f64); 4] = [
-            (28, 43, 22, 0.0),
-            (72, 49, 26, 1.4),
-            (16, 61, 20, 2.7),
-            (96, 58, 24, 4.1),
-        ];
-        for (bx, by, len, ph) in mist_bands {
-            let drift = ((t * 3.5 + ph).sin() * 7.0).round() as i32;
-            for dx in (0..len).step_by(2) {
-                let px = ox + bx + drift + dx;
-                if px >= ox + 8 && px < ox + 168 {
-                    let col = if (dx % 4) == 0 {
-                        palette::CREAM_PAPER
-                    } else {
-                        palette::WATER_FOAM
-                    };
-                    fb.put_pixel(px, oy + by, col);
-                    if dx > 2 && dx + 2 < len && (dx % 4) == 2 {
-                        fb.put_pixel(px, oy + by + 1, palette::WATER_FOAM);
-                    }
-                }
-            }
-        }
+    if is_misty {
+        // Mist Plane 3 — Wide rolling river-corridor fog hugging reeds & river surface
+        // (BEHIND boat, angler, and wooden dock for rich 3D depth separation!)
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f0,
+            ox + mist_d3,
+            oy + 44,
+            0.78,
+            tod,
+            false,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f1,
+            ox + 58 - mist_d3,
+            oy + 45,
+            0.82,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f0,
+            ox + 108 + mist_d3,
+            oy + 44,
+            0.74,
+            tod,
+            false,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f1,
+            ox + 22 - mist_d3,
+            oy + 54,
+            0.58,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f0,
+            ox + 92 + mist_d3,
+            oy + 55,
+            0.55,
+            tod,
+            false,
+            false,
+            ox,
+            oy,
+        );
     }
 
     // -------------------------------------------------------------------------
@@ -462,6 +615,59 @@ pub fn render_diorama(
         fb.blit_sprite(lantern_sheet, lf, ox + 152, oy + 28, None);
     } else {
         fb.blit_sprite(lantern_sheet, 0, ox + 152, oy + 28, Some(tod));
+    }
+
+    // Mist Plane 4 — Silky low-lying foreground mist ribbons gliding smoothly across
+    // the lower river surface & pier pilings (translucent so wood & lantern glow show through!)
+    if is_misty {
+        fb.blit_mist_translucent(
+            mist_wisp,
+            mist_f0,
+            ox + 2 + mist_d4,
+            oy + 65,
+            0.52,
+            tod,
+            false,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_wisp,
+            mist_f1,
+            ox + 48 - mist_d4,
+            oy + 72,
+            0.45,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f0,
+            ox + 88 + mist_d4,
+            oy + 69,
+            0.48,
+            tod,
+            false,
+            false,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_wisp,
+            mist_f1,
+            ox + 134 - mist_d4,
+            oy + 73,
+            0.46,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
     }
 
     // -------------------------------------------------------------------------

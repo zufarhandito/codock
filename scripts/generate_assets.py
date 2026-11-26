@@ -42,6 +42,9 @@ from art_fish_props import (
     make_fx_firefly,
     make_fx_raindrop,
     make_fx_leaf,
+    make_fx_mist_bank_tall,
+    make_fx_mist_bank_low,
+    make_fx_mist_wisp_near,
     make_ui_panel_9slice,
     make_ui_icons,
 )
@@ -126,7 +129,7 @@ ASSET_BUILDERS = {
     "sprites/props/bait_moss_16x16.png": make_bait_moss,
     "sprites/props/bait_firefly_16x16.png": make_bait_firefly,
     "sprites/props/loot_bottle_16x16.png": make_loot_bottle,
-    # F. VFX & Ambient Wildlife
+    # F. VFX & Ambient Wildlife & Reusable Atmospheric Mist
     "sprites/vfx/vfx_splash_16x16.png": make_vfx_splash,
     "sprites/vfx/vfx_alert_8x12.png": make_vfx_alert,
     "sprites/vfx/vfx_sparkle_12x12.png": make_vfx_sparkle,
@@ -135,6 +138,9 @@ ASSET_BUILDERS = {
     "sprites/vfx/fx_leaf_6x6.png": make_fx_leaf,
     "sprites/vfx/fx_fish_jump_16x16.png": make_fx_fish_jump,
     "sprites/vfx/fx_frog_16x16.png": make_fx_frog,
+    "sprites/vfx/fx_mist_bank_tall_76x30.png": make_fx_mist_bank_tall,
+    "sprites/vfx/fx_mist_bank_low_88x20.png": make_fx_mist_bank_low,
+    "sprites/vfx/fx_mist_wisp_near_52x14.png": make_fx_mist_wisp_near,
     # G. UI Kit
     "ui/ui_panel_9slice_24x24.png": make_ui_panel_9slice,
     "ui/ui_icons_12x12.png": make_ui_icons,

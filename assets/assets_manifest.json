@@ -422,6 +422,30 @@
       "fps": 6,
       "category": "vfx"
     },
+    "fx_mist_bank_tall": {
+      "path": "sprites/vfx/fx_mist_bank_tall_76x30.png",
+      "frame_width": 76,
+      "frame_height": 30,
+      "frames": 2,
+      "fps": 1,
+      "category": "vfx"
+    },
+    "fx_mist_bank_low": {
+      "path": "sprites/vfx/fx_mist_bank_low_88x20.png",
+      "frame_width": 88,
+      "frame_height": 20,
+      "frames": 2,
+      "fps": 1,
+      "category": "vfx"
+    },
+    "fx_mist_wisp_near": {
+      "path": "sprites/vfx/fx_mist_wisp_near_52x14.png",
+      "frame_width": 52,
+      "frame_height": 14,
+      "frames": 2,
+      "fps": 1,
+      "category": "vfx"
+    },
     "ui_panel_9slice": {
       "path": "ui/ui_panel_9slice_24x24.png",
       "frame_width": 24,

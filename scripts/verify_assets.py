@@ -65,6 +65,9 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/vfx/fx_leaf_6x6.png": (12, 6),
     "sprites/vfx/fx_fish_jump_16x16.png": (96, 16),
     "sprites/vfx/fx_frog_16x16.png": (96, 16),
+    "sprites/vfx/fx_mist_bank_tall_76x30.png": (152, 30),
+    "sprites/vfx/fx_mist_bank_low_88x20.png": (176, 20),
+    "sprites/vfx/fx_mist_wisp_near_52x14.png": (104, 14),
     "ui/ui_panel_9slice_24x24.png": (24, 24),
     "ui/ui_icons_12x12.png": (96, 12),
 }

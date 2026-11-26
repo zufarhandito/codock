@@ -176,6 +176,41 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.frenzy_timer = 0.0;
     state.wildlife.frog = None;
 
+    // 1d. 4-Plane Smooth Translucent Depth Mist Previews (Morning/Day + Night!)
+    let prev_tod_m = state.save.settings.time_mode.clone();
+    let prev_wthr_m = state.save.settings.weather_mode.clone();
+    let prev_boat_m = state.save.boat_level;
+    let prev_rod_m = state.save.rod_level;
+    state.save.settings.weather_mode = "misty".to_string();
+    state.wildlife.frog = Some(core::state::FrogEvent {
+        spot: core::state::FrogSpot::RightDock,
+        elapsed: 0.9,
+        sit_duration: 2.8,
+        crouch_duration: 0.28,
+        jump_duration: 0.62,
+        splash_duration: 0.30,
+        blessed: false,
+    });
+
+    state.save.settings.time_mode = "morning".to_string();
+    state.save.boat_level = 2;
+    state.save.rod_level = 4;
+    state.anim_time = 0.0;
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_misty_day_2x.png"));
+
+    state.save.settings.time_mode = "night".to_string();
+    state.save.boat_level = 3;
+    state.save.rod_level = 5;
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_misty_night_2x.png"));
+
+    state.save.settings.time_mode = prev_tod_m;
+    state.save.settings.weather_mode = prev_wthr_m;
+    state.save.boat_level = prev_boat_m;
+    state.save.rod_level = prev_rod_m;
+    state.wildlife.frog = None;
+
     // 2. Expanded Tab 1 (Focus & Local Tasks)
     state.ui_mode = UiMode::Expanded;
     state.active_tab = ActiveTab::FocusTasks;
@@ -448,13 +483,13 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            54,
-            "All 54 modular sprites (12 fish + 5 rods + 3 boats + 4 baits + scenery + wildlife + UI) must load"
+            57,
+            "All 57 modular sprites (12 fish + 5 rods + 3 boats + 4 baits + 3 reusable mist + scenery + wildlife + UI) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
         let cfg = GameConfig::load(&root);
-        let state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
         let mut fb = Framebuffer::new(180, 90);
         let mut hits = Vec::new();
         ui::render_app(&mut fb, &bank, &state, &mut hits);
@@ -464,6 +499,18 @@ mod tests {
         assert!(!fb.hit_test_scaled(358, 140, 2), "Far-right outer edge must remain transparent");
         assert!(fb.hit_test_scaled(80, 140, 2), "Solid water pixel must capture clicks");
         assert!(fb.hit_test_scaled(180, 174, 2), "Progress bar must capture clicks");
+
+        // Verify 4-plane translucent Misty rendering strictly preserves binary window alpha (0 or 255)
+        state.save.settings.weather_mode = "misty".to_string();
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(
+                chunk[3] == 0 || chunk[3] == 255,
+                "Misty rendering must preserve strict binary window alpha (0 or 255), got {}",
+                chunk[3]
+            );
+        }
+        assert!(!fb.hit_test_scaled(10, 10, 2), "Misty sky corner must remain click-through");
     }
 
     // =========================================================================

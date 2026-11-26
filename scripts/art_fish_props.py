@@ -1065,3 +1065,143 @@ def make_ui_icons() -> Canvas:
         c.blit_grid(g)
         frames.append(c)
     return assemble_strip(frames)
+
+
+# =============================================================================
+# H. REUSABLE ATMOSPHERIC MIST ASSETS (Strict Cozy Riverbank 24, Hard Alpha)
+# Encodes 4 smooth density tiers using palette colors:
+#   denim_cozy (soft veil) -> river_shallow (mid) -> water_foam (dense) -> cream_paper (core)
+# =============================================================================
+
+def make_fx_mist_bank_tall() -> Canvas:
+    """2 frames (152x30 px): Wide billowing valley/mountain mist bank for far depth planes."""
+    import math
+
+    w, h = 76, 30
+    frames: List[Canvas] = []
+    for phase in (0, 1):
+        c = Canvas(w, h)
+        s = 2.5 if phase == 1 else 0.0
+        lobes = [
+            (14.0 + s, 19.0, 13.0, 7.5),
+            (27.0 + s * 0.6, 14.0, 16.0, 9.8),
+            (43.0 - s * 0.7, 12.0, 17.5, 10.5),
+            (58.0 - s, 16.0, 14.5, 8.2),
+            (38.0, 21.0, 31.0, 7.8),
+        ]
+        for y in range(h):
+            wave = math.sin(y * 0.75 + phase * 1.4) * 0.07
+            for x in range(w):
+                d = 0.0
+                for cx, cy, rx, ry in lobes:
+                    dx = (x - cx) / rx
+                    dy = (y - cy) / ry
+                    v = 1.0 - (dx * dx + dy * dy)
+                    if v > 0.0:
+                        d += v * 0.88
+                edge_x = min(x, w - 1 - x) / (10.0 + math.sin(y * 0.6) * 2.5)
+                if edge_x < 1.0:
+                    d *= max(0.0, edge_x)
+                if y > h - 6:
+                    d *= (h - y) / 6.0
+                d += wave
+                if d <= 0.16:
+                    continue
+                v_pos = y / float(h)
+                if d > 1.05 and v_pos < 0.52:
+                    c.put(x, y, "cream_paper")
+                elif d > 0.66:
+                    c.put(x, y, "water_foam")
+                elif d > 0.38:
+                    c.put(x, y, "river_shallow")
+                else:
+                    c.put(x, y, "denim_cozy")
+        frames.append(c)
+    return assemble_strip(frames)
+
+
+def make_fx_mist_bank_low() -> Canvas:
+    """2 frames (176x20 px): Layered river-corridor & forest-depth rolling fog sheet."""
+    import math
+
+    w, h = 88, 20
+    frames: List[Canvas] = []
+    for phase in (0, 1):
+        c = Canvas(w, h)
+        s = 3.0 if phase == 1 else 0.0
+        lobes = [
+            (16.0 + s, 11.0, 16.0, 5.8),
+            (35.0 - s * 0.5, 9.0, 20.0, 6.8),
+            (55.0 + s * 0.6, 10.0, 20.0, 6.4),
+            (72.0 - s, 12.0, 14.0, 5.2),
+            (44.0, 13.0, 38.0, 5.0),
+        ]
+        for y in range(h):
+            band = math.sin(y * 1.05 + phase * 1.2) * 0.09
+            for x in range(w):
+                d = 0.0
+                for cx, cy, rx, ry in lobes:
+                    dx = (x - cx) / rx
+                    dy = (y - cy) / ry
+                    v = 1.0 - (dx * dx + dy * dy)
+                    if v > 0.0:
+                        d += v * 0.85
+                edge_x = min(x, w - 1 - x) / (12.0 + math.cos(y * 0.7) * 3.0)
+                if edge_x < 1.0:
+                    d *= max(0.0, edge_x)
+                if y > h - 5:
+                    d *= (h - y) / 5.0
+                d += band
+                if d <= 0.16:
+                    continue
+                v_pos = y / float(h)
+                if d > 0.80 and 0.18 < v_pos < 0.72:
+                    c.put(x, y, "water_foam")
+                elif d > 0.42:
+                    c.put(x, y, "river_shallow")
+                else:
+                    c.put(x, y, "denim_cozy")
+        frames.append(c)
+    return assemble_strip(frames)
+
+
+def make_fx_mist_wisp_near() -> Canvas:
+    """2 frames (104x14 px): Silky low-lying foreground mist ribbon for water & pier pilings."""
+    import math
+
+    w, h = 52, 14
+    frames: List[Canvas] = []
+    for phase in (0, 1):
+        c = Canvas(w, h)
+        s = 2.5 if phase == 1 else 0.0
+        lobes = [
+            (14.0 + s, 7.0, 13.0, 3.6),
+            (27.0 - s * 0.5, 6.0, 16.0, 4.4),
+            (39.0 + s * 0.5, 8.0, 12.0, 3.4),
+            (26.0, 8.0, 22.0, 3.2),
+        ]
+        for y in range(h):
+            band = math.sin(y * 1.25 + phase * 1.5) * 0.10
+            for x in range(w):
+                d = 0.0
+                for cx, cy, rx, ry in lobes:
+                    dx = (x - cx) / rx
+                    dy = (y - cy) / ry
+                    v = 1.0 - (dx * dx + dy * dy)
+                    if v > 0.0:
+                        d += v * 0.78
+                edge_x = min(x, w - 1 - x) / 9.0
+                if edge_x < 1.0:
+                    d *= max(0.0, edge_x)
+                d += band
+                if d <= 0.18:
+                    continue
+                if d > 0.76:
+                    c.put(x, y, "water_foam")
+                elif d > 0.42:
+                    c.put(x, y, "river_shallow")
+                else:
+                    c.put(x, y, "denim_cozy")
+        frames.append(c)
+    return assemble_strip(frames)
+

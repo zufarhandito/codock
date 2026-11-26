@@ -181,6 +181,122 @@ impl Framebuffer {
         }
     }
 
+    /// Blit a distant scenery sprite with smooth vertical aerial-perspective haze
+    /// (used for far mountains & back pines in `WeatherKind::Misty`).
+    /// Strictly preserves hard binary alpha (`255`).
+    pub fn blit_sprite_aerial_haze(
+        &mut self,
+        sheet: &SpriteSheet,
+        frame_idx: usize,
+        dst_x: i32,
+        dst_y: i32,
+        tod: TimeOfDay,
+        strength: f32,
+    ) {
+        let (fog_rgb, base_alpha, max_alpha) = match tod {
+            TimeOfDay::Morning => ([0xBCu8, 0xDB, 0xDF], 0.52f32, 0.78f32),
+            TimeOfDay::Day => ([0xB2u8, 0xD8, 0xE2], 0.54f32, 0.78f32),
+            TimeOfDay::Evening => ([0xA6u8, 0xB4, 0xC6], 0.50f32, 0.74f32),
+            TimeOfDay::Night => ([0x4Cu8, 0x74, 0x91], 0.48f32, 0.72f32),
+        };
+        let fh = sheet.frame_height;
+        let denom = (fh.saturating_sub(1)).max(1) as f32;
+        for fy in 0..fh {
+            let py = dst_y + fy as i32;
+            if py < 0 || py >= self.height as i32 {
+                continue;
+            }
+            let v_grad = 0.55 + 0.45 * (fy as f32 / denom);
+            let a = (base_alpha * strength * v_grad).min(max_alpha);
+            let inv = 1.0 - a;
+            for fx in 0..sheet.frame_width {
+                let px = dst_x + fx as i32;
+                if px < 0 || px >= self.width as i32 {
+                    continue;
+                }
+                let mut col = sheet.pixel_in_frame(frame_idx, fx, fy);
+                if col[3] == 0 {
+                    continue;
+                }
+                col = apply_time_tint(col, tod);
+                let nr = (col[0] as f32 * inv + fog_rgb[0] as f32 * a).round() as u8;
+                let ng = (col[1] as f32 * inv + fog_rgb[1] as f32 * a).round() as u8;
+                let nb = (col[2] as f32 * inv + fog_rgb[2] as f32 * a).round() as u8;
+                self.put_pixel(px, py, [nr, ng, nb, 255]);
+            }
+        }
+    }
+
+    /// Composite a reusable 4-tier density-encoded pixel-art mist sprite (`fx_mist_*`)
+    /// smoothly onto opaque diorama pixels (SNES color-math style) while keeping window
+    /// alpha strictly binary (`0` or `255`) for crisp organic edges & Windows click-through.
+    #[allow(clippy::too_many_arguments)]
+    pub fn blit_mist_translucent(
+        &mut self,
+        sheet: &SpriteSheet,
+        frame_idx: usize,
+        dst_x: i32,
+        dst_y: i32,
+        opacity_scale: f32,
+        tod: TimeOfDay,
+        flip_x: bool,
+        allow_valley_fill: bool,
+        diorama_ox: i32,
+        diorama_oy: i32,
+    ) {
+        let fw = sheet.frame_width;
+        let fh = sheet.frame_height;
+        for fy in 0..fh {
+            let py = dst_y + fy as i32;
+            if py < 0 || py >= self.height as i32 {
+                continue;
+            }
+            let local_y = py - diorama_oy;
+            for fx in 0..fw {
+                let px = dst_x + fx as i32;
+                if px < 0 || px >= self.width as i32 {
+                    continue;
+                }
+                let src_x = if flip_x { fw - 1 - fx } else { fx };
+                let sc = sheet.pixel_in_frame(frame_idx, src_x, fy);
+                if sc[3] == 0 {
+                    continue;
+                }
+
+                // Decode 4 density tiers from the strict Cozy Riverbank 24 reusable mist asset
+                let (density, fog_rgb) = mist_tier_for_pixel(sc, tod);
+                let a = (density * opacity_scale).min(0.86);
+
+                let idx = ((py as u32 * self.width + px as u32) * 4) as usize;
+                let dst_a = self.pixels[idx + 3];
+                if dst_a == 0 {
+                    // Only bridge the inner rocky valley gorge pocket with opaque mist core
+                    let local_x = px - diorama_ox;
+                    if allow_valley_fill
+                        && density >= 0.44
+                        && local_y >= 34
+                        && (22..=156).contains(&local_x)
+                    {
+                        self.pixels[idx] = fog_rgb[0];
+                        self.pixels[idx + 1] = fog_rgb[1];
+                        self.pixels[idx + 2] = fog_rgb[2];
+                        self.pixels[idx + 3] = 255;
+                    }
+                    continue;
+                }
+
+                let inv = 1.0 - a;
+                self.pixels[idx] =
+                    (self.pixels[idx] as f32 * inv + fog_rgb[0] as f32 * a).round() as u8;
+                self.pixels[idx + 1] =
+                    (self.pixels[idx + 1] as f32 * inv + fog_rgb[1] as f32 * a).round() as u8;
+                self.pixels[idx + 2] =
+                    (self.pixels[idx + 2] as f32 * inv + fog_rgb[2] as f32 * a).round() as u8;
+                self.pixels[idx + 3] = 255;
+            }
+        }
+    }
+
     /// Blit a raw straight-RGBA8 pixel block (e.g., 24x24 Cozy Riverbank 24 avatar).
     pub fn blit_rgba_block(&mut self, dst_x: i32, dst_y: i32, w: u32, h: u32, rgba: &[u8]) {
         if rgba.len() < (w * h * 4) as usize {
@@ -270,3 +386,45 @@ impl Framebuffer {
         }
     }
 }
+
+/// Decode 4 smooth atmospheric density tiers from a strict Cozy Riverbank 24 mist sprite pixel.
+#[inline]
+fn mist_tier_for_pixel(sc: [u8; 4], tod: TimeOfDay) -> (f32, [u8; 3]) {
+    let tier = if sc == palette::CREAM_PAPER {
+        3
+    } else if sc == palette::WATER_FOAM {
+        2
+    } else if sc == palette::RIVER_SHALLOW {
+        1
+    } else {
+        0 // palette::DENIM_COZY or fallback outer veil
+    };
+
+    match tod {
+        TimeOfDay::Morning => match tier {
+            0 => (0.24, [0x94, 0xC4, 0xD0]),
+            1 => (0.46, [0xBA, 0xDC, 0xE1]),
+            2 => (0.68, [0xD6, 0xEA, 0xEB]),
+            _ => (0.80, [0xEF, 0xEC, 0xE2]),
+        },
+        TimeOfDay::Day => match tier {
+            0 => (0.24, [0x8A, 0xBE, 0xCC]),
+            1 => (0.46, [0xB0, 0xD7, 0xDF]),
+            2 => (0.68, [0xCE, 0xE6, 0xEA]),
+            _ => (0.80, [0xE6, 0xEC, 0xE4]),
+        },
+        TimeOfDay::Evening => match tier {
+            0 => (0.24, [0x7D, 0x8B, 0xA6]),
+            1 => (0.45, [0x9A, 0xA7, 0xBE]),
+            2 => (0.66, [0xBB, 0xC4, 0xD3]),
+            _ => (0.78, [0xD8, 0xD6, 0xDA]),
+        },
+        TimeOfDay::Night => match tier {
+            0 => (0.24, [0x3D, 0x5E, 0x7A]),
+            1 => (0.44, [0x53, 0x80, 0x99]),
+            2 => (0.64, [0x72, 0xA6, 0xBA]),
+            _ => (0.76, [0x9C, 0xC6, 0xD2]),
+        },
+    }
+}
+
