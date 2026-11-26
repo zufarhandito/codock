@@ -1,4 +1,4 @@
-"""Master generator for all 48 Codock modular pixel art PNG assets."""
+"""Master generator for all 54 Codock modular pixel art PNG assets."""
 
 from __future__ import annotations
 from pathlib import Path
@@ -33,6 +33,8 @@ from art_fish_props import (
     make_prop_lantern,
     make_bait_worm,
     make_bait_star,
+    make_bait_moss,
+    make_bait_firefly,
     make_loot_bottle,
     make_vfx_splash,
     make_vfx_alert,
@@ -45,6 +47,8 @@ from art_fish_props import (
 )
 from art_scenery import (
     make_boat_starter_bob,
+    make_boat_cedar_bob,
+    make_boat_lantern_bob,
     make_scenery_river_mountains,
     make_scenery_river_bg,
     make_scenery_river_water,
@@ -66,6 +70,8 @@ from art_rods import (
     make_rod_twig,
     make_rod_wooden,
     make_rod_bamboo,
+    make_rod_cedar,
+    make_rod_spirit,
 )
 
 
@@ -80,6 +86,8 @@ ASSET_BUILDERS = {
     "sprites/rods/rod_twig_32x32.png": make_rod_twig,
     "sprites/rods/rod_wooden_32x32.png": make_rod_wooden,
     "sprites/rods/rod_bamboo_32x32.png": make_rod_bamboo,
+    "sprites/rods/rod_cedar_32x32.png": make_rod_cedar,
+    "sprites/rods/rod_spirit_32x32.png": make_rod_spirit,
     # B. Fish (12 species)
     "sprites/fish/fish_carp_16x16.png": make_fish_carp,
     "sprites/fish/fish_catfish_16x16.png": make_fish_catfish,
@@ -93,8 +101,10 @@ ASSET_BUILDERS = {
     "sprites/fish/fish_arowana_16x16.png": make_fish_arowana,
     "sprites/fish/fish_turtle_16x16.png": make_fish_turtle,
     "sprites/fish/fish_spirit_koi_16x16.png": make_fish_spirit_koi,
-    # C. Boat
+    # C. Boats (Lv.1..3)
     "sprites/boats/boat_starter_bob_48x24.png": make_boat_starter_bob,
+    "sprites/boats/boat_cedar_bob_48x24.png": make_boat_cedar_bob,
+    "sprites/boats/boat_lantern_bob_48x24.png": make_boat_lantern_bob,
     # D. Modular Scenery & Animated Foliage
     "sprites/scenery/scenery_river_mountains_180x44.png": make_scenery_river_mountains,
     "sprites/scenery/scenery_river_bg_180x90.png": make_scenery_river_bg,
@@ -113,6 +123,8 @@ ASSET_BUILDERS = {
     "sprites/props/prop_lantern_16x16.png": make_prop_lantern,
     "sprites/props/bait_worm_16x16.png": make_bait_worm,
     "sprites/props/bait_star_16x16.png": make_bait_star,
+    "sprites/props/bait_moss_16x16.png": make_bait_moss,
+    "sprites/props/bait_firefly_16x16.png": make_bait_firefly,
     "sprites/props/loot_bottle_16x16.png": make_loot_bottle,
     # F. VFX & Ambient Wildlife
     "sprites/vfx/vfx_splash_16x16.png": make_vfx_splash,

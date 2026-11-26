@@ -535,6 +535,67 @@ def make_bait_star() -> Canvas:
     return c
 
 
+def make_bait_moss() -> Canvas:
+    """16x16 px: Moss Crumb bait — lush jade moss ball with tiny berry & sprout crumbs."""
+    grid = [
+        "................",
+        "................",
+        "......KKKK......",
+        "....KKllLLKK....",
+        "...KlLLLLGGLK...",
+        "..KllLLGGLgGLK..",
+        "..KLLgGLLGggGK..",
+        ".KLLGGLlLLGggGK.",
+        ".KGGgGLlLGgEGGK.",
+        ".KGGggGGGGgEGEK.",
+        "..KggGggggGGgK..",
+        "..KKggggggggKK..",
+        "....KKKKKKKK....",
+        "................",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    # Tiny glowing moss specks & crumb texture
+    c.put(5, 4, "sprout_tip")
+    c.put(9, 6, "sprout_tip")
+    c.put(11, 8, "coral_fish")
+    c.put(4, 10, "sage_leaf")
+    return c
+
+
+def make_bait_firefly() -> Canvas:
+    """16x16 px: Glow Firefly bait — cozy glass jar with two warm glowing river fireflies inside."""
+    grid = [
+        "................",
+        ".....KKKKKK.....",
+        "....KOOOOOOK....",
+        "....KCCCCCCK....",
+        "...KKKKKKKKKK...",
+        "...KwWPPPPWwK...",
+        "..KwWPPAAAPWwK..",
+        "..KwPPPHHPPPwK..",
+        "..KwPPPAAPPPwK..",
+        "..KwPPPPPAPPwK..",
+        "..KwWPPPPHPPwK..",
+        "..KwWPPPAAPWwK..",
+        "...KwwWWWWwwK...",
+        "....KKKKKKKK....",
+        "................",
+        "................",
+    ]
+    c = Canvas(16, 16)
+    c.blit_grid(grid)
+    # Bright glowing cores & subtle outer magic glint
+    c.put(7, 7, "honey_glow")
+    c.put(8, 7, "cream_paper")
+    c.put(9, 10, "honey_glow")
+    c.put(1, 5, "amber_gold")
+    c.put(14, 8, "honey_glow")
+    return c
+
+
 def make_loot_bottle() -> Canvas:
     """16x16 px: Tilted glass message bottle with cork stopper & rolled parchment scroll inside."""
     grid = [

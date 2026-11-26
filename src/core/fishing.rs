@@ -1,5 +1,5 @@
 use crate::core::config::{GameConfig, ItemDef};
-use crate::core::state::TimeOfDay;
+use crate::core::state::{TimeOfDay, WeatherKind};
 
 pub const BITE_WINDOW_SECS: f64 = 2.2;
 pub const CAUGHT_CELEBRATION_SECS: f64 = 2.0;
@@ -78,10 +78,10 @@ impl FishingMachine {
         }
     }
 
-    pub fn compute_catch_interval(
+    pub fn compute_catch_interval_ext(
         cfg: &GameConfig,
-        rod_speed_mult: f64,
-        worm_equipped: bool,
+        total_speed_mult: f64,
+        bait_speed_reduction: f64,
         fast_demo: bool,
         rng: &mut fastrand::Rng,
     ) -> f64 {
@@ -90,21 +90,39 @@ impl FishingMachine {
         } else {
             cfg.base_catch_interval_secs
         };
-        let mut secs = base / rod_speed_mult.max(0.1);
-        if worm_equipped {
-            secs *= (1.0 - cfg.bait_worm_speed_reduction).clamp(0.5, 1.0);
+        let mut secs = base / total_speed_mult.max(0.1);
+        if bait_speed_reduction > 0.0 {
+            secs *= (1.0 - bait_speed_reduction).clamp(0.5, 1.0);
         }
         // +/- 15% natural variance
         let jitter = 0.85 + rng.f64() * 0.30;
-        (secs * jitter).max(2.0)
+        (secs * jitter).max(1.8)
     }
 
-    pub fn effective_weights(
+    #[allow(dead_code)]
+    pub fn compute_catch_interval(
+        cfg: &GameConfig,
+        rod_speed_mult: f64,
+        worm_equipped: bool,
+        fast_demo: bool,
+        rng: &mut fastrand::Rng,
+    ) -> f64 {
+        let red = if worm_equipped {
+            cfg.bait_worm_speed_reduction
+        } else {
+            0.0
+        };
+        Self::compute_catch_interval_ext(cfg, rod_speed_mult, red, fast_demo, rng)
+    }
+
+    pub fn effective_weights_ext(
         cfg: &GameConfig,
         tod: TimeOfDay,
+        weather: WeatherKind,
         total_luck: f64,
+        firefly_bait: bool,
     ) -> Vec<(&ItemDef, f64)> {
-        let luck = total_luck.clamp(0.0, 1.5);
+        let luck = total_luck.clamp(0.0, 2.0);
         cfg.items
             .iter()
             .map(|item| {
@@ -120,19 +138,59 @@ impl FishingMachine {
                     "luck_strong" => w *= 1.0 + luck * 4.5,
                     _ => {}
                 }
+                match weather {
+                    WeatherKind::CozyRain => {
+                        if matches!(
+                            item.id.as_str(),
+                            "fish_catfish" | "fish_eel" | "fish_turtle" | "fish_snakehead"
+                        ) {
+                            w *= 1.25;
+                        }
+                    }
+                    WeatherKind::Misty => {
+                        if matches!(
+                            item.id.as_str(),
+                            "fish_koi" | "fish_arowana" | "fish_golden_carp" | "fish_spirit_koi"
+                        ) {
+                            w *= 1.30;
+                        }
+                    }
+                    WeatherKind::Sunny | WeatherKind::Breezy => {}
+                }
+                if firefly_bait
+                    && matches!(
+                        item.id.as_str(),
+                        "fish_eel" | "fish_arowana" | "fish_spirit_koi"
+                    )
+                {
+                    w *= 1.45;
+                }
                 (item, w.max(0.01))
             })
             .collect()
     }
 
-    pub fn roll_catch(
+    #[allow(dead_code)]
+    pub fn effective_weights(
         cfg: &GameConfig,
         tod: TimeOfDay,
         total_luck: f64,
+    ) -> Vec<(&ItemDef, f64)> {
+        Self::effective_weights_ext(cfg, tod, WeatherKind::Sunny, total_luck, false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn roll_catch_ext(
+        cfg: &GameConfig,
+        tod: TimeOfDay,
+        weather: WeatherKind,
+        total_luck: f64,
+        weight_bonus: f64,
         used_star_bait: bool,
+        firefly_bait: bool,
         rng: &mut fastrand::Rng,
     ) -> CatchOutcome {
-        let table = Self::effective_weights(cfg, tod, total_luck);
+        let table = Self::effective_weights_ext(cfg, tod, weather, total_luck, firefly_bait);
         let total: f64 = table.iter().map(|(_, w)| *w).sum();
         let mut pick = rng.f64() * total;
         let mut chosen = table[0].0;
@@ -144,7 +202,13 @@ impl FishingMachine {
             pick -= *weight;
         }
         let span = chosen.max_weight_g.saturating_sub(chosen.min_weight_g).max(1);
-        let weight_g = chosen.min_weight_g + rng.u32(0..=span);
+        let raw_weight = chosen.min_weight_g + rng.u32(0..=span);
+        let weight_g = if chosen.is_fish && weight_bonus > 0.0 {
+            let boosted = ((raw_weight as f64) * (1.0 + weight_bonus)).round() as u32;
+            boosted.min(chosen.max_weight_g).max(raw_weight)
+        } else {
+            raw_weight
+        };
         let grade = Self::compute_grade(chosen, weight_g);
         CatchOutcome {
             item_id: chosen.id.clone(),
@@ -157,6 +221,26 @@ impl FishingMachine {
             bonus_coins: 0,
             bonus_star_bait: false,
         }
+    }
+
+    #[allow(dead_code)]
+    pub fn roll_catch(
+        cfg: &GameConfig,
+        tod: TimeOfDay,
+        total_luck: f64,
+        used_star_bait: bool,
+        rng: &mut fastrand::Rng,
+    ) -> CatchOutcome {
+        Self::roll_catch_ext(
+            cfg,
+            tod,
+            WeatherKind::Sunny,
+            total_luck,
+            0.0,
+            used_star_bait,
+            false,
+            rng,
+        )
     }
 
     /// Optional active click during the `Reeling` (`!`) bite window.
@@ -235,11 +319,13 @@ impl FishingMachine {
         is_actively_focusing: bool,
         cfg: &GameConfig,
         tod: TimeOfDay,
-        rod_speed_mult: f64,
-        rod_base_luck: f64,
-        focus_luck: f64,
-        worm_available: bool,
+        weather: WeatherKind,
+        total_speed_mult: f64,
+        base_luck_total: f64,
+        weight_bonus: f64,
+        bait_speed_reduction: f64,
         star_available: bool,
+        firefly_available: bool,
         fast_demo: bool,
         rng: &mut fastrand::Rng,
     ) -> Option<CatchOutcome> {
@@ -262,10 +348,10 @@ impl FishingMachine {
             FishingPhase::BreakCoffee => {
                 self.phase = FishingPhase::Casting;
                 self.phase_elapsed = 0.0;
-                self.wait_target_secs = Self::compute_catch_interval(
+                self.wait_target_secs = Self::compute_catch_interval_ext(
                     cfg,
-                    rod_speed_mult,
-                    worm_available,
+                    total_speed_mult,
+                    bait_speed_reduction,
                     fast_demo,
                     rng,
                 );
@@ -282,13 +368,24 @@ impl FishingMachine {
             }
             FishingPhase::Waiting => {
                 if self.phase_elapsed >= self.wait_target_secs {
-                    let star_bonus = if star_available {
+                    let bait_luck = if star_available {
                         cfg.bait_star_luck_bonus
+                    } else if firefly_available {
+                        cfg.bait_firefly_luck_bonus
                     } else {
                         0.0
                     };
-                    let total_luck = focus_luck + rod_base_luck + star_bonus;
-                    let outcome = Self::roll_catch(cfg, tod, total_luck, star_available, rng);
+                    let total_luck = base_luck_total + bait_luck;
+                    let outcome = Self::roll_catch_ext(
+                        cfg,
+                        tod,
+                        weather,
+                        total_luck,
+                        weight_bonus,
+                        star_available,
+                        firefly_available,
+                        rng,
+                    );
                     self.pending_catch = Some(outcome);
                     self.phase = FishingPhase::Reeling;
                     self.phase_elapsed = 0.0;
@@ -328,10 +425,10 @@ impl FishingMachine {
                     } else {
                         self.phase = FishingPhase::Casting;
                         self.phase_elapsed = 0.0;
-                        self.wait_target_secs = Self::compute_catch_interval(
+                        self.wait_target_secs = Self::compute_catch_interval_ext(
                             cfg,
-                            rod_speed_mult,
-                            worm_available,
+                            total_speed_mult,
+                            bait_speed_reduction,
                             fast_demo,
                             rng,
                         );

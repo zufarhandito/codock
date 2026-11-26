@@ -107,6 +107,27 @@ pub fn buy_worm_pack(save: &mut SaveData, cfg: &GameConfig) -> bool {
     true
 }
 
+pub fn buy_moss_pack(save: &mut SaveData, cfg: &GameConfig) -> bool {
+    if save.coins < cfg.bait_moss_pack_price {
+        return false;
+    }
+    save.coins -= cfg.bait_moss_pack_price;
+    *save.bait_counts.entry("bait_moss".to_string()).or_insert(0) += cfg.bait_moss_pack_qty;
+    true
+}
+
+pub fn buy_firefly_pack(save: &mut SaveData, cfg: &GameConfig) -> bool {
+    if save.coins < cfg.bait_firefly_pack_price {
+        return false;
+    }
+    save.coins -= cfg.bait_firefly_pack_price;
+    *save
+        .bait_counts
+        .entry("bait_firefly".to_string())
+        .or_insert(0) += cfg.bait_firefly_pack_qty;
+    true
+}
+
 pub fn buy_star_bait(save: &mut SaveData, cfg: &GameConfig) -> bool {
     if save.coins < cfg.bait_star_price {
         return false;
@@ -136,6 +157,145 @@ pub fn buy_next_basket(save: &mut SaveData, cfg: &GameConfig) -> bool {
         }
     }
     false
+}
+
+pub fn buy_next_boat(save: &mut SaveData, cfg: &GameConfig) -> bool {
+    if let Some(next) = cfg.next_boat(save.boat_level) {
+        if save.coins >= next.cost {
+            save.coins -= next.cost;
+            save.boat_level = next.level;
+            return true;
+        }
+    }
+    false
+}
+
+fn fnv1a_64(seed: &str) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in seed.as_bytes() {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+/// Generate 3 deterministic Daily Fishing Orders for a given `YYYY-MM-DD` date.
+pub fn generate_daily_orders(
+    date_yyyy_mm_dd: &str,
+    cfg: &GameConfig,
+) -> Vec<crate::core::state::DailyOrder> {
+    use crate::core::state::{DailyOrder, DailyOrderKind};
+
+    let h = fnv1a_64(&format!("codock_orders:{date_yyyy_mm_dd}"));
+    let pool: Vec<&str> = cfg
+        .fish_items()
+        .into_iter()
+        .filter(|it| it.rarity == "Common" || it.rarity == "Uncommon")
+        .map(|it| it.id.as_str())
+        .collect();
+    let species_id = if pool.is_empty() {
+        "fish_carp".to_string()
+    } else {
+        pool[(h as usize) % pool.len()].to_string()
+    };
+    let require_perfect = ((h >> 8) & 1) == 1;
+
+    vec![
+        DailyOrder {
+            id: format!("ord_sp_{date_yyyy_mm_dd}"),
+            kind: DailyOrderKind::CatchSpecies {
+                item_id: species_id,
+            },
+            target: 2,
+            progress: 0,
+            reward_coins: 40,
+            reward_bait_id: "bait_moss".to_string(),
+            reward_bait_qty: 3,
+            claimed: false,
+        },
+        DailyOrder {
+            id: format!("ord_tr_{date_yyyy_mm_dd}"),
+            kind: DailyOrderKind::CatchTrophyOrRare,
+            target: 1,
+            progress: 0,
+            reward_coins: 55,
+            reward_bait_id: "bait_firefly".to_string(),
+            reward_bait_qty: 2,
+            claimed: false,
+        },
+        DailyOrder {
+            id: format!("ord_ac_{date_yyyy_mm_dd}"),
+            kind: DailyOrderKind::CatchAnyOrHook { require_perfect },
+            target: if require_perfect { 1 } else { 3 },
+            progress: 0,
+            reward_coins: 45,
+            reward_bait_id: "bait_star".to_string(),
+            reward_bait_qty: 1,
+            claimed: false,
+        },
+    ]
+}
+
+/// Update daily order progress on catch; returns `true` if any order just reached completion.
+pub fn record_catch_for_daily_orders(
+    orders: &mut [crate::core::state::DailyOrder],
+    outcome: &crate::core::fishing::CatchOutcome,
+    cfg: &GameConfig,
+) -> bool {
+    use crate::core::state::DailyOrderKind;
+
+    let is_fish = cfg
+        .find_item(&outcome.item_id)
+        .map(|i| i.is_fish)
+        .unwrap_or(false);
+    let mut newly_completed = false;
+
+    for ord in orders.iter_mut() {
+        if ord.claimed || ord.progress >= ord.target {
+            continue;
+        }
+        let matched = match &ord.kind {
+            DailyOrderKind::CatchSpecies { item_id } => outcome.item_id == *item_id,
+            DailyOrderKind::CatchTrophyOrRare => {
+                is_fish
+                    && (outcome.grade >= 2
+                        || outcome.rarity == "Rare"
+                        || outcome.rarity == "Mythic")
+            }
+            DailyOrderKind::CatchAnyOrHook { require_perfect } => {
+                if *require_perfect {
+                    outcome.perfect_hook
+                } else {
+                    is_fish
+                }
+            }
+        };
+        if matched {
+            ord.progress = (ord.progress + 1).min(ord.target);
+            if ord.progress >= ord.target {
+                newly_completed = true;
+            }
+        }
+    }
+    newly_completed
+}
+
+/// Claim a completed daily order; returns `(coins, bait_id, bait_qty)` if newly claimed.
+pub fn claim_daily_order(save: &mut SaveData, idx: usize) -> Option<(u32, String, u32)> {
+    let ord = save.daily_orders.get_mut(idx)?;
+    if ord.claimed || ord.progress < ord.target {
+        return None;
+    }
+    ord.claimed = true;
+    let coins = ord.reward_coins;
+    let bait_id = ord.reward_bait_id.clone();
+    let bait_qty = ord.reward_bait_qty;
+
+    save.coins = save.coins.saturating_add(coins);
+    if bait_qty > 0 && !bait_id.is_empty() {
+        *save.bait_counts.entry(bait_id.clone()).or_insert(0) += bait_qty;
+    }
+    Some((coins, bait_id, bait_qty))
 }
 
 /// Toggle task completion. Awards +1 `bait_star` and +5 Coins STRICTLY ONCE per unique task.

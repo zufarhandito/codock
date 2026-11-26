@@ -148,6 +148,34 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     save_fb_png_2x(&fb, &preview_dir.join("rust_catch_trophy_2x.png"));
     state.fishing.phase = core::fishing::FishingPhase::Waiting;
 
+    // 1c. Phase 3B — Night Cozy Rain + River Frenzy + Lv.3 Lantern Sampan + Lv.5 River Spirit Rod + Perched Si Kodock!
+    let prev_rod = state.save.rod_level;
+    let prev_boat = state.save.boat_level;
+    let prev_time = state.save.settings.time_mode.clone();
+    let prev_wthr = state.save.settings.weather_mode.clone();
+    state.save.rod_level = 5;
+    state.save.boat_level = 3;
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "rain".to_string();
+    state.frenzy_timer = 18.0;
+    state.wildlife.frog = Some(core::state::FrogEvent {
+        spot: core::state::FrogSpot::RightDock,
+        elapsed: 0.9,
+        sit_duration: 2.8,
+        crouch_duration: 0.28,
+        jump_duration: 0.62,
+        splash_duration: 0.30,
+        blessed: false,
+    });
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_rain_frenzy_lantern_2x.png"));
+    state.save.rod_level = prev_rod;
+    state.save.boat_level = prev_boat;
+    state.save.settings.time_mode = prev_time;
+    state.save.settings.weather_mode = prev_wthr;
+    state.frenzy_timer = 0.0;
+    state.wildlife.frog = None;
+
     // 2. Expanded Tab 1 (Focus & Local Tasks)
     state.ui_mode = UiMode::Expanded;
     state.active_tab = ActiveTab::FocusTasks;
@@ -155,13 +183,33 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_focus_2x.png"));
 
-    // 3. Expanded Tab 2 (Basket & Market with Trophy Stars)
+    // 3. Expanded Tab 2 (Basket + Shop with 4-Bait Carousel + Boat/Rod/Basket + Claimable Order Badge)
+    state.save.coins = 420;
+    state.save.bait_counts.insert("bait_moss".to_string(), 3);
+    state.save.bait_counts.insert("bait_firefly".to_string(), 2);
+    state.save.equipped_bait = "bait_firefly".to_string();
+    state.save.frog_blessing_catches = 3;
+    state.shop_bait_idx = 2; // Showcase Glow Firefly in carousel
+    if state.save.daily_orders.len() >= 3 {
+        state.save.daily_orders[0].progress = 1;
+        state.save.daily_orders[1].progress = state.save.daily_orders[1].target; // Ready to CLAIM!
+        state.save.daily_orders[2].progress = state.save.daily_orders[2].target;
+        state.save.daily_orders[2].claimed = true; // DONE!
+    }
     state.active_tab = ActiveTab::BasketMarket;
+    state.market_sub_view = core::state::MarketSubView::Shop;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_market_2x.png"));
 
-    // 4. Expanded Tab 3 (Fishpedia Page 1 & Page 2 + Settings)
+    // 3b. Phase 3B — Expanded Tab 2 Daily Fishing Orders sub-view
+    state.market_sub_view = core::state::MarketSubView::Orders;
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_tab_orders_2x.png"));
+    state.market_sub_view = core::state::MarketSubView::Shop;
+
+    // 4. Expanded Tab 3 (Fishpedia Page 1 & Page 2 + Settings with Weather)
     state.active_tab = ActiveTab::LogSettings;
+    state.save.stats.frog_blessings = 2;
     state.log_page = 0;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_log_2x.png"));
@@ -400,8 +448,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            48,
-            "All 48 modular sprites (12 fish species + scenery + wildlife + UI) must load"
+            54,
+            "All 54 modular sprites (12 fish + 5 rods + 3 boats + 4 baits + scenery + wildlife + UI) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -881,5 +929,188 @@ mod tests {
         assert!(get_w(&morn, "fish_trout") > get_w(&day, "fish_trout"));
         assert!(get_w(&night, "fish_eel") > get_w(&day, "fish_eel"));
         assert!(get_w(&eve, "fish_arowana") > get_w(&day, "fish_arowana"));
+    }
+
+    // =========================================================================
+    // Build 3 Phase 3B Tests — Weather, Frenzy, Frog Blessing, Daily Orders & Gear
+    // =========================================================================
+
+    #[test]
+    fn test_weather_species_weights_speed_and_deep_work_auto_rain() {
+        use crate::core::state::WeatherKind;
+        use crate::core::timer::TimerMode;
+
+        let cfg = GameConfig::embedded_default();
+        let sun = FishingMachine::effective_weights_ext(&cfg, TimeOfDay::Day, WeatherKind::Sunny, 0.0, false);
+        let rain = FishingMachine::effective_weights_ext(&cfg, TimeOfDay::Day, WeatherKind::CozyRain, 0.0, false);
+        let mist = FishingMachine::effective_weights_ext(&cfg, TimeOfDay::Day, WeatherKind::Misty, 0.0, false);
+        let get_w = |tbl: &[(&core::config::ItemDef, f64)], id: &str| {
+            tbl.iter().find(|(it, _)| it.id == id).unwrap().1
+        };
+
+        // Cozy Rain boosts rain-loving species (+25%) & catch speed (1.10x)
+        assert!(get_w(&rain, "fish_catfish") > get_w(&sun, "fish_catfish"));
+        assert!(get_w(&rain, "fish_eel") > get_w(&sun, "fish_eel"));
+        assert!(get_w(&rain, "fish_turtle") > get_w(&sun, "fish_turtle"));
+        assert!(get_w(&rain, "fish_snakehead") > get_w(&sun, "fish_snakehead"));
+        assert!((WeatherKind::CozyRain.speed_multiplier() - 1.10).abs() < 1e-6);
+        assert!((WeatherKind::Breezy.speed_multiplier() - 1.10).abs() < 1e-6);
+
+        // Misty boosts rare/mystic species (+30%)
+        assert!(get_w(&mist, "fish_koi") > get_w(&sun, "fish_koi"));
+        assert!(get_w(&mist, "fish_arowana") > get_w(&sun, "fish_arowana"));
+        assert!(get_w(&mist, "fish_golden_carp") > get_w(&sun, "fish_golden_carp"));
+        assert!(get_w(&mist, "fish_spirit_koi") > get_w(&sun, "fish_spirit_koi"));
+
+        // Deep Work auto-enables CozyRain in "auto" weather mode, but manual override wins
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.auto_weather = WeatherKind::Sunny;
+        state.set_timer_mode(TimerMode::DeepWork);
+        state.timer.running = true;
+        assert_eq!(state.effective_weather(), WeatherKind::CozyRain);
+
+        state.save.settings.weather_mode = "misty".to_string();
+        assert_eq!(state.effective_weather(), WeatherKind::Misty);
+    }
+
+    #[test]
+    fn test_river_frenzy_activation_and_luck_boost() {
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.timer.running = true;
+        let base_luck_before = state.total_base_luck();
+        assert!(!state.is_frenzy_active());
+
+        // Drive cooldown to trigger River Frenzy during active focus
+        state.frenzy_cooldown = 0.2;
+        state.tick(0.35);
+        assert!(state.is_frenzy_active(), "River Frenzy must activate when cooldown elapses during focus");
+        assert!(
+            state.total_base_luck() >= base_luck_before + 0.14,
+            "River Frenzy must grant +15% Luck"
+        );
+    }
+
+    #[test]
+    fn test_clickable_frog_blessing_and_anti_double_click() {
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg.clone(), SaveData::default(), true, Locale::En);
+        state.save.coins = 20;
+        let base_luck_before = state.total_base_luck();
+
+        // Spawn perched Si Kodock
+        state.wildlife.frog = Some(core::state::FrogEvent {
+            spot: core::state::FrogSpot::LeftBoulder,
+            elapsed: 0.5,
+            sit_duration: 2.5,
+            crouch_duration: 0.28,
+            jump_duration: 0.62,
+            splash_duration: 0.30,
+            blessed: false,
+        });
+
+        assert!(state.click_frog(), "First click on perched Si Kodock must grant Blessing");
+        assert_eq!(state.save.frog_blessing_catches, 3);
+        assert_eq!(state.save.coins, 25);
+        assert_eq!(state.save.stats.frog_blessings, 1);
+        assert!(state.total_base_luck() >= base_luck_before + 0.14);
+
+        // Second click during the same visit MUST NOT double-reward
+        assert!(!state.click_frog(), "Clicking Si Kodock twice in one visit must be ignored");
+        assert_eq!(state.save.coins, 25);
+        assert_eq!(state.save.stats.frog_blessings, 1);
+
+        // Landing a catch decrements blessing counter cleanly (3 -> 2)
+        let sample = core::fishing::CatchOutcome {
+            item_id: "fish_carp".to_string(),
+            sprite_id: "fish_carp".to_string(),
+            rarity: "Common".to_string(),
+            weight_g: 500,
+            grade: 1,
+            used_star_bait: false,
+            perfect_hook: false,
+            bonus_coins: 0,
+            bonus_star_bait: false,
+        };
+        state.handle_catch(sample);
+        assert_eq!(state.save.frog_blessing_catches, 2);
+    }
+
+    #[test]
+    fn test_daily_orders_and_new_baits_rods_boats_progression() {
+        use crate::core::state::{DailyOrderKind, WeatherKind};
+
+        let cfg = GameConfig::embedded_default();
+        assert_eq!(cfg.rod_upgrades.len(), 5, "Rod upgrades must span Lv.1..5");
+        assert_eq!(cfg.boat_upgrades.len(), 3, "Boat upgrades must span Lv.1..3");
+
+        // 1. Deterministic 3 Daily Orders per date
+        let o1 = economy::generate_daily_orders("2026-11-26", &cfg);
+        let o2 = economy::generate_daily_orders("2026-11-26", &cfg);
+        assert_eq!(o1.len(), 3);
+        assert_eq!(o1, o2, "Daily orders must be 100% deterministic per YYYY-MM-DD");
+
+        // 2. Progress tracking & single-claim rewards
+        let mut state = GameState::new(cfg.clone(), SaveData::default(), true, Locale::En);
+        state.save.daily_orders = o1;
+        state.save.coins = 100;
+        let species_target = match &state.save.daily_orders[0].kind {
+            DailyOrderKind::CatchSpecies { item_id } => item_id.clone(),
+            _ => panic!("Order 0 should be CatchSpecies"),
+        };
+        for _ in 0..2 {
+            state.handle_catch(core::fishing::CatchOutcome {
+                item_id: species_target.clone(),
+                sprite_id: species_target.clone(),
+                rarity: "Common".to_string(),
+                weight_g: 900,
+                grade: 3, // Also completes Order 1 (Trophy/Rare)!
+                used_star_bait: false,
+                perfect_hook: false,
+                bonus_coins: 0,
+                bonus_star_bait: false,
+            });
+        }
+        assert!(state.save.daily_orders[0].is_claimable());
+        assert!(state.save.daily_orders[1].is_claimable());
+        let coins_before = state.save.coins;
+        assert!(state.claim_daily_order(0));
+        assert_eq!(state.save.coins, coins_before + 40);
+        assert!(state.bait_count("bait_moss") >= 3);
+        assert!(!state.claim_daily_order(0), "Already claimed order must not double-pay");
+
+        // 3. Firefly bait boosts night/rare species even during Daytime; Moss bait boosts fish weight
+        let base_day = FishingMachine::effective_weights_ext(&cfg, TimeOfDay::Day, WeatherKind::Sunny, 0.0, false);
+        let ff_day = FishingMachine::effective_weights_ext(&cfg, TimeOfDay::Day, WeatherKind::Sunny, 0.25, true);
+        let get_w = |tbl: &[(&core::config::ItemDef, f64)], id: &str| {
+            tbl.iter().find(|(it, _)| it.id == id).unwrap().1
+        };
+        assert!(get_w(&ff_day, "fish_eel") > get_w(&base_day, "fish_eel") * 1.4);
+        assert!(get_w(&ff_day, "fish_spirit_koi") > get_w(&base_day, "fish_spirit_koi") * 1.5);
+
+        let mut rng_a = fastrand::Rng::with_seed(99);
+        let mut rng_b = fastrand::Rng::with_seed(99);
+        let mut sum_base = 0u64;
+        let mut sum_moss = 0u64;
+        for _ in 0..1500 {
+            sum_base += FishingMachine::roll_catch_ext(&cfg, TimeOfDay::Day, WeatherKind::Sunny, 0.0, 0.0, false, false, &mut rng_a).weight_g as u64;
+            sum_moss += FishingMachine::roll_catch_ext(&cfg, TimeOfDay::Day, WeatherKind::Sunny, 0.0, 0.35, false, false, &mut rng_b).weight_g as u64;
+        }
+        assert!(sum_moss > sum_base, "Moss + Boat weight bonus must increase average catch weight");
+
+        // 4. Rod Lv.4-5 & Boat Lv.1-3 purchases + Moss/Firefly pack purchases
+        state.save.coins = 5000;
+        assert!(economy::buy_moss_pack(&mut state.save, &cfg));
+        assert!(economy::buy_firefly_pack(&mut state.save, &cfg));
+        for expected_rod in 2..=5 {
+            assert!(economy::buy_next_rod(&mut state.save, &cfg));
+            assert_eq!(state.save.rod_level, expected_rod);
+        }
+        assert!(!economy::buy_next_rod(&mut state.save, &cfg));
+        for expected_boat in 2..=3 {
+            assert!(economy::buy_next_boat(&mut state.save, &cfg));
+            assert_eq!(state.save.boat_level, expected_boat);
+        }
+        assert!(!economy::buy_next_boat(&mut state.save, &cfg));
     }
 }

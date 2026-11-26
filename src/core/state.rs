@@ -41,6 +41,64 @@ impl TimeOfDay {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WeatherKind {
+    Sunny,
+    Breezy,
+    CozyRain,
+    Misty,
+}
+
+impl WeatherKind {
+    pub fn from_setting(mode: &str, auto_weather: WeatherKind, deep_work_active: bool) -> Self {
+        match mode {
+            "sunny" => WeatherKind::Sunny,
+            "breezy" => WeatherKind::Breezy,
+            "rain" => WeatherKind::CozyRain,
+            "misty" => WeatherKind::Misty,
+            _ => {
+                if deep_work_active {
+                    WeatherKind::CozyRain
+                } else {
+                    auto_weather
+                }
+            }
+        }
+    }
+
+    pub fn speed_multiplier(self) -> f64 {
+        match self {
+            WeatherKind::Breezy | WeatherKind::CozyRain => 1.10,
+            WeatherKind::Sunny | WeatherKind::Misty => 1.0,
+        }
+    }
+
+    pub fn short_tag(self) -> &'static str {
+        match self {
+            WeatherKind::Sunny => "SUN",
+            WeatherKind::Breezy => "BRZ",
+            WeatherKind::CozyRain => "RAIN",
+            WeatherKind::Misty => "MIST",
+        }
+    }
+
+    pub fn next_auto(self, rng: &mut fastrand::Rng) -> Self {
+        let choices = [
+            WeatherKind::Sunny,
+            WeatherKind::Breezy,
+            WeatherKind::CozyRain,
+            WeatherKind::Misty,
+        ];
+        // Pick a different weather for fresh atmosphere variety
+        let mut pick = choices[rng.usize(0..choices.len())];
+        if pick == self {
+            let idx = (choices.iter().position(|w| *w == self).unwrap_or(0) + 1) % choices.len();
+            pick = choices[idx];
+        }
+        pick
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiMode {
     Minimized,
     Expanded,
@@ -60,8 +118,47 @@ pub enum FocusSubView {
     Agenda,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarketSubView {
+    Shop,
+    Orders,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum DailyOrderKind {
+    CatchSpecies { item_id: String },
+    CatchTrophyOrRare,
+    CatchAnyOrHook { require_perfect: bool },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DailyOrder {
+    pub id: String,
+    pub kind: DailyOrderKind,
+    pub target: u32,
+    pub progress: u32,
+    pub reward_coins: u32,
+    pub reward_bait_id: String,
+    pub reward_bait_qty: u32,
+    pub claimed: bool,
+}
+
+impl DailyOrder {
+    pub fn is_claimable(&self) -> bool {
+        !self.claimed && self.progress >= self.target
+    }
+}
+
 fn default_grade() -> u8 {
     1
+}
+
+fn default_one_u8() -> u8 {
+    1
+}
+
+fn default_auto_str() -> String {
+    "auto".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -100,6 +197,8 @@ pub struct StatsData {
     pub completed_sessions: u32,
     #[serde(default)]
     pub perfect_hooks: u32,
+    #[serde(default)]
+    pub frog_blessings: u32,
 }
 
 fn default_true() -> bool {
@@ -133,6 +232,8 @@ pub struct SettingsData {
     pub sound_enabled: bool,
     pub always_on_top: bool,
     pub time_mode: String,
+    #[serde(default = "default_auto_str")]
+    pub weather_mode: String,
     pub focus_minutes: u32,
     pub break_minutes: u32,
     #[serde(default = "default_true")]
@@ -160,6 +261,7 @@ impl Default for SettingsData {
             sound_enabled: false, // Disabled in MVP per user preference
             always_on_top: true,
             time_mode: "auto".to_string(),
+            weather_mode: "auto".to_string(),
             focus_minutes: 25,
             break_minutes: 5,
             google_calendar_enabled: true,
@@ -180,6 +282,8 @@ pub struct SaveData {
     pub coins: u32,
     pub rod_level: u8,
     pub basket_level: u8,
+    #[serde(default = "default_one_u8")]
+    pub boat_level: u8,
     pub equipped_bait: String,
     pub bait_counts: BTreeMap<String, u32>,
     pub basket: Vec<BasketItem>,
@@ -196,6 +300,15 @@ pub struct SaveData {
     /// Calendar event IDs that already awarded the +1 Star Bait / +15C Focus Block bonus.
     #[serde(default)]
     pub rewarded_focus_events: Vec<String>,
+    /// Remaining catches boosted by Si Kodock's +15% Luck Blessing.
+    #[serde(default)]
+    pub frog_blessing_catches: u8,
+    /// Date (`YYYY-MM-DD`) of active Daily Fishing Orders.
+    #[serde(default)]
+    pub daily_orders_date: String,
+    /// Active Daily Fishing Orders (3 deterministic quests per day).
+    #[serde(default)]
+    pub daily_orders: Vec<DailyOrder>,
 }
 
 impl Default for SaveData {
@@ -208,6 +321,7 @@ impl Default for SaveData {
             coins: 25,
             rod_level: 1,
             basket_level: 1,
+            boat_level: 1,
             equipped_bait: "none".to_string(),
             bait_counts,
             basket: Vec::new(),
@@ -231,6 +345,9 @@ impl Default for SaveData {
             updated_at: 0,
             focus_stamps: BTreeMap::new(),
             rewarded_focus_events: Vec::new(),
+            frog_blessing_catches: 0,
+            daily_orders_date: String::new(),
+            daily_orders: Vec::new(),
         }
     }
 }
@@ -334,11 +451,16 @@ pub struct FrogEvent {
     pub crouch_duration: f64,
     pub jump_duration: f64,
     pub splash_duration: f64,
+    pub blessed: bool,
 }
 
 impl FrogEvent {
     pub fn total_duration(&self) -> f64 {
         self.sit_duration + self.crouch_duration + self.jump_duration + self.splash_duration
+    }
+
+    pub fn is_clickable(&self) -> bool {
+        !self.blessed && self.elapsed < self.sit_duration + self.crouch_duration
     }
 
     /// Returns `(rel_x, rel_y, frame_idx, flip_x)` relative to diorama origin `(ox, oy)`.
@@ -396,21 +518,30 @@ impl AmbientWildlife {
         }
     }
 
-    pub fn tick(&mut self, dt: f64, fast_demo: bool, rng: &mut fastrand::Rng) {
+    pub fn tick(
+        &mut self,
+        dt: f64,
+        fast_demo: bool,
+        frenzy_active: bool,
+        rng: &mut fastrand::Rng,
+    ) {
         if let Some(ev) = &mut self.fish_jump {
             ev.elapsed += dt;
             if ev.elapsed >= ev.duration {
                 self.fish_jump = None;
-                self.fish_cooldown = if fast_demo {
+                self.fish_cooldown = if frenzy_active {
+                    1.1 + rng.f64() * 1.4
+                } else if fast_demo {
                     5.0 + rng.f64() * 6.0
                 } else {
                     10.0 + rng.f64() * 14.0
                 };
             }
         } else {
-            self.fish_cooldown -= dt;
+            self.fish_cooldown -= if frenzy_active { dt * 2.2 } else { dt };
             if self.fish_cooldown <= 0.0 {
-                if rng.f64() < 0.72 {
+                let chance = if frenzy_active { 0.92 } else { 0.72 };
+                if rng.f64() < chance {
                     const SPOTS: [(i32, i32); 5] = [
                         (96, 55),
                         (97, 64),
@@ -429,7 +560,9 @@ impl AmbientWildlife {
                         duration: 0.86,
                     });
                 } else {
-                    self.fish_cooldown = if fast_demo {
+                    self.fish_cooldown = if frenzy_active {
+                        1.0 + rng.f64() * 1.0
+                    } else if fast_demo {
                         2.5 + rng.f64() * 2.5
                     } else {
                         4.5 + rng.f64() * 4.5
@@ -460,10 +593,11 @@ impl AmbientWildlife {
                     self.frog = Some(FrogEvent {
                         spot,
                         elapsed: 0.0,
-                        sit_duration: 2.2 + rng.f64() * 0.9,
+                        sit_duration: 2.6 + rng.f64() * 1.0,
                         crouch_duration: 0.28,
                         jump_duration: 0.62,
                         splash_duration: 0.30,
+                        blessed: false,
                     });
                 } else {
                     self.frog_cooldown = if fast_demo {
@@ -489,6 +623,12 @@ pub struct GameState {
     pub ui_mode: UiMode,
     pub active_tab: ActiveTab,
     pub focus_sub_view: FocusSubView,
+    pub market_sub_view: MarketSubView,
+    pub shop_bait_idx: usize,
+    pub auto_weather: WeatherKind,
+    pub weather_timer: f64,
+    pub frenzy_timer: f64,
+    pub frenzy_cooldown: f64,
     pub hovered: bool,
     pub hidden_to_tray: bool,
     pub anim_time: f64,
@@ -517,6 +657,7 @@ impl GameState {
     pub fn new(cfg: GameConfig, mut save: SaveData, fast_demo: bool, locale: Locale) -> Self {
         save.settings.scale = save.settings.scale.clamp(1, 3);
         save.settings.sound_enabled = false; // Audio disabled for MVP
+        save.boat_level = save.boat_level.clamp(1, 3);
         let timer = FocusTimer::new(
             save.settings.focus_minutes,
             save.settings.break_minutes,
@@ -525,8 +666,14 @@ impl GameState {
         );
         let today = Local::now().format("%Y-%m-%d").to_string();
         let featured = economy::daily_featured_fish_id(&today, &cfg);
+        if save.daily_orders_date != today || save.daily_orders.is_empty() {
+            save.daily_orders_date = today.clone();
+            save.daily_orders = economy::generate_daily_orders(&today, &cfg);
+        }
         let mut rng = fastrand::Rng::new();
         let wildlife = AmbientWildlife::new(fast_demo, &mut rng);
+        let weather_timer = if fast_demo { 28.0 } else { 300.0 };
+        let frenzy_cooldown = if fast_demo { 22.0 } else { 210.0 };
         Self {
             cfg,
             save,
@@ -538,6 +685,12 @@ impl GameState {
             ui_mode: UiMode::Minimized,
             active_tab: ActiveTab::FocusTasks,
             focus_sub_view: FocusSubView::Tasks,
+            market_sub_view: MarketSubView::Shop,
+            shop_bait_idx: 0,
+            auto_weather: WeatherKind::Sunny,
+            weather_timer,
+            frenzy_timer: 0.0,
+            frenzy_cooldown,
             hovered: false,
             hidden_to_tray: false,
             anim_time: 0.0,
@@ -578,6 +731,94 @@ impl GameState {
     pub fn current_time_of_day(&self) -> TimeOfDay {
         let hour = Local::now().hour();
         TimeOfDay::from_setting(&self.save.settings.time_mode, hour)
+    }
+
+    pub fn effective_weather(&self) -> WeatherKind {
+        let deep_work_active =
+            self.timer.is_actively_focusing() && self.timer.mode == TimerMode::DeepWork;
+        WeatherKind::from_setting(
+            &self.save.settings.weather_mode,
+            self.auto_weather,
+            deep_work_active,
+        )
+    }
+
+    pub fn cycle_weather_mode(&mut self) {
+        self.save.settings.weather_mode = match self.save.settings.weather_mode.as_str() {
+            "auto" => "sunny",
+            "sunny" => "breezy",
+            "breezy" => "rain",
+            "rain" => "misty",
+            _ => "auto",
+        }
+        .to_string();
+        self.dirty_save = true;
+    }
+
+    pub fn is_frenzy_active(&self) -> bool {
+        self.frenzy_timer > 0.0
+    }
+
+    pub fn total_base_luck(&self) -> f64 {
+        let rod = self.cfg.rod_for_level(self.save.rod_level);
+        let boat = self.cfg.boat_for_level(self.save.boat_level);
+        let frenzy = if self.is_frenzy_active() { 0.15 } else { 0.0 };
+        let frog = if self.save.frog_blessing_catches > 0 {
+            0.15
+        } else {
+            0.0
+        };
+        self.timer.focus_luck_bonus() + rod.base_luck + boat.base_luck + frenzy + frog
+    }
+
+    pub fn cycle_shop_bait(&mut self, delta: i32) {
+        self.shop_bait_idx = ((self.shop_bait_idx as i32 + delta).rem_euclid(4)) as usize;
+    }
+
+    pub fn claimable_orders_count(&self) -> usize {
+        self.save
+            .daily_orders
+            .iter()
+            .filter(|o| o.is_claimable())
+            .count()
+    }
+
+    pub fn claim_daily_order(&mut self, idx: usize) -> bool {
+        if let Some((coins, bait_id, bait_qty)) = economy::claim_daily_order(&mut self.save, idx) {
+            let bait_name = match bait_id.as_str() {
+                "bait_moss" => "Moss",
+                "bait_firefly" => "Firefly",
+                "bait_star" => "Star",
+                _ => "Worm",
+            };
+            self.external_sparkle_timer = 2.0;
+            self.set_toast(format!("Order done! +{}C +{} {}", coins, bait_qty, bait_name));
+            self.dirty_save = true;
+            return true;
+        }
+        false
+    }
+
+    /// Click Si Kodock while perched to receive +15% Luck for the next 3 catches & +5C once per visit.
+    pub fn click_frog(&mut self) -> bool {
+        let Some(frog) = &mut self.wildlife.frog else {
+            return false;
+        };
+        if !frog.is_clickable() {
+            return false;
+        }
+        frog.blessed = true;
+        // Prompt a joyful crouch-and-splash leap right after blessing!
+        if frog.elapsed < frog.sit_duration {
+            frog.elapsed = frog.sit_duration;
+        }
+        self.save.frog_blessing_catches = 3;
+        self.save.coins = self.save.coins.saturating_add(5);
+        self.save.stats.frog_blessings = self.save.stats.frog_blessings.saturating_add(1);
+        self.external_sparkle_timer = 2.2;
+        self.set_toast("Si Kodock! +15% Luck(3x) +5C");
+        self.dirty_save = true;
+        true
     }
 
     pub fn item_display_name<'a>(&'a self, item_id: &'a str) -> &'a str {
@@ -992,26 +1233,30 @@ impl GameState {
     }
 
     pub fn handle_catch(&mut self, outcome: CatchOutcome) {
-        if self.save.equipped_bait == "bait_star" && self.bait_count("bait_star") > 0 {
-            let entry = self
-                .save
-                .bait_counts
-                .entry("bait_star".to_string())
-                .or_insert(0);
+        let eq = self.save.equipped_bait.clone();
+        if matches!(
+            eq.as_str(),
+            "bait_worm" | "bait_moss" | "bait_firefly" | "bait_star"
+        ) && self.bait_count(&eq) > 0
+        {
+            let entry = self.save.bait_counts.entry(eq).or_insert(0);
             *entry = entry.saturating_sub(1);
             if *entry == 0 {
                 self.save.equipped_bait = "none".to_string();
             }
-        } else if self.save.equipped_bait == "bait_worm" && self.bait_count("bait_worm") > 0 {
-            let entry = self
-                .save
-                .bait_counts
-                .entry("bait_worm".to_string())
-                .or_insert(0);
-            *entry = entry.saturating_sub(1);
-            if *entry == 0 {
-                self.save.equipped_bait = "none".to_string();
-            }
+        }
+
+        if self.save.frog_blessing_catches > 0 {
+            self.save.frog_blessing_catches = self.save.frog_blessing_catches.saturating_sub(1);
+        }
+
+        let order_done = economy::record_catch_for_daily_orders(
+            &mut self.save.daily_orders,
+            &outcome,
+            &self.cfg,
+        );
+        if order_done {
+            self.external_sparkle_timer = self.external_sparkle_timer.max(1.8);
         }
 
         let (is_new_species, is_new_record) = {
@@ -1079,6 +1324,8 @@ impl GameState {
                 } else {
                     format!("HOOK! {} {} +{}C", name, stars, outcome.bonus_coins)
                 }
+            } else if order_done {
+                format!("ORDER READY! {} {}", name, stars)
             } else if is_new_species {
                 format!("NEW! {} {} ({}g)", name, stars, outcome.weight_g)
             } else if is_new_record {
@@ -1113,12 +1360,29 @@ impl GameState {
             self.external_sparkle_timer = (self.external_sparkle_timer - dt).max(0.0);
         }
 
-        // Refresh daily market date if midnight crossed
+        // Refresh daily market & daily orders if midnight crossed
         let now = Local::now();
         let today = now.format("%Y-%m-%d").to_string();
         if today != self.today_date {
-            self.today_date = today;
+            self.today_date = today.clone();
             self.featured_fish_id = economy::daily_featured_fish_id(&self.today_date, &self.cfg);
+            if self.save.daily_orders_date != today {
+                self.save.daily_orders_date = today;
+                self.save.daily_orders =
+                    economy::generate_daily_orders(&self.today_date, &self.cfg);
+                self.dirty_save = true;
+            }
+        }
+
+        // Auto-cycle dynamic river weather (~5 min normal, ~28s fast-demo)
+        self.weather_timer -= dt;
+        if self.weather_timer <= 0.0 {
+            self.auto_weather = self.auto_weather.next_auto(&mut self.rng);
+            self.weather_timer = if self.timer.fast_demo {
+                26.0 + self.rng.f64() * 8.0
+            } else {
+                270.0 + self.rng.f64() * 90.0
+            };
         }
 
         // Evaluate Calendar -> Gameplay hooks every 5 seconds
@@ -1177,25 +1441,71 @@ impl GameState {
             }
         }
 
+        // Tick River Frenzy micro-event (triggers during active focus; 100% stress-free!)
+        let active_fishing = self.timer.is_actively_focusing() && !self.meeting_stealth_active;
+        if self.frenzy_timer > 0.0 {
+            self.frenzy_timer = (self.frenzy_timer - dt).max(0.0);
+            if self.frenzy_timer <= 0.0 {
+                self.frenzy_cooldown = if self.timer.fast_demo {
+                    24.0 + self.rng.f64() * 12.0
+                } else {
+                    220.0 + self.rng.f64() * 110.0
+                };
+            }
+        } else if active_fishing {
+            self.frenzy_cooldown -= dt;
+            if self.frenzy_cooldown <= 0.0 {
+                self.frenzy_timer = if self.timer.fast_demo { 20.0 } else { 35.0 };
+                self.external_sparkle_timer = 1.6;
+                self.set_toast("RIVER FRENZY! 1.5x Spd +15% Luck");
+            }
+        }
+
         // Tick Auto-Fishing (Meeting Stealth pauses active fishing -> cozy BreakCoffee!)
         let rod = self.cfg.rod_for_level(self.save.rod_level).clone();
+        let boat = self.cfg.boat_for_level(self.save.boat_level).clone();
+        let weather = self.effective_weather();
+        let frenzy_speed = if self.is_frenzy_active() { 1.50 } else { 1.0 };
+        let total_speed_mult =
+            rod.speed_multiplier * boat.speed_multiplier * weather.speed_multiplier() * frenzy_speed;
+
         let worm_avail =
             self.save.equipped_bait == "bait_worm" && self.bait_count("bait_worm") > 0;
+        let moss_avail =
+            self.save.equipped_bait == "bait_moss" && self.bait_count("bait_moss") > 0;
+        let firefly_avail =
+            self.save.equipped_bait == "bait_firefly" && self.bait_count("bait_firefly") > 0;
         let star_avail =
             self.save.equipped_bait == "bait_star" && self.bait_count("bait_star") > 0;
+
+        let bait_speed_red = if moss_avail {
+            self.cfg.bait_moss_speed_reduction
+        } else if worm_avail {
+            self.cfg.bait_worm_speed_reduction
+        } else {
+            0.0
+        };
+        let weight_bonus = boat.weight_bonus
+            + if moss_avail {
+                self.cfg.bait_moss_weight_bonus
+            } else {
+                0.0
+            };
+        let base_luck_total = self.total_base_luck();
         let tod = TimeOfDay::from_setting(&self.save.settings.time_mode, now.hour());
-        let active_fishing = self.timer.is_actively_focusing() && !self.meeting_stealth_active;
 
         let outcome = self.fishing.tick(
             dt,
             active_fishing,
             &self.cfg,
             tod,
-            rod.speed_multiplier,
-            rod.base_luck,
-            self.timer.focus_luck_bonus(),
-            worm_avail,
+            weather,
+            total_speed_mult,
+            base_luck_total,
+            weight_bonus,
+            bait_speed_red,
             star_avail,
+            firefly_avail,
             self.timer.fast_demo,
             &mut self.rng,
         );
@@ -1204,7 +1514,8 @@ impl GameState {
         }
 
         // Tick chance-based ambient river wildlife (jumping fish + mascot frog "Si Kodock")
-        self.wildlife.tick(dt, self.timer.fast_demo, &mut self.rng);
+        self.wildlife
+            .tick(dt, self.timer.fast_demo, self.is_frenzy_active(), &mut self.rng);
     }
 }
 

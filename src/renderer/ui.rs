@@ -1,7 +1,9 @@
 use crate::assets::AssetBank;
 use crate::core::economy;
 use crate::core::i18n;
-use crate::core::state::{ActiveTab, FocusSubView, GameState, UiMode};
+use crate::core::state::{
+    ActiveTab, DailyOrderKind, FocusSubView, GameState, MarketSubView, UiMode,
+};
 use crate::core::timer::TimerMode;
 use crate::renderer::account_ui;
 use crate::renderer::font;
@@ -30,6 +32,8 @@ pub enum UiAction {
     SelectTab(ActiveTab),
     SetTimerMode(TimerMode),
     SetFocusSubView(FocusSubView),
+    SetMarketSubView(MarketSubView),
+    CycleShopBait(i32),
     CycleTaskList(i32),
     FocusTaskInput,
     AddTask,
@@ -48,12 +52,17 @@ pub enum UiAction {
     SellOne,
     SellAll,
     BuyWorm,
+    BuyMoss,
+    BuyFirefly,
     BuyStar,
     EquipBait(String),
     BuyRod,
+    BuyBoat,
     BuyBasket,
+    ClaimDailyOrder(usize),
     SetScale(u32),
     CycleTimeMode,
+    CycleWeatherMode,
     ToggleAlwaysOnTop,
     ConnectGoogle,
     DisconnectGoogle,
@@ -63,6 +72,7 @@ pub enum UiAction {
     ToggleAvatarMascot,
     QuickHook,
     ManualCast,
+    ClickFrog,
     CycleLogPage(i32),
 }
 
@@ -922,118 +932,214 @@ fn render_tab_market(
 
     fb.fill_rect(193, 28, 1, 113, palette::CEDAR_BASE);
 
-    font::draw_text(fb, 198, 29, s.shop_title, palette::CEDAR_BASE);
-
-    let worm_qty = state.bait_count("bait_worm");
-    let worm_on = state.save.equipped_bait == "bait_worm";
-    fb.fill_rect(198, 40, 152, 20, palette::PARCHMENT_MID);
-    fb.stroke_rect(198, 40, 152, 20, palette::CEDAR_BASE);
-    fb.blit_sprite(assets.get("bait_worm"), 0, 200, 42, None);
-    font::draw_text_clipped(
-        fb,
-        218,
-        43,
-        56,
-        &format!("{} x{}", s.bait_worm, worm_qty),
-        palette::INK_PLUM,
-    );
-    font::draw_text(fb, 218, 51, "5C / 5x", palette::MUTED_STONE);
+    // Right-pane sub-view switcher: [SHOP] | [ORDERS] (with ready-to-claim badge!)
+    let shop_active = state.market_sub_view == MarketSubView::Shop;
+    let claimable = state.claimable_orders_count();
+    let orders_lbl = if claimable > 0 {
+        format!("{} ({})", s.orders_tab_lbl, claimable)
+    } else {
+        s.orders_tab_lbl.to_string()
+    };
     draw_button(
         fb,
-        276,
-        43,
-        34,
-        14,
-        s.buy,
-        palette::AMBER_GOLD,
+        198,
+        28,
+        66,
+        11,
+        s.shop_tab_lbl,
+        if shop_active {
+            palette::OAK_WARM
+        } else {
+            palette::PARCHMENT_MID
+        },
+        if shop_active {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::SetMarketSubView(MarketSubView::Shop),
+    );
+    let orders_bg = if !shop_active {
+        palette::OAK_WARM
+    } else if claimable > 0 {
+        palette::AMBER_GOLD
+    } else {
+        palette::PARCHMENT_MID
+    };
+    let orders_fg = if !shop_active {
+        palette::CREAM_PAPER
+    } else {
+        palette::INK_PLUM
+    };
+    draw_button(
+        fb,
+        266,
+        28,
+        84,
+        11,
+        &orders_lbl,
+        orders_bg,
+        orders_fg,
+        hits,
+        UiAction::SetMarketSubView(MarketSubView::Orders),
+    );
+
+    if shop_active {
+        render_market_shop_pane(fb, assets, state, s, hits);
+    } else {
+        render_market_orders_pane(fb, state, s, hits);
+    }
+}
+
+fn render_market_shop_pane(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    hits: &mut Vec<HitRect>,
+) {
+    // 1. Compact 4-Bait Carousel Card (x=198..350, y=41..67)
+    let bait_specs: [(&str, &str, String, UiAction, u32); 4] = [
+        (
+            "bait_worm",
+            s.bait_worm,
+            format!(
+                "{}C/{} -10%t",
+                state.cfg.bait_worm_pack_price, state.cfg.bait_worm_pack_qty
+            ),
+            UiAction::BuyWorm,
+            state.cfg.bait_worm_pack_price,
+        ),
+        (
+            "bait_moss",
+            s.bait_moss,
+            format!(
+                "{}C/{} +20%g",
+                state.cfg.bait_moss_pack_price, state.cfg.bait_moss_pack_qty
+            ),
+            UiAction::BuyMoss,
+            state.cfg.bait_moss_pack_price,
+        ),
+        (
+            "bait_firefly",
+            s.bait_firefly,
+            format!(
+                "{}C/{} +25%L",
+                state.cfg.bait_firefly_pack_price, state.cfg.bait_firefly_pack_qty
+            ),
+            UiAction::BuyFirefly,
+            state.cfg.bait_firefly_pack_price,
+        ),
+        (
+            "bait_star",
+            s.bait_star,
+            format!("{}C +35%L", state.cfg.bait_star_price),
+            UiAction::BuyStar,
+            state.cfg.bait_star_price,
+        ),
+    ];
+    let bidx = state.shop_bait_idx % bait_specs.len();
+    let (bait_id, bait_name, bait_sub, buy_act, bait_cost) = &bait_specs[bidx];
+    let qty = state.bait_count(bait_id);
+    let equipped = state.save.equipped_bait == *bait_id;
+
+    fb.fill_rect(198, 41, 152, 26, palette::PARCHMENT_MID);
+    fb.stroke_rect(198, 41, 152, 26, palette::CEDAR_BASE);
+
+    draw_button(
+        fb,
+        198,
+        41,
+        11,
+        26,
+        "<",
+        palette::SAND_HIGHLIGHT,
         palette::INK_PLUM,
         hits,
-        UiAction::BuyWorm,
+        UiAction::CycleShopBait(-1),
     );
-    let next_worm = if worm_on { "none" } else { "bait_worm" };
+    fb.blit_sprite(assets.get(bait_id), 0, 211, 46, None);
+    font::draw_text_clipped(
+        fb,
+        229,
+        44,
+        73,
+        &format!("{} x{}", bait_name, qty),
+        palette::INK_PLUM,
+    );
+    font::draw_text_clipped(fb, 229, 54, 73, bait_sub, palette::MUTED_STONE);
+
+    let afford_bait = state.save.coins >= *bait_cost;
     draw_button(
         fb,
-        313,
-        43,
+        303,
+        42,
         34,
-        14,
-        if worm_on { s.active } else { s.equip },
-        if worm_on {
+        11,
+        s.buy,
+        if afford_bait {
+            palette::AMBER_GOLD
+        } else {
+            palette::MUTED_STONE
+        },
+        palette::INK_PLUM,
+        hits,
+        buy_act.clone(),
+    );
+    let next_equip = if equipped { "none" } else { *bait_id };
+    draw_button(
+        fb,
+        303,
+        55,
+        34,
+        11,
+        if equipped { s.active } else { s.equip },
+        if equipped {
             palette::SAGE_LEAF
         } else {
             palette::CREAM_PAPER
         },
         palette::INK_PLUM,
         hits,
-        UiAction::EquipBait(next_worm.to_string()),
+        UiAction::EquipBait(next_equip.to_string()),
     );
-
-    let star_qty = state.bait_count("bait_star");
-    let star_on = state.save.equipped_bait == "bait_star";
-    fb.fill_rect(198, 63, 152, 20, palette::PARCHMENT_MID);
-    fb.stroke_rect(198, 63, 152, 20, palette::CEDAR_BASE);
-    fb.blit_sprite(assets.get("bait_star"), 0, 200, 65, None);
-    font::draw_text_clipped(
-        fb,
-        218,
-        66,
-        56,
-        &format!("{} x{}", s.bait_star, star_qty),
-        palette::INK_PLUM,
-    );
-    font::draw_text(fb, 218, 74, "30C +35%", palette::MUTED_STONE);
     draw_button(
         fb,
-        276,
-        66,
-        34,
-        14,
-        s.buy,
-        palette::AMBER_GOLD,
+        339,
+        41,
+        11,
+        26,
+        ">",
+        palette::SAND_HIGHLIGHT,
         palette::INK_PLUM,
         hits,
-        UiAction::BuyStar,
-    );
-    let next_star = if star_on { "none" } else { "bait_star" };
-    draw_button(
-        fb,
-        313,
-        66,
-        34,
-        14,
-        if star_on { s.active } else { s.equip },
-        if star_on {
-            palette::SAGE_LEAF
-        } else {
-            palette::CREAM_PAPER
-        },
-        palette::INK_PLUM,
-        hits,
-        UiAction::EquipBait(next_star.to_string()),
+        UiAction::CycleShopBait(1),
     );
 
-    fb.fill_rect(198, 88, 152, 23, palette::PARCHMENT_MID);
-    fb.stroke_rect(198, 88, 152, 23, palette::CEDAR_BASE);
+    // 2. Rod Upgrade Row Lv.1..5 (y=70..92)
+    fb.fill_rect(198, 70, 152, 22, palette::PARCHMENT_MID);
+    fb.stroke_rect(198, 70, 152, 22, palette::CEDAR_BASE);
     if let Some(next_rod) = state.cfg.next_rod(state.save.rod_level) {
         let rname = match state.locale {
             crate::core::i18n::Locale::En => &next_rod.name_en,
             crate::core::i18n::Locale::Id => &next_rod.name_id,
         };
-        font::draw_text_clipped(fb, 202, 91, 102, rname, palette::INK_PLUM);
-        font::draw_text(
-            fb,
-            202,
-            101,
-            &format!("{}C ({:.2}x)", next_rod.cost, next_rod.speed_multiplier),
-            palette::BARK_DARK,
-        );
+        font::draw_text_clipped(fb, 202, 72, 102, rname, palette::INK_PLUM);
+        let luck_p = (next_rod.base_luck * 100.0).round() as u32;
+        let sub = if luck_p > 0 {
+            format!("{}C {:.1}x +{}%L", next_rod.cost, next_rod.speed_multiplier, luck_p)
+        } else {
+            format!("{}C ({:.2}x)", next_rod.cost, next_rod.speed_multiplier)
+        };
+        font::draw_text_clipped(fb, 202, 82, 102, &sub, palette::BARK_DARK);
         let afford = state.save.coins >= next_rod.cost;
         draw_button(
             fb,
             306,
-            92,
+            74,
             40,
-            15,
+            14,
             s.buy,
             if afford {
                 palette::SAGE_LEAF
@@ -1046,22 +1152,77 @@ fn render_tab_market(
         );
     } else {
         let cur = state.cfg.rod_for_level(state.save.rod_level);
-        font::draw_text_clipped(fb, 202, 95, 102, &cur.name_en, palette::INK_PLUM);
-        font::draw_text(fb, 316, 95, s.max_lvl, palette::PINE_BASE);
+        let rname = match state.locale {
+            crate::core::i18n::Locale::En => &cur.name_en,
+            crate::core::i18n::Locale::Id => &cur.name_id,
+        };
+        let mw = font::measure_text(s.max_lvl);
+        font::draw_text_clipped(fb, 202, 77, 140 - mw, rname, palette::INK_PLUM);
+        font::draw_text(fb, 346 - mw, 77, s.max_lvl, palette::PINE_BASE);
     }
 
-    fb.fill_rect(198, 115, 152, 23, palette::PARCHMENT_MID);
-    fb.stroke_rect(198, 115, 152, 23, palette::CEDAR_BASE);
+    // 3. Boat Upgrade Row Lv.1..3 (y=94..116)
+    fb.fill_rect(198, 94, 152, 22, palette::PARCHMENT_MID);
+    fb.stroke_rect(198, 94, 152, 22, palette::CEDAR_BASE);
+    if let Some(next_boat) = state.cfg.next_boat(state.save.boat_level) {
+        let bname = match state.locale {
+            crate::core::i18n::Locale::En => &next_boat.name_en,
+            crate::core::i18n::Locale::Id => &next_boat.name_id,
+        };
+        font::draw_text_clipped(fb, 202, 96, 102, bname, palette::INK_PLUM);
+        let luck_p = (next_boat.base_luck * 100.0).round() as u32;
+        let sub = if next_boat.speed_multiplier > 1.01 {
+            format!(
+                "{}C {:.2}x +{}%L",
+                next_boat.cost, next_boat.speed_multiplier, luck_p
+            )
+        } else {
+            let wt_p = (next_boat.weight_bonus * 100.0).round() as u32;
+            format!("{}C +{}%L +{}%g", next_boat.cost, luck_p, wt_p)
+        };
+        font::draw_text_clipped(fb, 202, 106, 102, &sub, palette::BARK_DARK);
+        let afford = state.save.coins >= next_boat.cost;
+        draw_button(
+            fb,
+            306,
+            98,
+            40,
+            14,
+            s.buy,
+            if afford {
+                palette::SAGE_LEAF
+            } else {
+                palette::MUTED_STONE
+            },
+            palette::INK_PLUM,
+            hits,
+            UiAction::BuyBoat,
+        );
+    } else {
+        let cur = state.cfg.boat_for_level(state.save.boat_level);
+        let bname = match state.locale {
+            crate::core::i18n::Locale::En => &cur.name_en,
+            crate::core::i18n::Locale::Id => &cur.name_id,
+        };
+        let mw = font::measure_text(s.max_lvl);
+        font::draw_text_clipped(fb, 202, 101, 140 - mw, bname, palette::INK_PLUM);
+        font::draw_text(fb, 346 - mw, 101, s.max_lvl, palette::PINE_BASE);
+    }
+
+    // 4. Basket Upgrade Row Lv.1..3 (y=118..140)
+    fb.fill_rect(198, 118, 152, 22, palette::PARCHMENT_MID);
+    fb.stroke_rect(198, 118, 152, 22, palette::CEDAR_BASE);
     if let Some(next_b) = state.cfg.next_basket(state.save.basket_level) {
         let bname = match state.locale {
             crate::core::i18n::Locale::En => &next_b.name_en,
             crate::core::i18n::Locale::Id => &next_b.name_id,
         };
-        font::draw_text_clipped(fb, 202, 118, 102, bname, palette::INK_PLUM);
-        font::draw_text(
+        font::draw_text_clipped(fb, 202, 120, 102, bname, palette::INK_PLUM);
+        font::draw_text_clipped(
             fb,
             202,
-            128,
+            130,
+            102,
             &format!("{}C (Cap {})", next_b.cost, next_b.capacity),
             palette::BARK_DARK,
         );
@@ -1069,9 +1230,9 @@ fn render_tab_market(
         draw_button(
             fb,
             306,
-            119,
+            122,
             40,
-            15,
+            14,
             s.buy,
             if afford {
                 palette::SAGE_LEAF
@@ -1084,8 +1245,105 @@ fn render_tab_market(
         );
     } else {
         let cur = state.cfg.basket_for_level(state.save.basket_level);
-        font::draw_text_clipped(fb, 202, 122, 100, &cur.name_en, palette::INK_PLUM);
-        font::draw_text(fb, 316, 122, s.max_lvl, palette::PINE_BASE);
+        let bname = match state.locale {
+            crate::core::i18n::Locale::En => &cur.name_en,
+            crate::core::i18n::Locale::Id => &cur.name_id,
+        };
+        let mw = font::measure_text(s.max_lvl);
+        font::draw_text_clipped(fb, 202, 125, 140 - mw, bname, palette::INK_PLUM);
+        font::draw_text(fb, 346 - mw, 125, s.max_lvl, palette::PINE_BASE);
+    }
+}
+
+fn render_market_orders_pane(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    hits: &mut Vec<HitRect>,
+) {
+    for (idx, ord) in state.save.daily_orders.iter().take(3).enumerate() {
+        let cy = 42 + (idx as i32) * 33;
+        let bg = if ord.is_claimable() {
+            palette::SAND_HIGHLIGHT
+        } else {
+            palette::PARCHMENT_MID
+        };
+        fb.fill_rect(198, cy, 152, 30, bg);
+        fb.stroke_rect(198, cy, 152, 30, palette::CEDAR_BASE);
+
+        let goal = match &ord.kind {
+            DailyOrderKind::CatchSpecies { item_id } => {
+                format!("{}x {}", ord.target, state.item_display_name(item_id))
+            }
+            DailyOrderKind::CatchTrophyOrRare => "1x 2*+ / Rare Fish".to_string(),
+            DailyOrderKind::CatchAnyOrHook { require_perfect } => {
+                if *require_perfect {
+                    "1x Quick-Hook (!)".to_string()
+                } else {
+                    format!("{}x River Fish", ord.target)
+                }
+            }
+        };
+        font::draw_text_clipped(fb, 202, cy + 3, 144, &goal, palette::INK_PLUM);
+
+        // Progress bar (x=202..270, y=cy+13, h=4)
+        fb.fill_rect(202, cy + 13, 68, 4, palette::DEEP_SLATE);
+        let ratio = (ord.progress as f64 / ord.target.max(1) as f64).clamp(0.0, 1.0);
+        let fill_w = (66.0 * ratio).round() as i32;
+        if fill_w > 0 {
+            let fcol = if ord.claimed || ord.progress >= ord.target {
+                palette::SAGE_LEAF
+            } else {
+                palette::AMBER_GOLD
+            };
+            fb.fill_rect(203, cy + 14, fill_w, 2, fcol);
+        }
+        font::draw_text(
+            fb,
+            274,
+            cy + 12,
+            &format!("{}/{}", ord.progress, ord.target),
+            palette::BARK_DARK,
+        );
+
+        let bait_short = match ord.reward_bait_id.as_str() {
+            "bait_moss" => s.bait_moss,
+            "bait_firefly" => s.bait_firefly,
+            "bait_star" => s.bait_star,
+            _ => s.bait_worm,
+        };
+        let reward = format!("+{}C +{} {}", ord.reward_coins, ord.reward_bait_qty, bait_short);
+        font::draw_text_clipped(fb, 202, cy + 21, 98, &reward, palette::PINE_BASE);
+
+        if ord.claimed {
+            let dw = font::measure_text(s.done_lbl);
+            font::draw_text(fb, 346 - dw, cy + 16, s.done_lbl, palette::PINE_BASE);
+        } else if ord.is_claimable() {
+            draw_button(
+                fb,
+                304,
+                cy + 13,
+                42,
+                14,
+                s.claim_btn,
+                palette::AMBER_GOLD,
+                palette::INK_PLUM,
+                hits,
+                UiAction::ClaimDailyOrder(idx),
+            );
+        } else {
+            fb.fill_rect(304, cy + 13, 42, 14, palette::CREAM_PAPER);
+            fb.stroke_rect(304, cy + 13, 42, 14, palette::CEDAR_BASE);
+            let p_str = format!("{}/{}", ord.progress, ord.target);
+            let pw = font::measure_text(&p_str);
+            font::draw_text(
+                fb,
+                304 + ((42 - pw) / 2).max(2),
+                cy + 17,
+                &p_str,
+                palette::MUTED_STONE,
+            );
+        }
     }
 }
 
@@ -1238,16 +1496,16 @@ fn render_tab_log(
 
     font::draw_text(fb, 218, 29, s.settings_title, palette::CEDAR_BASE);
 
-    font::draw_text(fb, 218, 44, s.scale_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 218, 42, s.scale_lbl, palette::INK_PLUM);
     for sc in 1..=3u32 {
         let bx = 262 + (sc as i32 - 1) * 29;
         let active = state.save.settings.scale == sc;
         draw_button(
             fb,
             bx,
-            40,
+            39,
             26,
-            15,
+            13,
             &format!("{}x", sc),
             if active {
                 palette::SAGE_LEAF
@@ -1260,7 +1518,7 @@ fn render_tab_log(
         );
     }
 
-    font::draw_text(fb, 218, 64, s.time_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 218, 58, s.time_lbl, palette::INK_PLUM);
     let tm_lbl = match state.save.settings.time_mode.as_str() {
         "day" => s.time_day,
         "evening" => s.time_eve,
@@ -1270,9 +1528,9 @@ fn render_tab_log(
     draw_button(
         fb,
         262,
-        60,
+        55,
         84,
-        15,
+        13,
         tm_lbl,
         palette::DENIM_COZY,
         palette::CREAM_PAPER,
@@ -1280,14 +1538,35 @@ fn render_tab_log(
         UiAction::CycleTimeMode,
     );
 
-    font::draw_text(fb, 218, 84, s.top_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 218, 74, s.weather_lbl, palette::INK_PLUM);
+    let wthr_lbl = match state.save.settings.weather_mode.as_str() {
+        "sunny" => s.wthr_sun,
+        "breezy" => s.wthr_brz,
+        "rain" => s.wthr_rain,
+        "misty" => s.wthr_mist,
+        _ => s.wthr_auto,
+    };
+    draw_button(
+        fb,
+        262,
+        71,
+        84,
+        13,
+        wthr_lbl,
+        palette::OAK_WARM,
+        palette::CREAM_PAPER,
+        hits,
+        UiAction::CycleWeatherMode,
+    );
+
+    font::draw_text(fb, 218, 90, s.top_lbl, palette::INK_PLUM);
     let top_on = state.save.settings.always_on_top;
     draw_button(
         fb,
         292,
-        80,
+        87,
         54,
-        15,
+        13,
         if top_on { s.on_lbl } else { s.off_lbl },
         if top_on {
             palette::SAGE_LEAF
@@ -1299,27 +1578,33 @@ fn render_tab_log(
         UiAction::ToggleAlwaysOnTop,
     );
 
-    font::draw_text(fb, 218, 103, s.audio_lbl, palette::INK_PLUM);
-    font::draw_text(fb, 262, 103, s.audio_off, palette::MUTED_STONE);
+    font::draw_text(fb, 218, 104, s.audio_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 262, 104, s.audio_off, palette::MUTED_STONE);
 
-    fb.fill_rect(218, 116, 130, 24, palette::PARCHMENT_MID);
-    fb.stroke_rect(218, 116, 130, 24, palette::CEDAR_BASE);
+    fb.fill_rect(218, 115, 130, 25, palette::PARCHMENT_MID);
+    fb.stroke_rect(218, 115, 130, 25, palette::CEDAR_BASE);
     font::draw_text_clipped(
         fb,
         222,
-        120,
+        119,
         122,
-        &format!("{}: {}m", s.mins_lbl, state.save.stats.total_focus_minutes),
+        &format!(
+            "{}:{}m | {}:{}",
+            s.mins_lbl,
+            state.save.stats.total_focus_minutes,
+            s.sessions_lbl,
+            state.save.stats.completed_sessions
+        ),
         palette::INK_PLUM,
     );
     font::draw_text_clipped(
         fb,
         222,
-        130,
+        129,
         122,
         &format!(
-            "{}:{} | Hook:{}",
-            s.sessions_lbl, state.save.stats.completed_sessions, state.save.stats.perfect_hooks
+            "Hook:{} | Frog:{}",
+            state.save.stats.perfect_hooks, state.save.stats.frog_blessings
         ),
         palette::BARK_DARK,
     );
@@ -1349,36 +1634,65 @@ fn render_companion_card(
     } else {
         s.focus
     };
-    font::draw_text(
+    font::draw_text_clipped(
         fb,
         30,
         163,
+        104,
         &format!("{} {}", state.timer.display_clock(), phase_lbl),
         palette::INK_PLUM,
     );
 
-    let rod = state.cfg.rod_for_level(state.save.rod_level);
-    let luck_pct = ((state.timer.focus_luck_bonus() + rod.base_luck) * 100.0).round() as u32;
+    // Compact Weather / Frenzy pill top-right of companion card
+    let (tag, tag_bg, tag_fg) = if state.is_frenzy_active() {
+        ("FRZY", palette::AMBER_GOLD, palette::INK_PLUM)
+    } else {
+        (
+            state.effective_weather().short_tag(),
+            palette::PARCHMENT_MID,
+            palette::BARK_DARK,
+        )
+    };
+    fb.fill_rect(138, 160, 32, 12, tag_bg);
+    fb.stroke_rect(138, 160, 32, 12, palette::CEDAR_BASE);
+    let tw = font::measure_text(tag);
+    font::draw_text(fb, 138 + ((32 - tw) / 2).max(2), 163, tag, tag_fg);
+
+    let luck_pct = (state.total_base_luck() * 100.0).round() as u32;
     let bait_lbl = match state.save.equipped_bait.as_str() {
         "bait_worm" => format!("{}({})", s.bait_worm, state.bait_count("bait_worm")),
+        "bait_moss" => format!("{}({})", s.bait_moss, state.bait_count("bait_moss")),
+        "bait_firefly" => format!("{}({})", s.bait_firefly, state.bait_count("bait_firefly")),
         "bait_star" => format!("{}({})", s.bait_star, state.bait_count("bait_star")),
         _ => s.bait_none.to_string(),
     };
     font::draw_text_clipped(
         fb,
         10,
-        181,
+        180,
         160,
-        &format!("Rod Lv.{} | {}: +{}%", state.save.rod_level, s.luck_lbl, luck_pct),
+        &format!(
+            "R{} B{} | {}: +{}%",
+            state.save.rod_level, state.save.boat_level, s.luck_lbl, luck_pct
+        ),
         palette::BARK_DARK,
     );
+    let bait_line = if state.save.frog_blessing_catches > 0 {
+        format!("Bait:{} | F:{}x", bait_lbl, state.save.frog_blessing_catches)
+    } else {
+        format!("Bait: {}", bait_lbl)
+    };
     font::draw_text_clipped(
         fb,
         10,
-        192,
+        191,
         160,
-        &format!("Bait: {}", bait_lbl),
-        palette::CEDAR_BASE,
+        &bait_line,
+        if state.save.frog_blessing_catches > 0 {
+            palette::PINE_BASE
+        } else {
+            palette::CEDAR_BASE
+        },
     );
 
     fb.fill_rect(10, 204, 160, 26, palette::PARCHMENT_MID);
@@ -1397,6 +1711,8 @@ fn render_companion_card(
     } else {
         let hint = if state.fishing.is_biting() {
             "Bite! Click ! for bonus"
+        } else if state.is_frenzy_active() {
+            "River Frenzy! 1.5x Spd"
         } else if state.timer.is_actively_focusing() {
             "Auto-fishing active..."
         } else {
@@ -1427,6 +1743,10 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
                 state.task_input_focused = false;
             }
         }
+        UiAction::SetMarketSubView(sub) => {
+            state.market_sub_view = sub;
+        }
+        UiAction::CycleShopBait(delta) => state.cycle_shop_bait(delta),
         UiAction::CycleTaskList(delta) => state.cycle_task_list(delta),
         UiAction::FocusTaskInput => state.task_input_focused = true,
         UiAction::AddTask => {
@@ -1523,6 +1843,22 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
                 state.set_toast("Not enough coins!");
             }
         }
+        UiAction::BuyMoss => {
+            if economy::buy_moss_pack(&mut state.save, &state.cfg) {
+                state.set_toast("Bought +3 Moss Crumb");
+                state.dirty_save = true;
+            } else {
+                state.set_toast("Not enough coins!");
+            }
+        }
+        UiAction::BuyFirefly => {
+            if economy::buy_firefly_pack(&mut state.save, &state.cfg) {
+                state.set_toast("Bought +2 Glow Firefly");
+                state.dirty_save = true;
+            } else {
+                state.set_toast("Not enough coins!");
+            }
+        }
         UiAction::BuyStar => {
             if economy::buy_star_bait(&mut state.save, &state.cfg) {
                 state.set_toast("Bought +1 Star Bait");
@@ -1540,6 +1876,15 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
                 state.set_toast("Not enough coins!");
             }
         }
+        UiAction::BuyBoat => {
+            if economy::buy_next_boat(&mut state.save, &state.cfg) {
+                state.external_sparkle_timer = 2.0;
+                state.set_toast(format!("Upgraded Boat Lv.{}!", state.save.boat_level));
+                state.dirty_save = true;
+            } else {
+                state.set_toast("Not enough coins!");
+            }
+        }
         UiAction::BuyBasket => {
             if economy::buy_next_basket(&mut state.save, &state.cfg) {
                 state.set_toast(format!("Upgraded Basket Lv.{}!", state.save.basket_level));
@@ -1548,8 +1893,12 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
                 state.set_toast("Not enough coins!");
             }
         }
+        UiAction::ClaimDailyOrder(idx) => {
+            state.claim_daily_order(idx);
+        }
         UiAction::SetScale(sc) => state.set_scale(sc),
         UiAction::CycleTimeMode => state.cycle_time_mode(),
+        UiAction::CycleWeatherMode => state.cycle_weather_mode(),
         UiAction::ToggleAlwaysOnTop => state.toggle_always_on_top(),
         UiAction::ConnectGoogle => {
             cmds.push(SyncCommand::Connect);
@@ -1598,6 +1947,9 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::ManualCast => {
             state.trigger_manual_cast();
+        }
+        UiAction::ClickFrog => {
+            state.click_frog();
         }
         UiAction::CycleLogPage(delta) => {
             state.cycle_log_page(delta);

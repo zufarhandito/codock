@@ -1,7 +1,6 @@
 use crate::assets::AssetBank;
 use crate::core::fishing::FishingPhase;
-use crate::core::state::{GameState, TimeOfDay, UiMode};
-use crate::core::timer::TimerMode;
+use crate::core::state::{GameState, TimeOfDay, UiMode, WeatherKind};
 use crate::renderer::font;
 use crate::renderer::palette;
 use crate::renderer::ui::{HitRect, UiAction};
@@ -26,6 +25,8 @@ pub fn render_diorama(
     allow_peek_toolbar: bool,
 ) {
     let tod = state.current_time_of_day();
+    let weather = state.effective_weather();
+    let frenzy = state.is_frenzy_active();
     let t = state.anim_time;
 
     // -------------------------------------------------------------------------
@@ -111,16 +112,21 @@ pub fn render_diorama(
     let reeds_sheet = assets.get("scenery_reeds");
     let bush_sheet = assets.get("scenery_bush_lush");
 
-    let left_pine_f = (((t * 1.3) as usize) + 1) % pine_sheet.frames.max(1);
-    let right_pine_f = (((t * 1.2) as usize) + 3) % pine_sheet.frames.max(1);
-    let left_tree_f = ((t * 1.4) as usize) % tree_sheet.frames.max(1);
-    let right_tree_f = (((t * 1.25) as usize) + 2) % tree_sheet.frames.max(1);
-    let bamboo_f = (((t * 1.6) as usize) + 1) % bamboo_sheet.frames.max(1);
-    let left_reeds_f = ((t * 2.0) as usize) % reeds_sheet.frames.max(1);
-    let mid_reeds_f = (((t * 1.9) as usize) + 1) % reeds_sheet.frames.max(1);
-    let right_reeds_f = (((t * 2.15) as usize) + 2) % reeds_sheet.frames.max(1);
-    let bush_a_f = ((t * 1.3) as usize) % bush_sheet.frames.max(1);
-    let bush_b_f = (((t * 1.15) as usize) + 1) % bush_sheet.frames.max(1);
+    let wind = if weather == WeatherKind::Breezy {
+        1.65
+    } else {
+        1.0
+    };
+    let left_pine_f = (((t * 1.3 * wind) as usize) + 1) % pine_sheet.frames.max(1);
+    let right_pine_f = (((t * 1.2 * wind) as usize) + 3) % pine_sheet.frames.max(1);
+    let left_tree_f = ((t * 1.4 * wind) as usize) % tree_sheet.frames.max(1);
+    let right_tree_f = (((t * 1.25 * wind) as usize) + 2) % tree_sheet.frames.max(1);
+    let bamboo_f = (((t * 1.6 * wind) as usize) + 1) % bamboo_sheet.frames.max(1);
+    let left_reeds_f = ((t * 2.0 * wind) as usize) % reeds_sheet.frames.max(1);
+    let mid_reeds_f = (((t * 1.9 * wind) as usize) + 1) % reeds_sheet.frames.max(1);
+    let right_reeds_f = (((t * 2.15 * wind) as usize) + 2) % reeds_sheet.frames.max(1);
+    let bush_a_f = ((t * 1.3 * wind) as usize) % bush_sheet.frames.max(1);
+    let bush_b_f = (((t * 1.15 * wind) as usize) + 1) % bush_sheet.frames.max(1);
 
     // Left dense lush forest framing left cliff & river gorge
     fb.blit_sprite(pine_sheet, left_pine_f, ox + 14, oy + 11, Some(tod));
@@ -140,7 +146,7 @@ pub fn render_diorama(
 
     // -------------------------------------------------------------------------
     // Layer 4 — Organic-Masked Calm River Water (4 frames @ 2 FPS)
-    // + Subtle Celestial Water Shimmer + Occasional Jumping River Fish!
+    // + Subtle Celestial Water Shimmer + Weather Ripples + Frenzy School + Jumping Fish!
     // -------------------------------------------------------------------------
     let water_frame = ((t * 2.0) as usize) % 4;
     fb.blit_sprite(
@@ -151,6 +157,58 @@ pub fn render_diorama(
         Some(tod),
     );
     render_river_bend_shimmer(fb, ox, oy, tod, t);
+
+    // Cozy Rain surface water rings
+    if weather == WeatherKind::CozyRain {
+        let rain_rings: [(i32, i32, f64); 4] = [
+            (28, 72, 0.0),
+            (66, 78, 0.45),
+            (108, 68, 0.90),
+            (132, 76, 1.35),
+        ];
+        for (rx, ry, offset) in rain_rings {
+            let phase = ((t * 2.4 + offset) % 1.0) * 3.0;
+            let step = phase as i32;
+            let half = 2 + step * 2;
+            let col = if step == 0 {
+                palette::CREAM_PAPER
+            } else {
+                palette::WATER_FOAM
+            };
+            fb.fill_rect(ox + rx - half, oy + ry, 2, 1, col);
+            fb.fill_rect(ox + rx + half - 1, oy + ry, 2, 1, col);
+            if step == 0 {
+                fb.put_pixel(ox + rx, oy + ry - 1, palette::WATER_FOAM);
+            }
+        }
+    }
+
+    // River Frenzy shimmering golden-foam school ripples in the river casting zone!
+    if frenzy {
+        let f_tick = (t * 6.0) as i32;
+        let school_pts: [(i32, i32, i32); 4] = [
+            (24, 62, 0),
+            (38, 69, 1),
+            (31, 74, 2),
+            (46, 65, 3),
+        ];
+        for (sx, sy, ph) in school_pts {
+            let step = (f_tick + ph) % 4;
+            let col = if step == 0 {
+                palette::HONEY_GLOW
+            } else if step == 1 {
+                palette::AMBER_GOLD
+            } else {
+                palette::WATER_FOAM
+            };
+            let len = if step < 2 { 5 } else { 3 };
+            let dx = if (step % 2) == 0 { 0 } else { 1 };
+            fb.fill_rect(ox + sx + dx, oy + sy, len, 1, col);
+            if step == 0 {
+                fb.put_pixel(ox + sx + 2, oy + sy - 1, palette::CREAM_PAPER);
+            }
+        }
+    }
 
     // Occasional jumping river fish arcing above calm water surface
     if let Some(fj) = state.wildlife.fish_jump {
@@ -165,41 +223,89 @@ pub fn render_diorama(
     }
 
     // -------------------------------------------------------------------------
-    // Layer 5 — Ambient Particles Behind (drifting river leaf + optional Deep Work rain)
+    // Layer 5 — Dynamic Weather Particles (Leaves, Cozy Rain, Soft Pixel Mist)
     // -------------------------------------------------------------------------
     let leaf_sheet = assets.get("fx_leaf");
-    let leaf_frame = ((t * 3.0) as usize) % leaf_sheet.frames.max(1);
-    let leaf_cycle = (t * 8.0) % 140.0;
-    let leaf_x = ox + 146 - (leaf_cycle as i32);
-    let leaf_y = oy + 18 + (((t * 2.2).sin() * 4.0) as i32) + ((leaf_cycle * 0.12) as i32);
-    if leaf_x >= ox + 14 && leaf_x <= ox + 160 && leaf_y < oy + 52 {
-        fb.blit_sprite(leaf_sheet, leaf_frame, leaf_x, leaf_y, Some(tod));
+    let leaf_count = if weather == WeatherKind::Breezy { 3 } else { 1 };
+    let leaf_spd = if weather == WeatherKind::Breezy {
+        14.0
+    } else {
+        8.0
+    };
+    for li in 0..leaf_count {
+        let off = (li as f64) * 47.0;
+        let leaf_frame = (((t * 3.5) as usize) + li) % leaf_sheet.frames.max(1);
+        let leaf_cycle = (t * leaf_spd + off) % 148.0;
+        let leaf_x = ox + 150 - (leaf_cycle as i32);
+        let base_y = 14 + (li as i32) * 9;
+        let leaf_y =
+            oy + base_y + (((t * 2.4 + off).sin() * 4.0) as i32) + ((leaf_cycle * 0.11) as i32);
+        if leaf_x >= ox + 14 && leaf_x <= ox + 160 && leaf_y < oy + 52 {
+            fb.blit_sprite(leaf_sheet, leaf_frame, leaf_x, leaf_y, Some(tod));
+        }
     }
 
-    if state.timer.is_actively_focusing() && state.timer.mode == TimerMode::DeepWork {
+    if weather == WeatherKind::CozyRain {
         let rain = assets.get("fx_raindrop");
-        for i in 0..5 {
-            let phase = (t * 68.0 + (i as f64) * 23.0) % 62.0;
-            let rx = ox + 20 + ((i * 33 + ((t * 14.0) as usize)) % 136) as i32 - (phase * 0.35) as i32;
+        for i in 0..9 {
+            let phase = (t * 74.0 + (i as f64) * 19.0) % 64.0;
+            let rx =
+                ox + 16 + ((i * 21 + ((t * 16.0) as usize)) % 146) as i32 - (phase * 0.35) as i32;
             let ry = oy + (phase as i32);
-            if rx >= ox + 8 && rx < ox + 168 && ry < oy + 54 {
+            if rx >= ox + 8 && rx < ox + 168 && ry < oy + 58 {
                 fb.blit_sprite(rain, 0, rx, ry, Some(tod));
             }
         }
     }
 
+    if weather == WeatherKind::Misty {
+        // Soft dithered 1px pixel mist wisps drifting gently over the gorge & water
+        let mist_bands: [(i32, i32, i32, f64); 4] = [
+            (28, 43, 22, 0.0),
+            (72, 49, 26, 1.4),
+            (16, 61, 20, 2.7),
+            (96, 58, 24, 4.1),
+        ];
+        for (bx, by, len, ph) in mist_bands {
+            let drift = ((t * 3.5 + ph).sin() * 7.0).round() as i32;
+            for dx in (0..len).step_by(2) {
+                let px = ox + bx + drift + dx;
+                if px >= ox + 8 && px < ox + 168 {
+                    let col = if (dx % 4) == 0 {
+                        palette::CREAM_PAPER
+                    } else {
+                        palette::WATER_FOAM
+                    };
+                    fb.put_pixel(px, oy + by, col);
+                    if dx > 2 && dx + 2 < len && (dx % 4) == 2 {
+                        fb.put_pixel(px, oy + by + 1, palette::WATER_FOAM);
+                    }
+                }
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
-    // Layer 6 — Starter Boat, Angler + Modular Rod, Fishing Line, Bobber & Splash
+    // Layer 6 — Modular Boat (Lv.1-3), Angler + Modular Rod, Fishing Line, Bobber & Splash
     // -------------------------------------------------------------------------
     let boat_frame = ((t * 2.0) as usize) % 2;
     let boat_bob = boat_frame as i32;
+    let boat_sprite_id = &state.cfg.boat_for_level(state.save.boat_level).sprite_id;
     fb.blit_sprite(
-        assets.get("boat_starter_bob"),
+        assets.get(boat_sprite_id),
         boat_frame,
         ox + 48,
         oy + 48,
         Some(tod),
     );
+    // Warm golden bow-lantern water reflection for Lv.3 Lantern Sampan at night
+    if state.save.boat_level >= 3 && tod == TimeOfDay::Night {
+        let bt = (t * 2.0) as i32;
+        let w = if (bt % 2) == 0 { 0 } else { 1 };
+        fb.fill_rect(ox + 50 + w, oy + 71, 4, 1, palette::HONEY_GLOW);
+        fb.fill_rect(ox + 49, oy + 73, 5, 1, palette::AMBER_GOLD);
+        fb.fill_rect(ox + 51 - w, oy + 75, 3, 1, palette::AMBER_GOLD);
+    }
 
     // Rod strip frame layout: 0..3 idle, 4..7 cast, 8..11 reel, 12..15 catch, 16..19 break (behind)
     let (char_id, char_fps, rod_state_base, rod_behind, rod_tip_local) = match &state.fishing.phase {
@@ -307,7 +413,7 @@ pub fn render_diorama(
     // Layer 7 — Foreground Organic Shoreline Framing (Left Bush/Boulders + Right Dock)
     // Eliminates flat vertical side cuts completely while keeping bottom flat!
     // -------------------------------------------------------------------------
-    let left_bush_f = ((t * 1.5) as usize) % bush_sheet.frames.max(1);
+    let left_bush_f = ((t * 1.5 * wind) as usize) % bush_sheet.frames.max(1);
     fb.blit_sprite(bush_sheet, left_bush_f, ox + 1, oy + 55, Some(tod));
     fb.blit_sprite(
         assets.get("scenery_rock_mossy"),
@@ -320,7 +426,7 @@ pub fn render_diorama(
     // Wooden Dock with fully rounded right stone abutment (anchored at (114, 38))
     fb.blit_sprite(assets.get("scenery_river_dock"), 0, ox + 114, oy + 38, Some(tod));
 
-    // Layer 7b — Mascot Frog "Si Kodock" perched on left boulder or wooden dock, leaping into river!
+    // Layer 7b — Clickable Mascot Frog "Si Kodock" perched on left boulder or wooden dock!
     if let Some(frog) = state.wildlife.frog {
         let (fx, fy, f_frame, flip_x) = frog.render_pose();
         fb.blit_sprite_flipped(
@@ -331,6 +437,20 @@ pub fn render_diorama(
             Some(tod),
             flip_x,
         );
+        if frog.is_clickable() {
+            // Subtle golden sparkle cue showing Si Kodock offers a cozy Blessing click!
+            if ((t * 4.0) as usize) % 2 == 0 {
+                fb.put_pixel(ox + fx + 7, oy + fy - 1, palette::HONEY_GLOW);
+                fb.put_pixel(ox + fx + 8, oy + fy - 2, palette::CREAM_PAPER);
+            }
+            hits.push(HitRect::new(
+                ox + fx - 2,
+                oy + fy - 2,
+                20,
+                20,
+                UiAction::ClickFrog,
+            ));
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -347,6 +467,15 @@ pub fn render_diorama(
     // -------------------------------------------------------------------------
     // Layer 9 — Reaction, Interactive Fishing Hitboxes, Celebration VFX & Fireflies
     // -------------------------------------------------------------------------
+    if frenzy {
+        let pulse_col = if ((t * 4.0) as usize) % 2 == 0 {
+            palette::HONEY_GLOW
+        } else {
+            palette::AMBER_GOLD
+        };
+        font::draw_text_outlined(fb, ox + 5, oy + 4, "FRENZY!", pulse_col, palette::INK_PLUM);
+    }
+
     if state.fishing.is_biting() {
         let af = ((t * 6.0) as usize) % 2;
         fb.blit_sprite(assets.get("vfx_alert"), af, ox + 68, oy + 12, None);
@@ -444,9 +573,22 @@ pub fn render_diorama(
         fb.blit_sprite(assets.get("vfx_sparkle"), spf, ox + 66, oy + 14, None);
     }
 
-    if tod == TimeOfDay::Night {
+    if tod == TimeOfDay::Night || (weather == WeatherKind::Misty && tod == TimeOfDay::Evening) {
         let ff_sheet = assets.get("fx_firefly");
-        let base_pts = [(130, 30), (144, 20), (108, 38), (22, 42)];
+        let base_pts: &[(i32, i32)] = if tod == TimeOfDay::Night && weather == WeatherKind::Misty {
+            &[
+                (130, 30),
+                (144, 20),
+                (108, 38),
+                (22, 42),
+                (86, 32),
+                (44, 36),
+            ]
+        } else if tod == TimeOfDay::Night {
+            &[(130, 30), (144, 20), (108, 38), (22, 42)]
+        } else {
+            &[(130, 32), (24, 42)]
+        };
         for (i, (bx, by)) in base_pts.iter().enumerate() {
             let phase = t * 1.4 + (i as f64) * 2.1;
             let fx = ox + bx + (phase.sin() * 3.0) as i32;

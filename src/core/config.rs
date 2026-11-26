@@ -44,6 +44,75 @@ pub struct BasketUpgradeDef {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BoatUpgradeDef {
+    pub level: u8,
+    pub sprite_id: String,
+    pub name_en: String,
+    pub name_id: String,
+    pub cost: u32,
+    pub speed_multiplier: f64,
+    pub base_luck: f64,
+    pub weight_bonus: f64,
+}
+
+fn default_moss_price() -> u32 {
+    12
+}
+fn default_moss_qty() -> u32 {
+    3
+}
+fn default_moss_speed_reduction() -> f64 {
+    0.15
+}
+fn default_moss_weight_bonus() -> f64 {
+    0.20
+}
+fn default_firefly_price() -> u32 {
+    25
+}
+fn default_firefly_qty() -> u32 {
+    2
+}
+fn default_firefly_luck_bonus() -> f64 {
+    0.25
+}
+
+fn default_boat_upgrades() -> Vec<BoatUpgradeDef> {
+    vec![
+        BoatUpgradeDef {
+            level: 1,
+            sprite_id: "boat_starter_bob".to_string(),
+            name_en: "Starter Skiff Lv.1".to_string(),
+            name_id: "Perahu Awal Lv.1".to_string(),
+            cost: 0,
+            speed_multiplier: 1.0,
+            base_luck: 0.0,
+            weight_bonus: 0.0,
+        },
+        BoatUpgradeDef {
+            level: 2,
+            sprite_id: "boat_cedar_bob".to_string(),
+            name_en: "Cedar Skiff Lv.2".to_string(),
+            name_id: "Perahu Cedar Lv.2".to_string(),
+            cost: 350,
+            speed_multiplier: 1.0,
+            base_luck: 0.08,
+            weight_bonus: 0.10,
+        },
+        BoatUpgradeDef {
+            level: 3,
+            sprite_id: "boat_lantern_bob".to_string(),
+            name_en: "Lantern Sampan Lv.3".to_string(),
+            name_id: "Sampan Lentera Lv.3".to_string(),
+            cost: 750,
+            speed_multiplier: 1.15,
+            base_luck: 0.16,
+            weight_bonus: 0.15,
+        },
+    ]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameConfig {
     pub version: u32,
     pub base_catch_interval_secs: f64,
@@ -57,11 +126,27 @@ pub struct GameConfig {
     pub bait_worm_pack_price: u32,
     pub bait_worm_pack_qty: u32,
     pub bait_worm_speed_reduction: f64,
+    #[serde(default = "default_moss_price")]
+    pub bait_moss_pack_price: u32,
+    #[serde(default = "default_moss_qty")]
+    pub bait_moss_pack_qty: u32,
+    #[serde(default = "default_moss_speed_reduction")]
+    pub bait_moss_speed_reduction: f64,
+    #[serde(default = "default_moss_weight_bonus")]
+    pub bait_moss_weight_bonus: f64,
+    #[serde(default = "default_firefly_price")]
+    pub bait_firefly_pack_price: u32,
+    #[serde(default = "default_firefly_qty")]
+    pub bait_firefly_pack_qty: u32,
+    #[serde(default = "default_firefly_luck_bonus")]
+    pub bait_firefly_luck_bonus: f64,
     pub bait_star_price: u32,
     pub bait_star_luck_bonus: f64,
     pub items: Vec<ItemDef>,
     pub rod_upgrades: Vec<RodUpgradeDef>,
     pub basket_upgrades: Vec<BasketUpgradeDef>,
+    #[serde(default = "default_boat_upgrades")]
+    pub boat_upgrades: Vec<BoatUpgradeDef>,
     pub bottle_quotes_en: Vec<String>,
     pub bottle_quotes_id: Vec<String>,
 }
@@ -106,6 +191,17 @@ impl GameConfig {
 
     pub fn next_basket(&self, level: u8) -> Option<&BasketUpgradeDef> {
         self.basket_upgrades.iter().find(|b| b.level == level + 1)
+    }
+
+    pub fn boat_for_level(&self, level: u8) -> &BoatUpgradeDef {
+        self.boat_upgrades
+            .iter()
+            .find(|b| b.level == level)
+            .unwrap_or(&self.boat_upgrades[0])
+    }
+
+    pub fn next_boat(&self, level: u8) -> Option<&BoatUpgradeDef> {
+        self.boat_upgrades.iter().find(|b| b.level == level + 1)
     }
 
     pub fn fish_items(&self) -> Vec<&ItemDef> {

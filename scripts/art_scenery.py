@@ -90,6 +90,155 @@ def make_boat_starter_bob() -> Canvas:
     return assemble_strip([f0, f1])
 
 
+def make_boat_cedar_bob() -> Canvas:
+    """2 frames (96x24 px): Lv.2 Cedar Skiff with sage-cloth stern pack, brass trim & sturdy planks."""
+    f0 = Canvas(48, 24)
+
+    # 1. Back rim with warm oak & amber brass corner rivets
+    for x in range(4, 44):
+        curve = 1 if (x < 9 or x > 39) else 0
+        y = 5 - curve
+        f0.put(x, y, "oak_warm")
+        f0.put(x, y + 1, "cedar_base")
+    f0.put(5, 4, "amber_gold")
+    f0.put(42, 4, "amber_gold")
+
+    # 2. Interior cavity
+    for y in range(6, 11):
+        inset = max(0, (y - 6) // 2)
+        for x in range(6 + inset, 42 - inset):
+            f0.put(x, y, "bark_dark")
+    for x in range(10, 38):
+        f0.put(x, 9, "cedar_base" if x % 3 != 0 else "bark_dark")
+
+    # 3. Cushioned denim center seat
+    f0.rect(18, 6, 13, 2, "denim_cozy")
+    f0.hline(19, 6, 11, "river_shallow")
+    f0.hline(18, 8, 13, "oak_warm")
+    f0.hline(18, 9, 13, "cedar_base")
+
+    # 4. Bow seat & cozy sage fishing crate at stern
+    f0.rect(7, 7, 5, 2, "oak_warm")
+    f0.hline(8, 7, 3, "sand_highlight")
+    f0.rect(35, 5, 7, 4, "pine_base")
+    f0.hline(36, 5, 5, "sage_leaf")
+    f0.put(38, 6, "amber_gold")  # brass clasp
+
+    # 5. Polished cedar & cream-trim exterior hull
+    for y in range(10, 19):
+        t = y - 10
+        left_x = 2 + (t * t) // 10
+        right_x = 45 - (t * t) // 11
+        for x in range(left_x, right_x + 1):
+            if y == 10:
+                col = "cream_paper" if x < 30 else "parchment_mid"
+            elif y == 11:
+                col = "terracotta" if x < 36 else "cedar_base"
+            elif y == 12:
+                col = "oak_warm" if x < 34 else "cedar_base"
+            elif y == 13:
+                col = "bark_dark"
+            elif y in (14, 15):
+                col = "cedar_base" if x < 38 else "bark_dark"
+            else:
+                col = "bark_dark"
+            f0.put(x, y, col)
+
+    # Swept bow & stern rails
+    for x in range(2, 8):
+        f0.put(x, 8 + (x - 2) // 2, "cream_paper")
+        f0.put(x, 9 + (x - 2) // 2, "terracotta")
+    for x in range(40, 46):
+        f0.put(x, 10 - (x - 40) // 2, "parchment_mid")
+        f0.put(x, 11 - (x - 40) // 2, "cedar_base")
+
+    # Brass hull trim pins
+    for vx in (12, 24, 35):
+        f0.put(vx, 11, "amber_gold")
+        f0.put(vx, 14, "bark_dark")
+
+    # Tucked oar with amber ferrule
+    f0.line(20, 12, 36, 13, "sand_highlight")
+    f0.put(27, 11, "amber_gold")
+    f0.rect(36, 12, 6, 3, "oak_warm")
+    f0.hline(37, 12, 4, "cream_paper")
+
+    f0.outline("ink_plum")
+    f1 = f0.shifted(0, 1)
+    return assemble_strip([f0, f1])
+
+
+def make_boat_lantern_bob() -> Canvas:
+    """2 frames (96x24 px): Lv.3 River Lantern Sampan with curved prow, berry-gold trim & bow lantern."""
+    f0 = Canvas(48, 24)
+
+    # 1. Curved sampan back gunwale
+    for x in range(4, 44):
+        curve = 2 if (x < 7 or x > 41) else (1 if (x < 10 or x > 38) else 0)
+        y = 5 - curve
+        f0.put(x, y, "amber_gold")
+        f0.put(x, y + 1, "cedar_base")
+
+    # 2. Interior cavity
+    for y in range(6, 11):
+        inset = max(0, (y - 6) // 2)
+        for x in range(6 + inset, 42 - inset):
+            f0.put(x, y, "bark_dark")
+    for x in range(10, 38):
+        f0.put(x, 9, "cedar_base" if x % 3 != 0 else "bark_dark")
+
+    # 3. Plush soft-berry cushioned bench with gold trim
+    f0.rect(18, 6, 13, 2, "soft_berry")
+    f0.hline(19, 6, 11, "coral_fish")
+    f0.hline(18, 8, 13, "amber_gold")
+    f0.hline(18, 9, 13, "bark_dark")
+
+    # 4. Stern golden tackle box
+    f0.rect(35, 6, 6, 3, "oak_warm")
+    f0.hline(36, 6, 4, "amber_gold")
+
+    # 5. Curved ornate sampan hull (cream top rail, deep slate lacquer + amber gold wave trim)
+    for y in range(10, 19):
+        t = y - 10
+        left_x = 2 + (t * t) // 10
+        right_x = 45 - (t * t) // 11
+        for x in range(left_x, right_x + 1):
+            if y == 10:
+                col = "amber_gold" if x % 4 == 0 else "cream_paper"
+            elif y == 11:
+                col = "soft_berry" if x < 37 else "bark_dark"
+            elif y == 12:
+                col = "amber_gold" if (x % 5 == 0) else "deep_slate"
+            elif y in (13, 14):
+                col = "deep_slate" if x < 39 else "bark_dark"
+            elif y == 15:
+                col = "cedar_base"
+            else:
+                col = "bark_dark"
+            f0.put(x, y, col)
+
+    # Graceful upturned bow & stern finials
+    f0.rect(2, 6, 3, 4, "cedar_base")
+    f0.put(2, 5, "amber_gold")
+    f0.put(3, 6, "cream_paper")
+    f0.rect(43, 6, 3, 4, "cedar_base")
+    f0.put(45, 5, "amber_gold")
+
+    # Warm glowing mini bow-lantern hanging from prow!
+    f0.put(1, 7, "deep_slate")
+    f0.rect(1, 8, 3, 4, "amber_gold")
+    f0.put(2, 9, "honey_glow")
+    f0.put(2, 10, "cream_paper")
+
+    f0.outline("ink_plum")
+    f1 = f0.shifted(0, 1)
+    # Subtle warm flicker on bow lantern in frame 1
+    f1.put(2, 10, "honey_glow")
+    f1.put(2, 11, "cream_paper")
+    return assemble_strip([f0, f1])
+
+
+
 # =============================================================================
 # D0. CRAGGY ROCKY CLIFF MOUNTAINS & OFF-CENTER GORGE (180x44 px, 1 frame)
 # Anchored at (0, 14) -> spans y_screen=14..57.

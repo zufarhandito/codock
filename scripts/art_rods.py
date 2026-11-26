@@ -153,3 +153,32 @@ def make_rod_bamboo() -> Canvas:
             bamboo_nodes=True,
         )
     )
+
+
+def make_rod_cedar() -> Canvas:
+    """Lv.4 Master Cedar Rod: rich lacquered cedar-terracotta shaft with gilded gold guides & reel."""
+    return build_rod_strip(
+        RodStyle(
+            handle="bark_dark",
+            mid="terracotta",
+            tip="amber_gold",
+            accent="honey_glow",
+            ornament="coral_fish",
+            bamboo_nodes=False,
+        )
+    )
+
+
+def make_rod_spirit() -> Canvas:
+    """Lv.5 River Spirit Rod: luminous water-foam ivory shaft with soft-berry & honey-glow spirit silk."""
+    return build_rod_strip(
+        RodStyle(
+            handle="soft_berry",
+            mid="river_shallow",
+            tip="water_foam",
+            accent="honey_glow",
+            ornament="honey_glow",
+            bamboo_nodes=True,
+        )
+    )
+

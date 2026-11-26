@@ -1,4 +1,4 @@
-"""Automated QA validator for all 48 Codock modular pixel art assets."""
+"""Automated QA validator for all 54 Codock modular pixel art assets."""
 
 from __future__ import annotations
 import json
@@ -21,6 +21,8 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/rods/rod_twig_32x32.png": (640, 32),
     "sprites/rods/rod_wooden_32x32.png": (640, 32),
     "sprites/rods/rod_bamboo_32x32.png": (640, 32),
+    "sprites/rods/rod_cedar_32x32.png": (640, 32),
+    "sprites/rods/rod_spirit_32x32.png": (640, 32),
     "sprites/fish/fish_carp_16x16.png": (16, 16),
     "sprites/fish/fish_catfish_16x16.png": (16, 16),
     "sprites/fish/fish_snakehead_16x16.png": (16, 16),
@@ -34,6 +36,8 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/fish/fish_turtle_16x16.png": (16, 16),
     "sprites/fish/fish_spirit_koi_16x16.png": (16, 16),
     "sprites/boats/boat_starter_bob_48x24.png": (96, 24),
+    "sprites/boats/boat_cedar_bob_48x24.png": (96, 24),
+    "sprites/boats/boat_lantern_bob_48x24.png": (96, 24),
     "sprites/scenery/scenery_river_mountains_180x44.png": (180, 44),
     "sprites/scenery/scenery_river_bg_180x90.png": (180, 90),
     "sprites/scenery/scenery_river_water_180x32.png": (720, 32),
@@ -50,6 +54,8 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/props/prop_lantern_16x16.png": (48, 16),
     "sprites/props/bait_worm_16x16.png": (16, 16),
     "sprites/props/bait_star_16x16.png": (16, 16),
+    "sprites/props/bait_moss_16x16.png": (16, 16),
+    "sprites/props/bait_firefly_16x16.png": (16, 16),
     "sprites/props/loot_bottle_16x16.png": (16, 16),
     "sprites/vfx/vfx_splash_16x16.png": (64, 16),
     "sprites/vfx/vfx_alert_8x12.png": (16, 12),

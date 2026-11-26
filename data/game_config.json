@@ -11,6 +11,13 @@
   "bait_worm_pack_price": 5,
   "bait_worm_pack_qty": 5,
   "bait_worm_speed_reduction": 0.10,
+  "bait_moss_pack_price": 12,
+  "bait_moss_pack_qty": 3,
+  "bait_moss_speed_reduction": 0.15,
+  "bait_moss_weight_bonus": 0.20,
+  "bait_firefly_pack_price": 25,
+  "bait_firefly_pack_qty": 2,
+  "bait_firefly_luck_bonus": 0.25,
   "bait_star_price": 30,
   "bait_star_luck_bonus": 0.35,
   "items": [
@@ -187,12 +194,19 @@
   "rod_upgrades": [
     { "level": 1, "sprite_id": "rod_twig", "name_en": "Twig Rod Lv.1", "name_id": "Joran Ranting Lv.1", "cost": 0, "speed_multiplier": 1.0, "base_luck": 0.0 },
     { "level": 2, "sprite_id": "rod_wooden", "name_en": "Wooden Rod Lv.2", "name_id": "Joran Kayu Lv.2", "cost": 100, "speed_multiplier": 1.25, "base_luck": 0.0 },
-    { "level": 3, "sprite_id": "rod_bamboo", "name_en": "Bamboo Rod Lv.3", "name_id": "Joran Bambu Lv.3", "cost": 300, "speed_multiplier": 1.55, "base_luck": 0.10 }
+    { "level": 3, "sprite_id": "rod_bamboo", "name_en": "Bamboo Rod Lv.3", "name_id": "Joran Bambu Lv.3", "cost": 300, "speed_multiplier": 1.55, "base_luck": 0.10 },
+    { "level": 4, "sprite_id": "rod_cedar", "name_en": "Master Cedar Lv.4", "name_id": "Joran Cedar Lv.4", "cost": 550, "speed_multiplier": 1.80, "base_luck": 0.18 },
+    { "level": 5, "sprite_id": "rod_spirit", "name_en": "River Spirit Lv.5", "name_id": "Joran Roh Lv.5", "cost": 950, "speed_multiplier": 2.10, "base_luck": 0.28 }
   ],
   "basket_upgrades": [
     { "level": 1, "name_en": "Starter Basket Lv.1", "name_id": "Keranjang Awal Lv.1", "cost": 0, "capacity": 12 },
     { "level": 2, "name_en": "Woven Basket Lv.2", "name_id": "Keranjang Anyam Lv.2", "cost": 80, "capacity": 24 },
     { "level": 3, "name_en": "Cedar Basket Lv.3", "name_id": "Keranjang Cedar Lv.3", "cost": 220, "capacity": 48 }
+  ],
+  "boat_upgrades": [
+    { "level": 1, "sprite_id": "boat_starter_bob", "name_en": "Starter Skiff Lv.1", "name_id": "Perahu Awal Lv.1", "cost": 0, "speed_multiplier": 1.0, "base_luck": 0.0, "weight_bonus": 0.0 },
+    { "level": 2, "sprite_id": "boat_cedar_bob", "name_en": "Cedar Skiff Lv.2", "name_id": "Perahu Cedar Lv.2", "cost": 350, "speed_multiplier": 1.0, "base_luck": 0.08, "weight_bonus": 0.10 },
+    { "level": 3, "sprite_id": "boat_lantern_bob", "name_en": "Lantern Sampan Lv.3", "name_id": "Sampan Lentera Lv.3", "cost": 750, "speed_multiplier": 1.15, "base_luck": 0.16, "weight_bonus": 0.15 }
   ],
   "bottle_quotes_en": [
     "Small steady steps finish great journeys.",

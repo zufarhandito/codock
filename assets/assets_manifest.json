@@ -70,6 +70,22 @@
       "fps": 4,
       "category": "rods"
     },
+    "rod_cedar": {
+      "path": "sprites/rods/rod_cedar_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 20,
+      "fps": 4,
+      "category": "rods"
+    },
+    "rod_spirit": {
+      "path": "sprites/rods/rod_spirit_32x32.png",
+      "frame_width": 32,
+      "frame_height": 32,
+      "frames": 20,
+      "fps": 4,
+      "category": "rods"
+    },
     "fish_carp": {
       "path": "sprites/fish/fish_carp_16x16.png",
       "frame_width": 16,
@@ -168,6 +184,22 @@
     },
     "boat_starter_bob": {
       "path": "sprites/boats/boat_starter_bob_48x24.png",
+      "frame_width": 48,
+      "frame_height": 24,
+      "frames": 2,
+      "fps": 2,
+      "category": "boats"
+    },
+    "boat_cedar_bob": {
+      "path": "sprites/boats/boat_cedar_bob_48x24.png",
+      "frame_width": 48,
+      "frame_height": 24,
+      "frames": 2,
+      "fps": 2,
+      "category": "boats"
+    },
+    "boat_lantern_bob": {
+      "path": "sprites/boats/boat_lantern_bob_48x24.png",
       "frame_width": 48,
       "frame_height": 24,
       "frames": 2,
@@ -296,6 +328,22 @@
     },
     "bait_star": {
       "path": "sprites/props/bait_star_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "props"
+    },
+    "bait_moss": {
+      "path": "sprites/props/bait_moss_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "props"
+    },
+    "bait_firefly": {
+      "path": "sprites/props/bait_firefly_16x16.png",
       "frame_width": 16,
       "frame_height": 16,
       "frames": 1,
