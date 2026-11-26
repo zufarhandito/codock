@@ -2,8 +2,8 @@
 
 use crate::assets::AssetBank;
 use crate::core::dock::{
-    compute_dock_ratio, compute_window_pos_for_edge, detect_drop_edge, DockEdge, SnapSlide,
-    WorkArea,
+    bottom_deck_hover_rect, compute_dock_ratio, compute_window_pos_for_edge, detect_drop_edge,
+    DockEdge, SnapSlide, WorkArea,
 };
 use crate::core::state::{GameState, UiMode};
 use crate::platform::tray::{
@@ -195,6 +195,13 @@ struct AppRuntime {
 }
 
 impl AppRuntime {
+    fn sync_promenade_width(&mut self) {
+        let work = work_area();
+        self.state
+            .dock
+            .set_promenade_width_from_work(work.width(), self.state.save.settings.scale);
+    }
+
     fn logical_size(&self) -> (u32, u32) {
         self.state.active_logical_size()
     }
@@ -214,6 +221,14 @@ impl AppRuntime {
             return (sx, sy, w, h);
         }
         let edge = self.state.save.settings.dock_edge;
+        if self.state.dock.is_bottom_promenade_active(
+            edge,
+            self.state.save.settings.notch_auto_hide,
+            self.state.ui_mode,
+        ) {
+            // Full-monitor transparent taskbar promenade anchored flush on top of Windows taskbar
+            return (work.left, work.bottom - h, w, h);
+        }
         if edge.is_docked() {
             let ratio = self.state.save.settings.dock_ratio();
             let (x, y) = compute_window_pos_for_edge(edge, ratio, w, h, work);
@@ -225,7 +240,10 @@ impl AppRuntime {
         }
     }
 
-    fn cursor_in_window_bounds(&self) -> bool {
+    /// Returns `true` when the cursor is inside the hover-to-reveal region.
+    /// For the Bottom Full-Taskbar Promenade, ONLY hovering the Angler's Mini-Dock Grove
+    /// triggers the 180x90 diorama reveal (hovering Si Kodock or scattered bushes will NOT pop it!).
+    fn cursor_in_reveal_zone(&self) -> bool {
         let mut pt = POINT { x: 0, y: 0 };
         unsafe {
             if GetCursorPos(&mut pt) == 0 {
@@ -233,7 +251,25 @@ impl AppRuntime {
             }
         }
         let (wx, wy, ww, wh) = self.window_rect();
-        pt.x >= wx && pt.x < wx + ww && pt.y >= wy && pt.y < wy + wh
+        if pt.x < wx || pt.x >= wx + ww || pt.y < wy || pt.y >= wy + wh {
+            return false;
+        }
+        let edge = self.state.save.settings.dock_edge;
+        if self.state.dock.is_bottom_promenade_active(
+            edge,
+            self.state.save.settings.notch_auto_hide,
+            self.state.ui_mode,
+        ) {
+            let s = self.state.save.settings.scale.clamp(1, 3) as i32;
+            let lx = (pt.x - wx) / s;
+            let ly = (pt.y - wy) / s;
+            let (rx, ry, rw, rh) = bottom_deck_hover_rect(
+                self.state.dock.promenade_logical_w,
+                self.state.save.settings.dock_ratio(),
+            );
+            return lx >= rx && lx < rx + rw && ly >= ry && ly < ry + rh;
+        }
+        true
     }
 
     /// Update `state.hovered_action` from current screen cursor position against `self.hits`.
@@ -289,6 +325,12 @@ impl AppRuntime {
     }
 
     fn desired_timer_ms(&self) -> u32 {
+        let frog_jumping = self.state.dock.is_bottom_promenade_active(
+            self.state.save.settings.dock_edge,
+            self.state.save.settings.notch_auto_hide,
+            self.state.ui_mode,
+        ) && self.state.dock.taskbar_frog.is_jumping();
+
         if self.state.hidden_to_tray {
             1000 // 1 FPS logic-only when hidden to tray
         } else if self.dragging
@@ -296,6 +338,8 @@ impl AppRuntime {
             || self.state.needs_tooltip_timer()
         {
             10 // Fires on every 15.625ms Windows tick = true 64 FPS silky motion!
+        } else if frog_jumping {
+            16 // Smooth 60 FPS parabolic taskbar frog leaps, drops to 15 FPS when sitting!
         } else if self.almanac.is_some()
             || self.state.ui_mode == UiMode::Expanded
             || self.state.hovered
@@ -909,8 +953,10 @@ unsafe extern "system" fn wnd_proc(
             let dt = now.duration_since(app.last_tick).as_secs_f64().min(0.05);
             app.last_tick = now;
 
-            // Dismiss Peek Mode hover cleanly once cursor leaves the widget bounding box
-            if app.state.hovered && !app.dragging && !app.cursor_in_window_bounds() {
+            app.sync_promenade_width();
+
+            // Dismiss Peek Mode hover cleanly once cursor leaves the active reveal zone
+            if app.state.hovered && !app.dragging && !app.cursor_in_reveal_zone() {
                 app.state.hovered = false;
                 app.state.set_hovered_hit(None);
                 app.tracking_mouse = false;
@@ -950,12 +996,13 @@ unsafe extern "system" fn wnd_proc(
                 TrackMouseEvent(&mut tme);
                 app.tracking_mouse = true;
             }
-            let newly_hovered = !app.state.hovered;
-            if newly_hovered {
-                app.state.hovered = true;
+            let want_hover = app.cursor_in_reveal_zone();
+            let hover_changed = app.state.hovered != want_hover;
+            if hover_changed {
+                app.state.hovered = want_hover;
             }
             let hit_changed = app.update_hovered_button_from_cursor();
-            if newly_hovered || hit_changed {
+            if hover_changed || hit_changed {
                 app.sync_adaptive_timer();
                 app.render_and_present();
             }
@@ -964,9 +1011,9 @@ unsafe extern "system" fn wnd_proc(
         WM_MOUSELEAVE => {
             app.tracking_mouse = false;
             // With WS_EX_LAYERED per-pixel alpha, moving over transparent sky triggers WM_MOUSELEAVE.
-            // Keep Peek Mode toolbar & hover state active while cursor stays inside the widget box,
+            // Keep Peek Mode toolbar & hover state active while cursor stays inside the reveal zone,
             // but immediately update hovered button so tooltips dismiss when sliding off a button!
-            if app.state.hovered && !app.cursor_in_window_bounds() {
+            if app.state.hovered && !app.cursor_in_reveal_zone() {
                 app.state.hovered = false;
                 app.state.set_hovered_hit(None);
                 app.sync_adaptive_timer();
@@ -1142,7 +1189,7 @@ unsafe extern "system" fn wnd_proc(
 }
 
 pub fn run_windows_app(
-    state: GameState,
+    mut state: GameState,
     assets: AssetBank,
     save_path: PathBuf,
     sync: SyncHandle,
@@ -1199,6 +1246,9 @@ pub fn run_windows_app(
 
         let title = wide_null("Codock");
         let work = work_area();
+        state
+            .dock
+            .set_promenade_width_from_work(work.width(), state.save.settings.scale);
         let s = state.save.settings.scale.clamp(1, 3) as i32;
         let (init_lw, init_lh) = state.active_logical_size();
         let init_w = (init_lw as i32) * s;

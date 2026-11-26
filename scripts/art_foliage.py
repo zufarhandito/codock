@@ -761,3 +761,154 @@ def make_fx_frog() -> Canvas:
     frames.append(f5)
 
     return assemble_strip(frames)
+
+
+# =============================================================================
+# 10. REUSABLE MINI-BIOME NOTCH PROPS & OVERHANGING FOLIAGE (Multi-Biome Ready)
+# Used across Top Organic Biome Strip, Slim Side Tab, and Bottom Promenade.
+# =============================================================================
+
+def make_prop_mini_rock() -> Canvas:
+    """1 frame (16x12 px): Mossy river stone with tiny grass sprout."""
+    c = Canvas(16, 12)
+    c.blit_grid([
+        "................",
+        "......K.........",
+        ".....KlK........",
+        "....KLLKK.......",
+        "...KGLlKMMKK....",
+        "..KGGKMMSSMMK...",
+        ".KMMKMMSSSMMMK..",
+        ".KMMMMSSSMMMMK..",
+        "KSSMMSSSSSSMMMK.",
+        "KSSSSSSSSSSSSSK.",
+        ".KKKKKKKKKKKKK..",
+        "................",
+    ])
+    return c
+
+
+def make_prop_mini_tuft() -> Canvas:
+    """2 frames (32x12 px): Gently swaying riverside grass tuft with tiny pebble."""
+    f0 = Canvas(16, 12)
+    f0.blit_grid([
+        "....K....K......",
+        "...KlK..KlK.....",
+        "...KLK..KLK..K..",
+        ".K.KLK.KLK..KlK.",
+        "KlKKGLKKGLK.KLK.",
+        "KLKGGGLGGLKKGLK.",
+        ".KGGGLGGLGGLGK..",
+        "..KGGgGGgGGGK...",
+        "..KgKgKKgKKgK...",
+        "..KMMKggKMMK....",
+        "...KKKKKKKK.....",
+        "................",
+    ])
+    f1 = Canvas(16, 12)
+    f1.blit_grid([
+        ".....K....K.....",
+        "....KlK..KlK....",
+        "...KLK..KLK...K.",
+        "..KKLK.KLK...KlK",
+        ".KlKGLKKGLK..KLK",
+        ".KLKGGGLGGLKKGLK",
+        "..KGGGLGGLGGLGK.",
+        "..KGGgGGgGGGK...",
+        "..KgKgKKgKKgK...",
+        "..KMMKggKMMK....",
+        "...KKKKKKKK.....",
+        "................",
+    ])
+    return assemble_strip([f0, f1])
+
+
+def make_scenery_mini_pine() -> Canvas:
+    """2 frames (32x22 px): Compact swaying lush riverside pine for overhanging Top Notch."""
+    frames: List[Canvas] = []
+    for top_dx in (0, 1):
+        c = Canvas(16, 22)
+        c.rect(7, 15, 2, 5, "cedar_base")
+        c.vline(8, 15, 5, "bark_dark")
+        # Tier 3 (wide bottom boughs)
+        c.ellipse(8, 14, 6.2, 3.0, "moss_shadow")
+        c.ellipse(7, 13, 5.4, 2.5, "pine_base")
+        c.ellipse(6, 12, 3.4, 1.5, "sage_leaf")
+        # Tier 2 (mid boughs)
+        c.ellipse(8 + top_dx, 9, 4.8, 2.8, "moss_shadow")
+        c.ellipse(7 + top_dx, 8, 4.2, 2.4, "pine_base")
+        c.ellipse(6 + top_dx, 7, 2.6, 1.4, "sage_leaf")
+        c.put(5 + top_dx, 7, "sprout_tip")
+        # Tier 1 (top spire)
+        c.ellipse(8 + top_dx, 5, 3.0, 2.4, "pine_base")
+        c.ellipse(7 + top_dx, 4, 2.0, 1.8, "sage_leaf")
+        c.put(7 + top_dx, 2, "sprout_tip")
+        c.put(8 + top_dx, 3, "sprout_tip")
+        # Wild berry & blossom accents
+        c.put(10, 13, "soft_berry")
+        c.put(5, 11, "cream_paper")
+        c.outline("ink_plum")
+        frames.append(c)
+    return assemble_strip(frames)
+
+
+def make_scenery_hanging_vines() -> Canvas:
+    """2 frames (48x10 px): Organic overhanging mossy lip + swaying dangling vines."""
+    frames: List[Canvas] = []
+    for sway in (0, 1):
+        c = Canvas(24, 10)
+        for x in range(2, 22):
+            c.put(x, 1, "sage_leaf" if x % 3 != 0 else "sprout_tip")
+            c.put(x, 2, "pine_base" if x % 2 == 0 else "moss_shadow")
+        sprigs = [
+            (4, 3, 4, "sage_leaf", "sprout_tip"),
+            (8, 3, 2, "pine_base", "sage_leaf"),
+            (13, 3, 5, "pine_base", "sprout_tip"),
+            (18, 3, 3, "sage_leaf", "honey_glow"),
+        ]
+        for sx, sy, slen, mid_col, tip_col in sprigs:
+            for i in range(slen):
+                dx = ((i + sway) % 2) if (i >= 1 and slen >= 3) else 0
+                col = tip_col if i == slen - 1 else mid_col
+                c.put(sx + dx, sy + i, col)
+        c.put(5 + sway, 4, "cream_paper")
+        c.outline("ink_plum")
+        frames.append(c)
+    return assemble_strip(frames)
+
+
+def make_prop_mini_dock() -> Canvas:
+    """1 frame (54x16 px): Cozy wooden pier deck for Bottom Taskbar Angler Promenade."""
+    c = Canvas(54, 16)
+    c.hline(3, 2, 48, "ink_plum")
+    c.rect(3, 3, 48, 2, "oak_warm")
+    c.hline(4, 3, 46, "sand_highlight")
+    c.rect(3, 5, 48, 2, "cedar_base")
+    c.hline(3, 7, 48, "bark_dark")
+    c.hline(3, 8, 48, "ink_plum")
+    for sx in (11, 20, 29, 38, 46):
+        c.vline(sx, 3, 5, "bark_dark")
+    # Left bollard post
+    c.rect(4, 0, 5, 4, "ink_plum")
+    c.rect(5, 1, 3, 3, "oak_warm")
+    c.hline(5, 1, 3, "sand_highlight")
+    # Support pilings descending into taskbar water rim
+    for px0 in (7, 24, 42):
+        c.rect(px0, 8, 5, 7, "ink_plum")
+        c.rect(px0 + 1, 8, 2, 6, "cedar_base")
+        c.vline(px0 + 3, 8, 6, "bark_dark")
+    # Crossbeam under deck
+    c.rect(12, 9, 30, 2, "bark_dark")
+    c.hline(12, 9, 30, "cedar_base")
+    # Subtle water shimmer & foam rim right along taskbar bottom edge
+    c.hline(2, 14, 50, "river_deep")
+    c.hline(6, 14, 12, "river_mid")
+    c.hline(23, 14, 14, "river_mid")
+    c.hline(8, 13, 6, "water_foam")
+    c.hline(25, 13, 5, "water_foam")
+    c.hline(41, 13, 7, "water_foam")
+    c.hline(1, 15, 52, "ink_plum")
+    c.vline(2, 3, 5, "ink_plum")
+    c.vline(51, 3, 5, "ink_plum")
+    return c
+

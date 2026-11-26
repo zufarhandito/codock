@@ -446,6 +446,46 @@
       "fps": 1,
       "category": "vfx"
     },
+    "scenery_mini_pine": {
+      "path": "sprites/scenery/scenery_mini_pine_16x22.png",
+      "frame_width": 16,
+      "frame_height": 22,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_hanging_vines": {
+      "path": "sprites/scenery/scenery_hanging_vines_24x10.png",
+      "frame_width": 24,
+      "frame_height": 10,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "prop_mini_rock": {
+      "path": "sprites/props/prop_mini_rock_16x12.png",
+      "frame_width": 16,
+      "frame_height": 12,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
+    "prop_mini_tuft": {
+      "path": "sprites/props/prop_mini_tuft_16x12.png",
+      "frame_width": 16,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
+    "prop_mini_dock": {
+      "path": "sprites/props/prop_mini_dock_54x16.png",
+      "frame_width": 54,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
     "ui_panel_9slice": {
       "path": "ui/ui_panel_9slice_24x24.png",
       "frame_width": 24,

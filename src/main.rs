@@ -340,10 +340,10 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     renderer::almanac_ui::render_almanac(&mut almanac_fb, assets, state, &almanac, &mut almanac_hits);
     save_fb_png_2x(&almanac_fb, &preview_dir.join("rust_almanac_editor_2x.png"));
 
-    // 10. Magnetic Multi-Edge Smart Notch Showcase (6 real Rust states on one reference sheet)
-    let mut sheet = Framebuffer::new(380, 178);
-    sheet.fill_rect(0, 0, 380, 178, renderer::palette::INK_PLUM);
-    let mut tmp_fb = Framebuffer::new(184, 94);
+    // 10. 3-Side Smart Notch Redesign Live Rust Showcase
+    let mut sheet = Framebuffer::new(480, 232);
+    sheet.fill_rect(0, 0, 480, 232, [22, 20, 28, 255]);
+    let mut tmp_fb = Framebuffer::new(460, 44);
     let mut tmp_hits = Vec::new();
 
     let blit_fb = |dst: &mut Framebuffer, src: &Framebuffer, dx: i32, dy: i32| {
@@ -368,26 +368,37 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.dock.dragging = false;
     state.dock.drag_preview_edge = None;
     state.timer.running = true;
+    state.save.rod_level = 5;
 
-    // 10a. Top Idle Pill
+    renderer::font::draw_text(
+        &mut sheet,
+        10,
+        6,
+        "1. TOP EDGE: LUSH ORGANIC OVERHANGING BIOME (DAY / NIGHT+RAIN / CATCH)",
+        renderer::palette::PARCHMENT_MID,
+    );
+    sheet.fill_rect(10, 16, 460, 2, [46, 44, 58, 255]);
+
+    // 10a. Top Day
     state.save.settings.dock_edge = core::dock::DockEdge::Top;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
     state.dock.force_collapse();
     state.dock.activity_morph = 0.0;
     state.dock.catch_toast = None;
     state.fishing.phase = core::fishing::FishingPhase::Waiting;
-    renderer::font::draw_text(&mut sheet, 8, 6, "1. TOP IDLE", renderer::palette::PARCHMENT_MID);
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut sheet, &tmp_fb, 8, 16);
+    blit_fb(&mut sheet, &tmp_fb, 12, 18);
 
-    // 10b. Top Bite Pill (clickable BITE! CLICK!)
-    state.fishing.phase = core::fishing::FishingPhase::Reeling;
-    state.dock.activity_morph = 1.0;
-    renderer::font::draw_text(&mut sheet, 110, 6, "2. TOP BITE", renderer::palette::HONEY_GLOW);
+    // 10b. Top Night + Rain
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "rain".to_string();
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut sheet, &tmp_fb, 110, 16);
+    blit_fb(&mut sheet, &tmp_fb, 156, 18);
 
-    // 10c. Top Live Catch Morph Toast
-    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    // 10c. Top Live Catch Morph
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
     state.dock.show_catch_toast(
         "fish_spirit_koi".to_string(),
         "Spirit Koi".to_string(),
@@ -397,31 +408,65 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
         true,
     );
     state.dock.activity_morph = 1.0;
-    renderer::font::draw_text(&mut sheet, 8, 42, "3. TOP CATCH MORPH", renderer::palette::CREAM_PAPER);
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut sheet, &tmp_fb, 8, 52);
+    blit_fb(&mut sheet, &tmp_fb, 300, 18);
 
-    // 10d. Bottom Taskbar Tab
-    state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
+    // 10d. Left & Right Slim Living Tabs (18x60)
+    renderer::font::draw_text(
+        &mut sheet,
+        10,
+        58,
+        "2. LEFT (DAY) & RIGHT (NIGHT): SLIM 18X60 LIVING TABS",
+        renderer::palette::PARCHMENT_MID,
+    );
     state.dock.catch_toast = None;
     state.dock.activity_morph = 0.0;
-    renderer::font::draw_text(&mut sheet, 8, 86, "4. BOTTOM TAB", renderer::palette::PARCHMENT_MID);
-    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut sheet, &tmp_fb, 8, 96);
 
-    // 10e. Right Vertical Edge Tab
+    state.save.settings.dock_edge = core::dock::DockEdge::Left;
+    state.save.settings.time_mode = "day".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut sheet, &tmp_fb, 14, 70);
+
     state.save.settings.dock_edge = core::dock::DockEdge::Right;
-    renderer::font::draw_text(&mut sheet, 112, 86, "5. RIGHT TAB", renderer::palette::PARCHMENT_MID);
+    state.save.settings.time_mode = "night".to_string();
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut sheet, &tmp_fb, 126, 98);
+    blit_fb(&mut sheet, &tmp_fb, 444, 70);
 
-    // 10f. Top Revealed Wooden Bay
-    state.save.settings.dock_edge = core::dock::DockEdge::Top;
-    state.dock.reveal = 1.0;
-    state.hovered = true;
-    renderer::font::draw_text(&mut sheet, 190, 42, "6. TOP BAY REVEAL", renderer::palette::PARCHMENT_MID);
+    // 10e. Bottom Full-Taskbar Lush Transparent Promenade (460x44)
+    renderer::font::draw_text(
+        &mut sheet,
+        10,
+        142,
+        "3. BOTTOM: FULL-TASKBAR TRANSPARENT LUSH PROMENADE (460X44 LIVE RUST)",
+        renderer::palette::PARCHMENT_MID,
+    );
+    // Simulated dark IDE + taskbar behind the 100% transparent promenade
+    sheet.fill_rect(10, 154, 460, 52, [30, 32, 42, 255]);
+    sheet.fill_rect(10, 154, 56, 52, [38, 40, 52, 255]);
+    for row in 0..4 {
+        let ly = 160 + row * 9;
+        sheet.fill_rect(18, ly, 32, 2, [72, 78, 98, 255]);
+        sheet.fill_rect(78, ly, 44, 2, [104, 120, 152, 255]);
+        sheet.fill_rect(128, ly, 78, 2, [72, 78, 98, 255]);
+    }
+    sheet.fill_rect(10, 206, 460, 16, [18, 20, 26, 255]);
+    sheet.fill_rect(10, 206, 460, 1, [52, 56, 68, 255]);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.save.settings.set_dock_ratio(0.84);
+    state.dock.promenade_logical_w = 460;
+    state.dock.taskbar_frog.x = 110.0;
+    state.dock.taskbar_frog.y_lift = 14.0;
+    state.dock.taskbar_frog.phase = core::dock::TaskbarFrogPhase::Jumping;
+    state.dock.taskbar_frog.phase_elapsed = 0.18;
+    state.dock.taskbar_frog.phase_duration = 0.50;
+    state.dock.taskbar_frog.facing_right = true;
+    state.dock.taskbar_frog.sparkle_timer = 1.0;
+    state.fishing.phase = core::fishing::FishingPhase::Reeling;
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
-    blit_fb(&mut sheet, &tmp_fb, 190, 52);
+    blit_fb(&mut sheet, &tmp_fb, 10, 162);
 
     save_fb_png_2x(&sheet, &preview_dir.join("rust_notch_states_2x.png"));
 }
@@ -571,8 +616,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            57,
-            "All 57 modular sprites (12 fish + 5 rods + 3 boats + 4 baits + 3 reusable mist + scenery + wildlife + UI) must load"
+            62,
+            "All 62 modular sprites (12 fish + 5 rods + 3 boats + 4 baits + 3 mist + 5 mini-biome notch props + scenery + wildlife + UI) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -1300,9 +1345,7 @@ mod tests {
 
     #[test]
     fn test_dock_hover_intent_leave_grace_and_live_catch_morph() {
-        use crate::core::dock::{
-            DockEdge, NOTCH_H_CATCH_W, NOTCH_H_IDLE_W,
-        };
+        use crate::core::dock::{DockEdge, NOTCH_TOP_CATCH_W, NOTCH_TOP_IDLE_W};
 
         let cfg = GameConfig::embedded_default();
         let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
@@ -1352,11 +1395,11 @@ mod tests {
         }
         assert!(
             state.dock.reveal < 0.01,
-            "After leave grace + close transition, dock must return to compact pill"
+            "After leave grace + close transition, dock must return to compact Top Biome notch"
         );
-        assert_eq!(state.active_logical_size().0, NOTCH_H_IDLE_W);
+        assert_eq!(state.active_logical_size().0, NOTCH_TOP_IDLE_W);
 
-        // 4. Catch while collapsed -> triggers live catch toast & expands visible pill width inside fixed stage
+        // 4. Catch while collapsed -> triggers live catch toast & expands visible notch width inside fixed stage
         state.handle_catch(core::fishing::CatchOutcome {
             item_id: "fish_spirit_koi".to_string(),
             sprite_id: "fish_spirit_koi".to_string(),
@@ -1373,15 +1416,59 @@ mod tests {
             state.tick(0.03);
         }
         assert!(state.dock.activity_morph > 0.95);
-        assert_eq!(state.visible_logical_size().0, NOTCH_H_CATCH_W);
-        assert_eq!(state.active_logical_size().0, NOTCH_H_CATCH_W);
+        assert_eq!(state.visible_logical_size().0, NOTCH_TOP_CATCH_W);
+        assert_eq!(state.active_logical_size().0, NOTCH_TOP_CATCH_W);
 
-        // 5. After 3.0s toast expires -> smoothly shrinks back to idle pill
+        // 5. After 3.0s toast expires -> smoothly shrinks back to idle Top Biome notch
         for _ in 0..130 {
             state.tick(0.03);
         }
         assert!(state.dock.catch_toast.is_none());
-        assert_eq!(state.active_logical_size().0, NOTCH_H_IDLE_W);
+        assert_eq!(state.active_logical_size().0, NOTCH_TOP_IDLE_W);
+    }
+
+    #[test]
+    fn test_bottom_promenade_frog_hopping_blessing_and_deck_hover_bounds() {
+        use crate::core::dock::{
+            bottom_deck_hover_rect, DockEdge, BOTTOM_PROMENADE_H,
+        };
+
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.set_dock_edge(DockEdge::Bottom, 0.85);
+        state.save.settings.notch_auto_hide = true;
+        state.dock.set_promenade_width_from_work(1920, 2);
+        state.dock.force_collapse();
+        state.hovered = false;
+
+        assert_eq!(state.active_logical_size(), (960, BOTTOM_PROMENADE_H));
+        let (hx, hy, hw, hh) = bottom_deck_hover_rect(960, 0.85);
+        assert!(hx >= 0 && hx + hw <= 960);
+        assert_eq!((hy, hh), (0, BOTTOM_PROMENADE_H as i32));
+
+        // Autonomous taskbar frog hops across the taskbar over time
+        let start_x = state.dock.taskbar_frog.x;
+        let mut saw_jump = false;
+        let mut max_dx = 0.0f64;
+        for _ in 0..120 {
+            state.tick(0.05);
+            if state.dock.taskbar_frog.y_lift > 1.0 {
+                saw_jump = true;
+            }
+            max_dx = max_dx.max((state.dock.taskbar_frog.x - start_x).abs());
+        }
+        assert!(saw_jump, "Taskbar frog must perform parabolic hops across taskbar");
+        assert!(
+            max_dx > 25.0,
+            "Taskbar frog must travel horizontally along the taskbar (max_dx={max_dx})"
+        );
+
+        // Clicking Si Kodock on Bottom Promenade grants Frog Blessing (+15% Luck 3x & +5C)
+        let prev_coins = state.save.coins;
+        assert!(state.click_frog());
+        assert_eq!(state.save.frog_blessing_catches, 3);
+        assert_eq!(state.save.coins, prev_coins + 5);
+        assert!(state.dock.taskbar_frog.sparkle_timer > 0.5);
     }
 
     #[test]
@@ -1394,6 +1481,7 @@ mod tests {
         let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
         state.save.settings.notch_auto_hide = true;
         state.ui_mode = UiMode::Minimized;
+        state.dock.promenade_logical_w = 460;
 
         let mut fb = Framebuffer::new(180, 90);
         let mut hits = Vec::new();
@@ -1422,7 +1510,7 @@ mod tests {
                 }
             }
 
-            // Also verify Bite pill emits clickable QuickHook hit rect & hard alpha
+            // Also verify Bite state emits clickable QuickHook hit rect & hard alpha
             if edge.is_docked() {
                 state.dock.reveal = 0.0;
                 state.dock.activity_morph = 1.0;
@@ -1430,8 +1518,14 @@ mod tests {
                 ui::render_app(&mut fb, &bank, &state, &mut hits);
                 assert!(
                     hits.iter().any(|h| h.action == renderer::ui::UiAction::QuickHook),
-                    "Collapsed Bite pill on {edge:?} must expose clickable QuickHook action"
+                    "Collapsed Bite state on {edge:?} must expose clickable QuickHook action"
                 );
+                if edge == DockEdge::Bottom {
+                    assert!(
+                        hits.iter().any(|h| h.action == renderer::ui::UiAction::ClickFrog),
+                        "Bottom Promenade must expose clickable Si Kodock frog action"
+                    );
+                }
                 for chunk in fb.pixels.chunks_exact(4) {
                     assert!(chunk[3] == 0 || chunk[3] == 255);
                 }

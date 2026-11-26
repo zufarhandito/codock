@@ -865,8 +865,26 @@ impl GameState {
         false
     }
 
-    /// Click Si Kodock while perched to receive +15% Luck for the next 3 catches & +5C once per visit.
+    /// Click Si Kodock while perched (or hopping along the Bottom Taskbar Promenade!)
+    /// to receive +15% Luck for the next 3 catches & +5C!
     pub fn click_frog(&mut self) -> bool {
+        if self.dock.is_bottom_promenade_active(
+            self.save.settings.dock_edge,
+            self.save.settings.notch_auto_hide,
+            self.ui_mode,
+        ) {
+            let pw = self.dock.promenade_logical_w;
+            let granted = self.dock.taskbar_frog.on_pet(pw);
+            if granted {
+                self.save.frog_blessing_catches = 3;
+                self.save.coins = self.save.coins.saturating_add(5);
+                self.save.stats.frog_blessings = self.save.stats.frog_blessings.saturating_add(1);
+                self.external_sparkle_timer = 2.2;
+                self.set_toast("Si Kodock! +15% Luck(3x) +5C");
+                self.dirty_save = true;
+            }
+            return true;
+        }
         let Some(frog) = &mut self.wildlife.frog else {
             return false;
         };
@@ -1622,7 +1640,7 @@ impl GameState {
         self.wildlife
             .tick(dt, self.timer.fast_demo, self.is_frenzy_active(), &mut self.rng);
 
-        // Tick Magnetic Multi-Edge Notch & Dock animations
+        // Tick Magnetic Multi-Edge Notch & Dock animations (incl. Full-Taskbar Frog AI)
         self.dock.tick(
             dt,
             self.save.settings.dock_edge,
@@ -1631,6 +1649,7 @@ impl GameState {
             self.hovered,
             self.fishing.is_biting(),
             self.meeting_stealth_active,
+            &mut self.rng,
         );
 
         // Tick 150ms hover tooltip timer for main Peek toolbar buttons
