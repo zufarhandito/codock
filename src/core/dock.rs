@@ -30,8 +30,8 @@ pub const TOP_RIGHT_SAFE_MARGIN_PX: i32 = 148;
 
 pub const HOVER_INTENT_SECS: f64 = 0.13;
 pub const LEAVE_GRACE_SECS: f64 = 0.45;
-pub const REVEAL_OPEN_SECS: f64 = 0.22;
-pub const REVEAL_CLOSE_SECS: f64 = 0.24;
+pub const REVEAL_OPEN_SECS: f64 = 0.24;
+pub const REVEAL_CLOSE_SECS: f64 = 0.26;
 pub const MORPH_OPEN_SECS: f64 = 0.18;
 pub const MORPH_CLOSE_SECS: f64 = 0.22;
 pub const CATCH_TOAST_SECS: f64 = 3.0;
@@ -185,6 +185,16 @@ impl Default for DockState {
 pub fn ease_out_cubic(t: f64) -> f64 {
     let inv = 1.0 - t.clamp(0.0, 1.0);
     1.0 - inv * inv * inv
+}
+
+#[inline]
+pub fn ease_in_out_cubic(t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    if t < 0.5 {
+        4.0 * t * t * t
+    } else {
+        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+    }
 }
 
 #[inline]
@@ -401,16 +411,19 @@ impl DockState {
         }
     }
 
-    pub fn is_animating(&self) -> bool {
+    /// Returns `true` whenever a reveal/collapse, leave-grace, hover-intent, morph, or snap slide
+    /// needs high-frequency (64 Hz) frame pacing so transitions never drop to idle 15 FPS.
+    pub fn is_animating(&self, hovered: bool) -> bool {
         let mid_reveal = self.reveal > 0.001 && self.reveal < 0.999;
         let mid_morph = self.activity_morph > 0.001 && self.activity_morph < 0.999;
-        let pending_intent = self.hover_intent_timer > 0.0 && self.reveal < 0.05;
-        let pending_grace = self.leave_grace_timer > 0.0 && self.reveal > 0.0 && self.leave_grace_timer < LEAVE_GRACE_SECS;
-        mid_reveal || mid_morph || pending_intent || pending_grace || self.snap_slide.is_some()
+        let want_open = hovered && self.reveal < 0.999;
+        let want_close = !hovered && self.reveal > 0.001;
+        mid_reveal || mid_morph || want_open || want_close || self.snap_slide.is_some()
     }
 
-    /// Compute the exact logical `(width, height)` for the current frame and edge state.
-    pub fn active_logical_size(
+    /// Compute the exact visible `(width, height)` of the sliding diorama or morphing pill
+    /// inside the stage framebuffer.
+    pub fn visible_logical_size(
         &self,
         edge: DockEdge,
         auto_hide_enabled: bool,
@@ -454,9 +467,55 @@ impl DockState {
         let base_w = lerp_u32(idle_w, act_w, m);
         let base_h = lerp_u32(idle_h, act_h, m);
 
-        let r = ease_out_cubic(self.reveal);
+        let r = ease_in_out_cubic(self.reveal);
         let w = lerp_u32(base_w, full_w, r);
         let h = lerp_u32(base_h, full_h, r);
         (w, h)
+    }
+
+    /// Compute the Win32 layered window & framebuffer stage `(width, height)`.
+    /// Keeps the stage size CONSTANT throughout reveal/hide and activity morph transitions
+    /// so Windows never reallocates GDI DIBs or stalls DWM during 60+ FPS animations!
+    pub fn active_logical_size(
+        &self,
+        edge: DockEdge,
+        auto_hide_enabled: bool,
+        ui_mode: UiMode,
+        is_biting: bool,
+        meeting_stealth: bool,
+    ) -> (u32, u32) {
+        if ui_mode == UiMode::Expanded {
+            return (EXP_W, EXP_H);
+        }
+        if !edge.is_docked() || !auto_hide_enabled || self.dragging {
+            return (MIN_W, MIN_H);
+        }
+
+        // During reveal/open/collapse (`reveal > 0`), hold the full transparent stage fixed!
+        if self.reveal > 0.001 {
+            return if edge == DockEdge::Bottom {
+                (MIN_W, MIN_H)
+            } else {
+                (BAY_W, BAY_H)
+            };
+        }
+
+        // Fully collapsed (`reveal == 0`):
+        // Hold a fixed activity stage while morphing Catch/Bite so morphing has zero DIB reallocs too.
+        if self.activity_morph > 0.001 {
+            return if edge.is_vertical() {
+                (NOTCH_V_CATCH_W, NOTCH_V_IDLE_H)
+            } else {
+                (NOTCH_H_CATCH_W, NOTCH_H_CATCH_H)
+            };
+        }
+
+        // Settled idle collapsed pill -> minimal compact footprint
+        let _ = (is_biting, meeting_stealth);
+        if edge.is_vertical() {
+            (NOTCH_V_IDLE_W, NOTCH_V_IDLE_H)
+        } else {
+            (NOTCH_H_IDLE_W, NOTCH_H_IDLE_H)
+        }
     }
 }

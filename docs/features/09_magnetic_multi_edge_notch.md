@@ -38,15 +38,15 @@ To keep Codock's riverbank diorama completely out of the user's way while workin
 |---|---|---|
 | `HOVER_INTENT_SECS` | `0.13s` | Prevents accidental pop-open when cursor briefly grazes screen edge |
 | `LEAVE_GRACE_SECS` | `0.45s` | Prevents collapse jitter when cursor momentarily exits the diorama |
-| `REVEAL_OPEN_SECS` | `0.22s` | Smooth slide-out / drop-down reveal animation (`ease_out_cubic`) |
-| `REVEAL_CLOSE_SECS` | `0.24s` | Smooth tuck-in collapse animation (`ease_out_cubic`) |
-| `MORPH_OPEN_SECS` / `MORPH_CLOSE_SECS` | `0.18s` / `0.22s` | Dynamic Island pill expand/shrink for Catch Toast & Bite Alert |
+| `REVEAL_OPEN_SECS` | `0.24s` | Smooth `ease_in_out_cubic` slide-out / drop-down reveal inside fixed transparent stage |
+| `REVEAL_CLOSE_SECS` | `0.26s` | Smooth `ease_in_out_cubic` tuck-in collapse inside fixed transparent stage (zero GDI/DWM resize stutter) |
+| `MORPH_OPEN_SECS` / `MORPH_CLOSE_SECS` | `0.18s` / `0.22s` | Dynamic Island pill expand/shrink inside fixed activity stage (zero GDI realloc) |
 | `CATCH_TOAST_SECS` | `3.0s` | Duration of collapsed Catch celebration toast before shrinking back |
 | Launch Grace | `1.4s` | Starts revealed briefly on launch (`reveal = 1.0`) so user sees Codock before it gently tucks into its docked edge |
-| Adaptive FPS | `16ms` (~60 FPS) while animating/dragging; drops back to `33ms` (~30 FPS) when idle | Silky animations with zero idle CPU/RAM penalty |
+| Adaptive FPS | `10ms` `SetTimer` (fires on every `15.625ms` Windows kernel tick = **true 64 FPS**) while animating/dragging/tooltip-waiting; drops to `33ms`/`66ms` when idle | Silky 60+ FPS transitions with zero idle CPU/RAM penalty |
 
 ### User Controls & Escape Hatches
-1. **1-Click Pin / Auto-Hide Button (`P`):** Located on the Peek Mode hover toolbar right next to Play/Pause and Expand (tinted green when Pinned / Auto-Hide OFF).
+1. **Pixel-Art Pin Button + 150ms Hover Tooltips (`src/renderer/scene.rs`):** The 3 main display toolbar buttons (**Pin**, **Pomodoro Play/Pause**, **Maximize**) feature a custom 2-state pixel-art pushpin asset (`ui_icons_12x12.png` frame `8` tilted unpinned / frame `9` upright golden pinned), immediate `HONEY_GLOW` hover border feedback, and crisp localized (EN/ID) hover tooltips with upward caret after **150ms** (`Pin Widget` / `Unpin (Auto-Hide)`, `Start Focus` / `Pause Focus`, `Maximize`).
 2. **Tab 3 Settings Toggle:** `Notch: AUTO <EDGE>` / `Notch: PIN <EDGE>` (`TOP`/`BOT`/`LFT`/`RGT`/`FLT`) right below `Always Top`.
 3. **System Tray Menu:** Checked `Notch Auto-Hide` item (`IDM_TOGGLE_NOTCH`) for instant toggle even if collapsed.
 4. **Direct Drag from Notch:** Users can click-and-drag directly on the collapsed Notch pill OR on the revealed diorama to relocate or switch edges at any time.

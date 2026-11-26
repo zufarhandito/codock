@@ -655,6 +655,9 @@ pub struct GameState {
     pub frenzy_timer: f64,
     pub frenzy_cooldown: f64,
     pub hovered: bool,
+    pub hovered_action: Option<crate::renderer::ui::UiAction>,
+    pub hovered_action_rect: Option<(i32, i32, i32, i32)>,
+    pub hovered_action_timer: f64,
     pub hidden_to_tray: bool,
     pub anim_time: f64,
     pub task_input: String,
@@ -718,6 +721,9 @@ impl GameState {
             frenzy_timer: 0.0,
             frenzy_cooldown,
             hovered: false,
+            hovered_action: None,
+            hovered_action_rect: None,
+            hovered_action_timer: 0.0,
             hidden_to_tray: false,
             anim_time: 0.0,
             task_input: String::new(),
@@ -1626,6 +1632,46 @@ impl GameState {
             self.fishing.is_biting(),
             self.meeting_stealth_active,
         );
+
+        // Tick 150ms hover tooltip timer for main Peek toolbar buttons
+        if self.hovered && !self.dock.dragging && self.hovered_action.is_some() {
+            self.hovered_action_timer = (self.hovered_action_timer + dt).min(10.0);
+        } else {
+            self.hovered_action = None;
+            self.hovered_action_rect = None;
+            self.hovered_action_timer = 0.0;
+        }
+    }
+
+    pub fn set_hovered_hit(&mut self, hit: Option<(crate::renderer::ui::UiAction, i32, i32, i32, i32)>) {
+        match hit {
+            Some((action, x, y, w, h)) => {
+                if self.hovered_action.as_ref() != Some(&action) {
+                    self.hovered_action = Some(action);
+                    self.hovered_action_timer = 0.0;
+                }
+                self.hovered_action_rect = Some((x, y, w, h));
+            }
+            None => {
+                self.hovered_action = None;
+                self.hovered_action_rect = None;
+                self.hovered_action_timer = 0.0;
+            }
+        }
+    }
+
+    pub fn needs_tooltip_timer(&self) -> bool {
+        self.hovered && self.hovered_action.is_some() && self.hovered_action_timer < 0.18
+    }
+
+    pub fn visible_logical_size(&self) -> (u32, u32) {
+        self.dock.visible_logical_size(
+            self.save.settings.dock_edge,
+            self.save.settings.notch_auto_hide,
+            self.ui_mode,
+            self.fishing.is_biting(),
+            self.meeting_stealth_active,
+        )
     }
 }
 

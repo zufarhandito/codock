@@ -125,11 +125,14 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.timer.running = true;
     state.tick(0.6);
 
-    // 1. Peek mode (180x90)
+    // 1. Peek mode (180x90) — showcases pixel-art Pin icon + 150ms hover tooltip!
     state.ui_mode = UiMode::Minimized;
     state.hovered = true;
+    state.hovered_action = Some(renderer::ui::UiAction::ToggleNotchAutoHide);
+    state.hovered_action_timer = 0.20;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_peek_2x.png"));
+    state.set_hovered_hit(None);
 
     // 1b. Phase 3A — Trophy Mythic Catch Celebration (Quick-Hook + *** + sparkles!)
     state.hovered = false;
@@ -1315,8 +1318,11 @@ mod tests {
         state.tick(0.06);
         assert_eq!(state.dock.reveal, 0.0, "Brief graze under hover intent must stay collapsed");
 
-        // 2. Sustained hover past 0.13s opens smoothly to 1.0
-        for _ in 0..20 {
+        // 2. Sustained hover past 0.13s opens smoothly to 1.0 while holding stage size CONSTANT (zero GDI realloc!)
+        state.tick(0.10); // crosses 0.13s hover intent -> mid-reveal
+        assert!(state.dock.is_animating(state.hovered));
+        assert_eq!(state.active_logical_size(), (core::dock::BAY_W, core::dock::BAY_H));
+        for _ in 0..24 {
             state.tick(0.03);
         }
         assert!(
@@ -1324,14 +1330,24 @@ mod tests {
             "Sustained hover must reveal full diorama"
         );
 
-        // 3. Mouse leaves -> stays open during 0.45s leave grace, then collapses cleanly
+        // 2b. 150ms tooltip hover progression on Peek toolbar button
+        state.set_hovered_hit(Some((renderer::ui::UiAction::ToggleNotchAutoHide, 132, 4, 14, 14)));
+        assert!(state.needs_tooltip_timer());
+        state.tick(0.10);
+        assert!(state.hovered_action_timer < 0.15);
+        state.tick(0.06);
+        assert!(state.hovered_action_timer >= 0.15, "Tooltip must activate once hover reaches 150ms");
+
+        // 3. Mouse leaves -> stays flagged as animating (64 FPS!) during 0.45s leave grace, then collapses cleanly
         state.hovered = false;
+        assert!(state.dock.is_animating(state.hovered));
         state.tick(0.20);
         assert!(
             state.dock.reveal > 0.95,
             "Leave grace must prevent jitter collapse on brief cursor exit"
         );
-        for _ in 0..30 {
+        assert!(state.hovered_action.is_none(), "Leaving widget must clear hovered tooltip immediately");
+        for _ in 0..34 {
             state.tick(0.03);
         }
         assert!(
@@ -1340,7 +1356,7 @@ mod tests {
         );
         assert_eq!(state.active_logical_size().0, NOTCH_H_IDLE_W);
 
-        // 4. Catch while collapsed -> triggers live catch toast & expands pill width
+        // 4. Catch while collapsed -> triggers live catch toast & expands visible pill width inside fixed stage
         state.handle_catch(core::fishing::CatchOutcome {
             item_id: "fish_spirit_koi".to_string(),
             sprite_id: "fish_spirit_koi".to_string(),
@@ -1357,6 +1373,7 @@ mod tests {
             state.tick(0.03);
         }
         assert!(state.dock.activity_morph > 0.95);
+        assert_eq!(state.visible_logical_size().0, NOTCH_H_CATCH_W);
         assert_eq!(state.active_logical_size().0, NOTCH_H_CATCH_W);
 
         // 5. After 3.0s toast expires -> smoothly shrinks back to idle pill

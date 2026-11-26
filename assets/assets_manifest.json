@@ -458,7 +458,7 @@
       "path": "ui/ui_icons_12x12.png",
       "frame_width": 12,
       "frame_height": 12,
-      "frames": 8,
+      "frames": 10,
       "fps": 0,
       "category": "ui"
     }

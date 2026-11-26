@@ -115,6 +115,11 @@ pub struct Strings {
     pub toggle_autofocus: &'static str,
     pub toggle_cloud: &'static str,
     pub toggle_stealth: &'static str,
+    pub tip_pin: &'static str,
+    pub tip_unpin: &'static str,
+    pub tip_focus_start: &'static str,
+    pub tip_focus_pause: &'static str,
+    pub tip_expand: &'static str,
 }
 
 const EN: Strings = Strings {
@@ -200,6 +205,11 @@ const EN: Strings = Strings {
     toggle_autofocus: "Auto-Focus",
     toggle_cloud: "Cloud Save",
     toggle_stealth: "Stealth",
+    tip_pin: "Pin Widget",
+    tip_unpin: "Unpin (Auto-Hide)",
+    tip_focus_start: "Start Focus",
+    tip_focus_pause: "Pause Focus",
+    tip_expand: "Maximize",
 };
 
 const ID: Strings = Strings {
@@ -285,6 +295,11 @@ const ID: Strings = Strings {
     toggle_autofocus: "Auto-Fokus",
     toggle_cloud: "Cloud Save",
     toggle_stealth: "Stealth",
+    tip_pin: "Sematkan",
+    tip_unpin: "Lepas Pin (Auto)",
+    tip_focus_start: "Mulai Fokus",
+    tip_focus_pause: "Jeda Fokus",
+    tip_expand: "Perbesar",
 };
 
 pub fn strings(locale: Locale) -> &'static Strings {

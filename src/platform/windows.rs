@@ -236,6 +236,39 @@ impl AppRuntime {
         pt.x >= wx && pt.x < wx + ww && pt.y >= wy && pt.y < wy + wh
     }
 
+    /// Update `state.hovered_action` from current screen cursor position against `self.hits`.
+    /// Returns `true` if the hovered action changed so caller can repaint immediately.
+    fn update_hovered_button_from_cursor(&mut self) -> bool {
+        let prev = self.state.hovered_action.clone();
+        if !self.state.hovered || self.dragging || self.state.ui_mode != UiMode::Minimized {
+            self.state.set_hovered_hit(None);
+            return prev.is_some();
+        }
+        let mut pt = POINT { x: 0, y: 0 };
+        unsafe {
+            if GetCursorPos(&mut pt) == 0 {
+                self.state.set_hovered_hit(None);
+                return prev.is_some();
+            }
+        }
+        let (wx, wy, ww, wh) = self.window_rect();
+        if pt.x < wx || pt.x >= wx + ww || pt.y < wy || pt.y >= wy + wh {
+            self.state.set_hovered_hit(None);
+            return prev.is_some();
+        }
+        let s = self.state.save.settings.scale.clamp(1, 3) as i32;
+        let lx = (pt.x - wx) / s;
+        let ly = (pt.y - wy) / s;
+        let matched = self
+            .hits
+            .iter()
+            .rev()
+            .find(|hr| hr.contains(lx, ly))
+            .map(|hr| (hr.action.clone(), hr.x, hr.y, hr.w, hr.h));
+        self.state.set_hovered_hit(matched);
+        self.state.hovered_action != prev
+    }
+
     fn update_topmost(&self) {
         let insert_after = if self.state.save.settings.always_on_top {
             HWND_TOPMOST
@@ -258,8 +291,11 @@ impl AppRuntime {
     fn desired_timer_ms(&self) -> u32 {
         if self.state.hidden_to_tray {
             1000 // 1 FPS logic-only when hidden to tray
-        } else if self.dragging || self.state.dock.is_animating() {
-            16 // ~60 FPS silky slide/morph transitions (only while actively animating!)
+        } else if self.dragging
+            || self.state.dock.is_animating(self.state.hovered)
+            || self.state.needs_tooltip_timer()
+        {
+            10 // Fires on every 15.625ms Windows tick = true 64 FPS silky motion!
         } else if self.almanac.is_some()
             || self.state.ui_mode == UiMode::Expanded
             || self.state.hovered
@@ -870,13 +906,16 @@ unsafe extern "system" fn wnd_proc(
     match msg {
         WM_TIMER => {
             let now = Instant::now();
-            let dt = now.duration_since(app.last_tick).as_secs_f64();
+            let dt = now.duration_since(app.last_tick).as_secs_f64().min(0.05);
             app.last_tick = now;
 
             // Dismiss Peek Mode hover cleanly once cursor leaves the widget bounding box
             if app.state.hovered && !app.dragging && !app.cursor_in_window_bounds() {
                 app.state.hovered = false;
+                app.state.set_hovered_hit(None);
                 app.tracking_mouse = false;
+            } else if app.state.hovered && !app.dragging {
+                let _ = app.update_hovered_button_from_cursor();
             }
 
             let _ = app.drain_sync_events();
@@ -911,8 +950,12 @@ unsafe extern "system" fn wnd_proc(
                 TrackMouseEvent(&mut tme);
                 app.tracking_mouse = true;
             }
-            if !app.state.hovered {
+            let newly_hovered = !app.state.hovered;
+            if newly_hovered {
                 app.state.hovered = true;
+            }
+            let hit_changed = app.update_hovered_button_from_cursor();
+            if newly_hovered || hit_changed {
                 app.sync_adaptive_timer();
                 app.render_and_present();
             }
@@ -921,9 +964,14 @@ unsafe extern "system" fn wnd_proc(
         WM_MOUSELEAVE => {
             app.tracking_mouse = false;
             // With WS_EX_LAYERED per-pixel alpha, moving over transparent sky triggers WM_MOUSELEAVE.
-            // Keep Peek Mode toolbar & hover state active while cursor stays inside the widget box.
+            // Keep Peek Mode toolbar & hover state active while cursor stays inside the widget box,
+            // but immediately update hovered button so tooltips dismiss when sliding off a button!
             if app.state.hovered && !app.cursor_in_window_bounds() {
                 app.state.hovered = false;
+                app.state.set_hovered_hit(None);
+                app.sync_adaptive_timer();
+                app.render_and_present();
+            } else if app.update_hovered_button_from_cursor() {
                 app.sync_adaptive_timer();
                 app.render_and_present();
             }
@@ -1201,7 +1249,7 @@ pub fn run_windows_app(
             drag_start_cursor: POINT { x: 0, y: 0 },
             drag_start_pos: (init_x, init_y),
             tracking_mouse: false,
-            current_timer_ms: 16,
+            current_timer_ms: 10,
             last_tick: Instant::now(),
             last_save: Instant::now(),
             _tray: Some(tray),

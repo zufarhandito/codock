@@ -1058,6 +1058,36 @@ def make_ui_icons() -> Canvas:
             ".KK.KppK.KK.",
             "....KKKK....",
         ],
+        # [8] Pin Unpinned (tilted 45-deg cream pushpin — Auto-Hide ON)
+        [
+            "......KKK...",
+            ".....KPPPK..",
+            "......KPPK..",
+            "....KKPPpKK.",
+            "...KPPPPppK.",
+            "....KKKppK..",
+            "....KMK.KK..",
+            "...KMK......",
+            "..KMK.......",
+            "..KK........",
+            "............",
+            "............",
+        ],
+        # [9] Pin Pinned (upright locked golden pushpin — Pinned / Auto-Hide OFF)
+        [
+            "...KKKKKK...",
+            "..KHHAAAAK..",
+            "...KAAAAK...",
+            "...KAAOOK...",
+            "..KKAAAAKK..",
+            ".KHHAAAAOOK.",
+            "..KKKKKKKK..",
+            ".....KMK....",
+            ".....KMK....",
+            ".....KMK....",
+            "......K.....",
+            "............",
+        ],
     ]
     frames: List[Canvas] = []
     for g in grids:

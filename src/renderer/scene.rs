@@ -831,6 +831,7 @@ pub fn render_diorama(
     if allow_peek_toolbar && state.ui_mode == UiMode::Minimized && state.hovered {
         let icons = assets.get("ui_icons");
         let clock = state.timer.display_clock();
+        let s = crate::core::i18n::strings(state.locale);
 
         let clock_w = font::measure_text(&clock);
         let clock_x = ox + 128 - clock_w - 3;
@@ -846,35 +847,94 @@ pub fn render_diorama(
         let pin_x = ox + 130;
         let pin_y = oy + 2;
         let pinned = !state.save.settings.notch_auto_hide || !state.save.settings.dock_edge.is_docked();
+        let pin_hov = state.hovered_action == Some(UiAction::ToggleNotchAutoHide);
         let pin_bg = if pinned {
             palette::SAGE_LEAF
         } else {
             palette::CEDAR_BASE
         };
-        let pin_fg = if pinned {
-            palette::INK_PLUM
-        } else {
-            palette::CREAM_PAPER
-        };
         fb.fill_rect(pin_x, pin_y, 14, 14, pin_bg);
-        fb.stroke_rect(pin_x, pin_y, 14, 14, palette::INK_PLUM);
-        font::draw_text(fb, pin_x + 5, pin_y + 4, "P", pin_fg);
+        fb.stroke_rect(
+            pin_x,
+            pin_y,
+            14,
+            14,
+            if pin_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+        );
+        let pin_icon = if pinned { 9 } else { 8 };
+        fb.blit_sprite(icons, pin_icon, pin_x + 1, pin_y + 1, None);
         hits.push(HitRect::new(pin_x, pin_y, 14, 14, UiAction::ToggleNotchAutoHide));
 
         let pp_x = ox + 146;
         let pp_y = oy + 2;
+        let pp_hov = state.hovered_action == Some(UiAction::ToggleFocus);
         fb.fill_rect(pp_x, pp_y, 14, 14, palette::CEDAR_BASE);
-        fb.stroke_rect(pp_x, pp_y, 14, 14, palette::INK_PLUM);
+        fb.stroke_rect(
+            pp_x,
+            pp_y,
+            14,
+            14,
+            if pp_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+        );
         let pp_icon = if state.timer.running { 1 } else { 0 };
         fb.blit_sprite(icons, pp_icon, pp_x + 1, pp_y + 1, None);
         hits.push(HitRect::new(pp_x, pp_y, 14, 14, UiAction::ToggleFocus));
 
         let ex_x = ox + 162;
         let ex_y = oy + 2;
+        let ex_hov = state.hovered_action == Some(UiAction::ToggleExpand);
         fb.fill_rect(ex_x, ex_y, 14, 14, palette::CEDAR_BASE);
-        fb.stroke_rect(ex_x, ex_y, 14, 14, palette::INK_PLUM);
+        fb.stroke_rect(
+            ex_x,
+            ex_y,
+            14,
+            14,
+            if ex_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+        );
         fb.blit_sprite(icons, 2, ex_x + 1, ex_y + 1, None);
         hits.push(HitRect::new(ex_x, ex_y, 14, 14, UiAction::ToggleExpand));
+
+        // 150ms hover tooltip bubble for the 3 primary display buttons (Pin / Focus / Maximize)
+        if state.hovered_action_timer >= 0.15 {
+            let tip_info: Option<(&str, i32)> = match state.hovered_action {
+                Some(UiAction::ToggleNotchAutoHide) => {
+                    Some((if pinned { s.tip_unpin } else { s.tip_pin }, pin_x + 7))
+                }
+                Some(UiAction::ToggleFocus) => Some((
+                    if state.timer.running {
+                        s.tip_focus_pause
+                    } else {
+                        s.tip_focus_start
+                    },
+                    pp_x + 7,
+                )),
+                Some(UiAction::ToggleExpand) => Some((s.tip_expand, ex_x + 7)),
+                _ => None,
+            };
+            if let Some((label, anchor_cx)) = tip_info {
+                let tw = font::measure_text(label);
+                let bw = tw + 8;
+                let bh = 13;
+                let min_bx = (ox + 2).max(1);
+                let max_bx = (ox + MIN_W as i32 - bw - 2).min(fb.width as i32 - bw - 1).max(min_bx);
+                let bx = (anchor_cx - bw / 2).clamp(min_bx, max_bx);
+                let by = oy + 19;
+
+                // Crisp upward 3px caret pointing right at the hovered button center
+                let caret_x = anchor_cx.clamp(bx + 3, bx + bw - 4);
+                fb.put_pixel(caret_x, by - 2, palette::INK_PLUM);
+                fb.put_pixel(caret_x - 1, by - 1, palette::INK_PLUM);
+                fb.put_pixel(caret_x, by - 1, palette::DEEP_SLATE);
+                fb.put_pixel(caret_x + 1, by - 1, palette::INK_PLUM);
+
+                fb.fill_rect(bx, by, bw, bh, palette::DEEP_SLATE);
+                fb.stroke_rect(bx, by, bw, bh, palette::INK_PLUM);
+                fb.fill_rect(bx + 1, by + 1, (bw - 2).max(0), 1, palette::OAK_WARM);
+                // Re-open caret interior through the top border for seamless bubble shape
+                fb.put_pixel(caret_x, by, palette::DEEP_SLATE);
+                font::draw_text(fb, bx + 4, by + 3, label, palette::CREAM_PAPER);
+            }
+        }
     }
 }
 
