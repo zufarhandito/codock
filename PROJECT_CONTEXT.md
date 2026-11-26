@@ -1,0 +1,276 @@
+# Codock — Complete Project Context & AI Agent Handoff Document
+
+> **Last Updated:** 2026-11-26  
+> **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
+> **Latest Code Commit:** `6e34f55` (`feat(vfx): 4-plane reusable translucent depth mist assets and aerial haze`)  
+> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, and **4-Plane Translucent Depth Mist** are all **complete, tested (21/21 pass, 0 warnings), visually QA'd, and pushed to `origin/main`**.
+
+---
+
+## 1. Project Identity & Core Vision
+
+**Codock** is an ultra-lightweight, **16-bit cozy pixel-art desktop taskbar idle fishing & productivity companion** built in pure **Rust** (Windows-first).
+
+- Sits unobtrusively right above the Windows taskbar (`Peek Mode`: `180×90` logical px, default 2x = `360×180` screen px) with an **organic floating silhouette** (trees, mountains, drifting clouds, moon/sun) and **pixel-accurate click-through** over transparent sky pixels.
+- Expands on click into a compact wooden 9-slice companion dashboard (`Expanded Mode`: `360×240` logical px) with Pomodoro focus timer, local + Google Tasks, Google Calendar Agenda, Fish Market/Shop/Daily Orders, Fishpedia, Settings, Profile/Cloud Sync, and an optional standalone **Angler's Almanac** compact calendar window (`460×340` logical px).
+- **Design Philosophy ("Stress-Free Cozy Productivity"):**
+  - Fishing progresses automatically while focusing; **no punish mechanics, no fish escaping on missed clicks, no item durability, no stressful grinding**.
+  - Active interactions (Quick-Hook `!`, Clickable Si Kodock frog, Manual Break Cast) are **100% optional bonuses**.
+  - **Meeting Stealth Auto-Pause:** Pauses active timers cleanly during live calendar meetings when enabled.
+
+### Measured Production Footprint (`target/release/codock.exe`)
+| Metric | Current Value | Target Ceiling |
+|---|---|---|
+| Release Binary Size | **3.20 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
+| Live Private Memory | **~3.55 MB** | `< 40 MB` |
+| Live Working Set RAM | **~14.70 MB** | `< 40 MB` |
+| Unit Tests | **21 passed, 0 failed** (`0.08s`) | 100% pass, 0 warnings |
+| Pixel Art Assets | **57 / 57 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
+
+---
+
+## 2. Non-Negotiable Technical & Art Constraints
+
+Any AI agent continuing work on Codock **MUST** uphold these rules unless the user explicitly approves changing them:
+
+### Technical Constraints
+1. **CPU Software Framebuffer Only:** Pure Rust RGBA8 `Framebuffer` (`src/renderer/mod.rs`) → integer nearest-neighbor scaling → Win32 GDI `CreateDIBSection` + `UpdateLayeredWindow` (`src/platform/windows.rs`). **No GPU crate (`wgpu`, `eframe`, `bevy`), no WebView/Electron/Tauri.**
+2. **Zero Heavy Async Runtime:** **No `tokio`**, **no `reqwest`**. Background Google sync uses a single lightweight `std::thread` + `std::sync::mpsc` + `ureq` (sync HTTPS) + `tiny_http` (loopback OAuth callback) + `rusqlite` (`bundled`).
+3. **Hard Binary Window Alpha (`0` or `255` ONLY):** Every pixel in the final window framebuffer MUST have alpha `0` (click-through sky/outside) or `255` (solid interactive pixel). Translucent effects inside the diorama (like the 4-plane mist) are blended strictly onto opaque pixels (`dst_alpha == 255`) so window alpha stays strictly binary.
+4. **Zero Compiler Warnings:** Keep `cargo test` and `cargo build --release` warning-free.
+5. **Backward-Compatible Saves:** New fields in `SaveData`, `SettingsData`, or `GameConfig` MUST use `#[serde(default)]` so existing user saves load seamlessly without data loss.
+6. **Audio Currently Disabled (MVP):** `sound_enabled` defaults to `false` (`Audio: OFF (MVP)` in Settings). Do not add audio dependencies unless requested.
+7. **Never Modify `D:\projects\bpdf`:** The local Rust + MSVC toolchain resides in `D:\projects\bpdf\.tools` — treat that directory as strictly **READ-ONLY**.
+
+### Art Direction Constraints
+1. **Strict `Cozy Riverbank 24` Palette:** All PNG assets must use **ONLY** the exact 24 hex colors defined in `assets/palette/cozy_riverbank_24.hex` (and mirrored in `src/renderer/palette.rs` & `scripts/palette.py`).
+2. **Zero Pure Black (`#000000`):** Outlines use 1px `Ink Plum` (`#241F2B`).
+3. **100% Hard Binary Alpha in PNG Assets:** Lossless PNG-32 RGBA with alpha strictly `0` or `255` (no soft anti-aliased alpha fringes).
+4. **Nearest-Neighbor Scaling Only:** Never blur or bilinear-scale pixel art.
+5. **Automated Asset QA Gate:** After modifying or adding any sprite in `scripts/`, always run `python scripts/generate_assets.py` and `python scripts/verify_assets.py` and confirm **0 ERRORS**.
+
+---
+
+## 3. Development Environment, Build & CLI Reference
+
+### Local Rust + MSVC Toolchain (Windows PowerShell 5.1)
+> **Important:** Windows PowerShell 5.1 does **not** support `&&`; chain commands with `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`.  
+> Always stop any running `codock.exe` before building release (file lock on Windows).
+
+```powershell
+# Stop running instance
+Stop-Process -Name codock -ErrorAction SilentlyContinue
+
+# Activate local Rust + MSVC toolchain (READ-ONLY tools dir)
+$tools = "D:\projects\bpdf\.tools"
+$msvc = "$tools\vs2022\VC\Tools\MSVC\14.44.35207"
+$sdk = "$tools\windows-sdk"
+$sdkVer = "10.0.26100.0"
+$env:CARGO_HOME = "$tools\cargo"
+$env:RUSTUP_HOME = "$tools\rustup"
+$env:PATH = "$tools\cargo\bin;$msvc\bin\Hostx64\x64;$sdk\bin\$sdkVer\x64;$env:PATH"
+$env:LIB = "$msvc\lib\x64;$sdk\Lib\$sdkVer\um\x64;$sdk\Lib\$sdkVer\ucrt\x64"
+$env:INCLUDE = "$msvc\include;$sdk\Include\$sdkVer\um;$sdk\Include\$sdkVer\ucrt;$sdk\Include\$sdkVer\shared"
+
+# Run all 21 unit tests
+cargo test
+
+# Build optimized release binary (3.2 MB, windows_subsystem = "windows")
+cargo build --release
+```
+
+### Runtime CLI Flags (`target\release\codock.exe`)
+Because release builds use `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`, invoke CLI modes like `--dump-preview` via `Start-Process ... -Wait` in PowerShell:
+
+| Flag | Purpose |
+|---|---|
+| *(none)* | Normal production desktop mode (loads real save & real Google OAuth config if configured) |
+| `--fast-demo` | Accelerates focus timer, bite/catch intervals, weather cycle (~28s), River Frenzy (20s), and wildlife cadence for quick testing |
+| `--mock-google` | Uses deterministic in-memory/isolated `MockGoogleBackend` (fake account, calendars, events, Google Tasks, Drive sync) — safe for offline testing without touching real Google data |
+| `--dump-preview` | Headlessly renders 15+ 2x PNG previews of every UI tab, diorama weather/time mood, and Angler's Almanac view into `preview/rust_*.png`, then exits immediately |
+
+### Python Asset Pipeline
+```powershell
+python scripts/generate_assets.py   # Regenerates all 57 PNG sprites from code
+python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, hard alpha, 24-color palette
+```
+
+---
+
+## 4. Repository Structure & Complete Codebase Map
+
+### Top-Level Files
+- `Cargo.toml` — Lean dependency list (`windows-sys`, `png`, `rusqlite`, `ureq`, `tiny_http`, `keyring`, `serde`/`serde_json`, `chrono`, `sha2`, `base64`, `fastrand`, `getrandom`, `jpeg-decoder`, `directories`, `open`). Release profile uses `opt-level = "z"`, `lto = true`, `strip = true`, `panic = "abort"`.
+- `codock_mvp_specification.md` — Original Build 1 MVP spec.
+- `codock_google_integration_specification.md` — Build 2 Google Account/Calendar/Tasks/Drive/Almanac spec.
+- `data/game_config.json` — All gameplay tuning: 12 fish species + loot bottle, time/weather weights, 4 baits, 5 rods, 3 boats, 3 baskets, timer presets, reward amounts.
+- `assets/palette/cozy_riverbank_24.hex` — Master 24-color palette.
+- `assets/assets_manifest.json` — Registry of all **57 sprites** (paths, frame sizes, frame counts, fps, categories).
+- `config/google_oauth.example.json` — Template for Google Desktop OAuth client config (`config/google_oauth.json` is gitignored!).
+
+### Rust Source Modules (`src/` — ~14,500 lines total)
+
+| File | Lines | Responsibility |
+|---|---:|---|
+| `src/main.rs` | 1,163 | Entry point, CLI flags, `dump_rust_ui_previews` headless PNG exporter, and all **21 automated unit tests** |
+| `src/assets/mod.rs` | 134 | `AssetBank` manifest loader with fallback handling |
+| `src/assets/sprite.rs` | 115 | Lossless PNG RGBA decoder (`SpriteSheet`) and frame pixel accessors |
+| `src/core/config.rs` | 238 | Deserialization of `data/game_config.json` (`FishItemDef`, `RodUpgradeDef`, `BoatUpgradeDef`, `BasketUpgradeDef`, 4 bait configs) + lookup helpers |
+| `src/core/fishing.rs` | 458 | `FishingMachine` state machine (`BreakCoffee` / `Casting` / `Waiting` / `Reeling` / `Caught`), `WeatherKind` (`Sunny`, `Breezy`, `CozyRain`, `Misty`), Trophy Grade (`1★`/`2★`/`3★`), weighted species RNG by TimeOfDay + Weather + Bait + Luck, Quick-Hook & Manual Break Cast |
+| `src/core/economy.rs` | 314 | Deterministic daily featured fish (+30% price), Trophy grade sell multipliers (`1.0x`/`1.35x`/`1.80x`), deterministic **3 Daily Fishing Orders** generator/tracker/claimer, basket selling & gear purchase logic |
+| `src/core/timer.rs` | 233 | Focus timer (`Pomodoro 25/5`, `Deep Work 50/10`, `Custom`), pause/resume, completion rewards |
+| `src/core/state.rs` | 1,535 | Central `GameState`, `SaveData` schema, `SettingsData`, `WildlifeState` (jumping fish, clickable `FrogEvent` with blessing + anti-double-click), `River Frenzy` timer, local tasks, Almanac UI state, sync projection |
+| `src/core/i18n.rs` | 293 | Bilingual localization (`Locale::En` & `Locale::Id`, auto-detected from OS) |
+| `src/core/sync_trait.rs` | 87 | Sync command/event bridge types shared between UI thread and background sync worker |
+| `src/storage/mod.rs` | 61 | Atomic JSON save/load (`save.json`) with `.tmp` rename and path resolution |
+| `src/renderer/mod.rs` | 430 | CPU `Framebuffer`, `blit_sprite`, `blit_sprite_flipped`, `blit_9slice`, `TimeOfDay` palette LUT, **`blit_sprite_aerial_haze`**, **`blit_mist_translucent`** (4-tier SNES color-math fog preserving hard binary alpha), nearest-neighbor BGRA premultiplied scaler |
+| `src/renderer/palette.rs` | 33 | Exact 24 `Cozy Riverbank 24` RGBA constants |
+| `src/renderer/font.rs` | 162 | Crisp custom 5×7 bitmap pixel font renderer with clipping & outlines |
+| `src/renderer/scene.rs` | 923 | Modular `180×90` organic riverbank diorama renderer: Sky/Celestials, Layer 1 Mountains (+ Aerial Haze), **4-Plane Parallax Depth Mist**, Riverbank, Animated Foliage, River Water + Shimmer, Rain/Leaves/Frenzy/Jumping Fish, Boats Lv.1–3 (+ night bow lantern reflection), Angler + Separated Rods Lv.1–5, Line/Bobber/Splash, Dock + Lantern, Clickable Si Kodock, Trophy Catch Toast, Peek Toolbar |
+| `src/renderer/ui.rs` | 1,959 | Full `360×240` Expanded Dashboard UI: Top nav tabs (`FOCUS`, `MARKET`, `LOG`, `USER`), Tab 1 (Timer + Local/Google Tasks + Compact Agenda), Tab 2 (Basket + `[SHOP]` 4-Bait Carousel / Rod / Boat / Basket + `[ORDERS]` Daily Orders cards), Tab 3 (Paginated 13-entry Fishpedia + Settings with Scale/Time/Weather/Always-Top + Stats), Companion Card |
+| `src/renderer/account_ui.rs` | 284 | Tab 4 (`USER`) Profile & Google Account connection, pixelated 24×24 avatar, scope toggles, sync status, Manual Sync, Open Almanac button |
+| `src/renderer/almanac_ui.rs` | 2,269 | Standalone `460×340` **Angler's Almanac** compact calendar UI: Month grid, 5-day Week timeline, Day inspector, inline Event Editor, recurring confirmation dialog, calendar visibility toggles |
+| `src/platform/windows.rs` | 1,131 | Win32 layered transparent main window + secondary `AlmanacWindow`, `DibSurface`, pixel-accurate click-through (`WM_NCHITTEST`), drag-to-snap, keyboard/mouse input dispatch, 30 FPS render loop |
+| `src/platform/tray.rs` | 186 | Windows system tray icon & context menu (Show/Hide, Peek/Expand, Open Almanac, Quit) |
+| `src/sync/mod.rs` | 1,490 | Background sync worker thread (`SyncHandle`), offline outbox flushing, conflict handling, Meeting Stealth detection, cloud save merge orchestration |
+| `src/sync/db.rs` | 804 | Local SQLite cache (`rusqlite`), calendar/event/task tables, transactional outbox queue, external task reward anti-double-farming ledger |
+| `src/sync/oauth.rs` | 467 | Google OAuth 2.0 Desktop loopback flow with PKCE `S256`, state validation, granular scope parsing, OS keyring token storage (`keyring`), env/file config fallback |
+| `src/sync/calendar_api.rs` | 301 | Google Calendar REST v3 client (list calendars, sync events, create/update/delete events) |
+| `src/sync/tasks_api.rs` | 195 | Google Tasks REST v1 client (list task lists, sync/create/complete/uncheck tasks) |
+| `src/sync/drive_save.rs` | 183 | Google Drive `appDataFolder` cloud save upload/download + timestamp/focus-progress merge + local backup preservation |
+| `src/sync/profile.rs` | 350 | Google userinfo fetch + avatar JPEG/PNG downscale & clamping to strict `Cozy Riverbank 24` `24×24` pixel art |
+| `src/sync/mock.rs` | 370 | Full offline deterministic `--mock-google` backend |
+
+### Python Pixel-Art Pipeline (`scripts/`)
+- `scripts/palette.py` — Master palette & `Canvas` pixel helper.
+- `scripts/art_char.py` — Rod-free Angler animations (`idle`, `cast`, `reel`, `catch`, `break`).
+- `scripts/art_rods.py` — 5 modular separated rods (`rod_twig`, `rod_wooden`, `rod_bamboo`, `rod_cedar`, `rod_spirit`, 20 frames each).
+- `scripts/art_scenery.py` — 3 boats (`boat_starter_bob`, `boat_cedar_bob`, `boat_lantern_bob`), mountains, riverbank, animated water, wooden dock.
+- `scripts/art_foliage.py` — Animated trees, pines, bushes, bamboo, reeds, mossy rock, sky celestials, clouds, jumping fish, Si Kodock frog.
+- `scripts/art_fish_props.py` — 12 fish species, 4 baits, bobber, dock lantern, loot bottle, VFX, UI kit, and **3 reusable atmospheric mist sheets**.
+- `scripts/generate_assets.py` & `scripts/verify_assets.py` — Batch generator and strict QA validator (57/57 sprites).
+
+---
+
+## 5. Complete Implemented Feature Inventory
+
+### Build 1 — Cozy Desktop Idle Companion (MVP)
+- Floating organic `180×90` Peek Mode & `360×240` Expanded Dashboard above taskbar (`1x`/`2x`/`3x` integer scaling, Always-on-Top toggle, system tray icon, pixel-accurate click-through).
+- Pomodoro (`25/5`), Deep Work (`50/10`), and Custom focus timers with session coin bonuses and auto-fishing during Focus / coffee break during Break.
+- Local task list with one-time completion coin reward (anti-double-farming).
+- Dynamic 4-period Day/Night cycle (`Morning`, `Day`, `Evening`, `Night`) via real local clock or manual override, with palette LUT tinting, sunrise/sunset/moon, stars, fireflies, and glowing night dock lantern.
+- Bilingual **English / Indonesian** UI auto-detected from OS locale.
+- Atomic JSON persistence (`save.json`).
+
+### Build 2 — Google Integration & Angler's Almanac
+- **Phase 2A (Account, Tasks, Agenda, Cloud Save):**
+  - Desktop OAuth 2.0 + PKCE (`S256`) loopback flow, granular scope consent, OS Credential Manager (`keyring`) storage, plus full offline `--mock-google` mode.
+  - Pixelated `24×24` Google profile avatar strictly clamped to `Cozy Riverbank 24`.
+  - Bidirectional **Google Tasks** sync with offline SQLite outbox + anti-double-reward ledger (`claim_external_task_reward` keyed by Google `sub`).
+  - Compact **Today/Tomorrow Calendar Agenda** inside Tab 1 with live meeting highlight, Google Meet quick-join (`MEET`), 1-click event focus (`FOC`), and **Meeting Stealth Auto-Pause**.
+  - **Google Drive `appDataFolder` Cloud Save** with smart merge (never overwrites higher offline progress; preserves local backup).
+- **Phase 2B (Angler's Almanac):**
+  - Separate borderless cozy pixel-art calendar window (`460×340` logical px) with **Month View**, **5-Day Week View**, **Event Editor** (create/edit/delete), **Calendar visibility toggles**, and **recurring event confirmation safety dialog**.
+
+### Build 3 — Gameplay & Living River Overhaul
+- **Phase 3A (Fishing Core & Fishpedia):**
+  - Expanded to **12 distinct freshwater fish species** + **Driftwood Bottle** loot (time-of-day weighted: e.g., Morning Trout, Sunlit Bluegill, Night River Eel, Evening Silver Arowana, Rare Golden Carp, Mythic Spirit Koi).
+  - **Trophy Weight & Star Grades (`1★` / `2★` / `3★`)** with sell price multipliers (`1.0x` / `1.35x` / `1.80x`) and personal weight records.
+  - **Optional Quick-Hook (`!`):** Clicking the bobber/angler/alert during the bite window grants instant reel + **+15% weight & +20% Trophy chance** (missing it still auto-catches stress-free!).
+  - **Optional Manual Break Cast:** Clicking the calm river during Break lets you cast manually even while resting.
+  - **Paginated Fishpedia (Tab 3):** Tracks discovered/undiscovered silhouettes, catch counts, best weight, and highest star grade across all 13 entries.
+- **Phase 3B (Living River & Progression):**
+  - **4 Dynamic Cozy Weathers:** `Sunny`, `Breezy` (3 drifting leaves, 1.65x foliage sway, 1.10x catch speed), `Cozy Rain` (diagonal raindrops + water rings, +25% bottom-dweller species weight, 1.10x speed; auto-enables during **Deep Work** in `AUTO` mode), and `Misty` (+30% koi/arowana/rare species weight, extra fireflies). Manual override in Tab 3 Settings.
+  - **4-Plane Smooth Translucent Depth Mist VFX:** 3 reusable 4-tier density-encoded PNG assets (`fx_mist_bank_tall`, `fx_mist_bank_low`, `fx_mist_wisp_near`) sandwiched across 4 parallax depth planes + vertical **Aerial Perspective Haze** on distant mountains & back pines, adapting to all 4 `TimeOfDay` moods while preserving 100% hard binary window alpha (`0`/`255`).
+  - **River Frenzy:** Periodic focus event (`35s` normal / `20s` `--fast-demo`) → `1.5x` catch speed, `+15%` luck, shimmering golden school ripples, and pulsing `FRENZY!` badge.
+  - **Clickable Mascot Frog ("Si Kodock"):** Perched on left boulder or wooden dock with subtle golden sparkle cue; clicking grants **Frog Blessing (+15% Luck for next 3 catches)** + **+5C** + immediate leap (anti-double-click per visit).
+  - **Daily Fishing Orders (Tab 2 → `ORDERS`):** 3 deterministic daily orders per `YYYY-MM-DD` (species quota, 2★+/Rare catch, any/Quick-Hook catch), auto-tracked on catch, awarding coins + Moss/Firefly/Star bait.
+  - **Expanded Progression (Tab 2 → `SHOP`):**
+    - **4-Bait Carousel:** Worm (`10C/5`, -10% time), **Moss Crumb** (`12C/3`, -15% time, +20% weight), **Glow Firefly** (`25C/2`, +25% luck, night/rare boost anytime), Star Bait (`30C/1`, +35% luck).
+    - **Rods Lv.1–5:** Twig → Wooden → Bamboo → **Master Cedar Lv.4** (`550C`, 1.8x speed, +18% luck) → **River Spirit Lv.5** (`950C`, 2.1x speed, +28% luck).
+    - **Boats Lv.1–3:** Starter Rowboat → **Cedar Skiff Lv.2** (`350C`, +8% luck, +10% weight) → **Lantern Sampan Lv.3** (`750C`, 1.15x speed, +16% luck, +15% weight, glowing bow-lantern reflection at night).
+    - **Baskets Lv.1–3:** Capacity `16` → `32` → `48`.
+
+---
+
+## 6. Automated Test Suite (21/21 Passing in `src/main.rs`)
+
+All 21 unit tests run in `< 0.2s` via `cargo test`:
+1. `test_focus_timer_transition_and_bonus_coins`
+2. `test_weighted_fishing_rng_and_luck_distribution`
+3. `test_daily_market_deterministic_and_30_percent_bonus`
+4. `test_task_reward_once_and_no_double_farming`
+5. `test_json_save_load_roundtrip`
+6. `test_asset_manifest_and_hard_alpha_hit_test` *(validates 57 sprites, 0 fallbacks, click-through, AND strict binary alpha during 4-plane Misty rendering)*
+7. `test_pkce_s256_vector_and_oauth_state_validation`
+8. `test_granular_consent_scope_parser`
+9. `test_sqlite_outbox_enqueue_flush_and_conflict_handling`
+10. `test_anti_double_reward_external_google_tasks`
+11. `test_cloud_save_timestamp_merge_and_backup_preservation`
+12. `test_avatar_pixelation_and_strict_cozy_riverbank_24_clamping`
+13. `test_almanac_calendar_math_and_event_draft_validation`
+14. `test_almanac_recurring_event_confirm_and_visibility_toggle`
+15. `test_trophy_grade_computation_and_sell_pricing`
+16. `test_optional_quick_hook_bonus_and_passive_autofish`
+17. `test_manual_break_cast_and_new_time_of_day_species_weights`
+18. `test_weather_species_weights_speed_and_deep_work_auto_rain`
+19. `test_river_frenzy_activation_and_luck_boost`
+20. `test_clickable_frog_blessing_and_anti_double_click`
+21. `test_daily_orders_and_new_baits_rods_boats_progression`
+
+---
+
+## 7. Progress Log & Git Commit History
+
+| Commit | Milestone | Summary |
+|---|---|---|
+| `c85dbce` | Build 1 + Phase 2A | Initial MVP (taskbar diorama, Pomodoro, local tasks, Market, Save) + Google OAuth PKCE, Tasks, Agenda, Drive Cloud Save, Mock Mode |
+| `d23b222` | Build 2 Phase 2B | Standalone Angler's Almanac compact calendar window (Month/Week/Editor/Recurring Confirm) + OAuth env fallback |
+| `f0191cc` | Build 3 Phase 3A | 12 fish species, Trophy 1–3★ grades, optional Quick-Hook, manual Break cast, paginated Fishpedia |
+| `905292c` | Build 3 Phase 3B | Living River weather, River Frenzy, clickable Si Kodock, Daily Fishing Orders, 4 baits, Rods Lv.1–5, Boats Lv.1–3 |
+| `6e34f55` | Visual Polish (Mist) | 3 reusable 4-tier density mist assets + 4-plane smooth translucent depth fog + aerial mountain/pine haze |
+
+---
+
+## 8. Task List (Status Tracker)
+
+### Completed
+- [x] Build 1 — Core MVP (CPU framebuffer, organic floating Peek/Expanded window, Pomodoro, local tasks, fishing loop, market, atomic JSON save, i18n EN/ID)
+- [x] Build 2 Phase 2A — Google Account OAuth PKCE, SQLite offline cache + outbox, Google Tasks sync + anti-double-reward, Calendar Agenda + Meeting Stealth, Drive `appDataFolder` Cloud Save, pixelated `24×24` avatar, `--mock-google` mode
+- [x] Build 2 Phase 2B — Standalone **Angler's Almanac** compact calendar window (Month/Week/Editor/Visibility/Recurring Confirm)
+- [x] Build 3 Phase 3A — 12 fish species, Trophy 1–3★ system, optional Quick-Hook (`!`), manual Break cast, paginated Fishpedia
+- [x] Build 3 Phase 3B — Dynamic Weather (`Sunny`/`Breezy`/`CozyRain`/`Misty` + Deep Work auto-rain), River Frenzy, clickable Si Kodock frog blessing, Daily Fishing Orders, 4-bait carousel, Rod Lv.1–5, Boat Lv.1–3
+- [x] Atmospheric VFX Polish — Reusable 4-plane smooth translucent depth mist & aerial haze
+
+### Upcoming / User's Next Priority Ideas (Not Started — Ready for Design Blueprint)
+- [ ] **Phase 4A — Bag Redesign (RPG Visual Grid Inventory):**
+  - Replace the 3-row text basket list with a visual `16×16` pixel icon grid (e.g. `4×3` or `5×3` slots per page) with quick sub-tabs: `[FISH]` | `[MATS]` | `[GEAR]` + right-hand inspection card (2x sprite preview, weight/stars, description, **Lock/Favorite** toggle so trophy fish/materials aren't accidentally sold on `SELL ALL`).
+- [ ] **Phase 4B — Cozy Crafting ("Tackle Bench"):**
+  - Zero-stress passive bonus resource drops alongside catches & completed focus sessions (e.g., *Driftwood*, *River Moss*, *Glow Pebble*, *River Pearl*, *Golden Scale* — never replacing fish catches).
+  - Simple 2–3 ingredient recipes crafted in 1 click during breaks: Specialty Baits/Lures (coin-saving alternatives) and passive **Charms/Trinkets** (e.g., *Raindrop Charm* +10% rain luck, *Frog Bell* higher Si Kodock visit rate).
+- [ ] **Phase 4C — Custom Items & Diorama Visual Customization:**
+  - Leverage the existing modular layer stack in `src/renderer/scene.rs` so crafted/unlocked items appear live in the taskbar diorama with ~0 MB RAM overhead:
+    - **Custom Bobbers:** Classic Red, Wooden Duck Float, Paper Lantern Float, Lotus Bud.
+    - **Angler Hats / Accessories:** Straw Hat, Raincoat Hood, Bamboo Conical Hat, Cozy Beanie.
+    - **Dock Decor Slots (1–2 props on pier):** Steaming Coffee Mug, Mini Bonsai, Wind Chime, Cozy Companion prop.
+
+### Backlog / Possible Future Works
+- [ ] **CPU "Shader-Style" Cozy Lighting Polish:** Soft radial warm glow around the night dock lantern & Lv.3 boat bow lantern, gentle animated water reflection waves, richer rain splash ripples (all achievable on CPU `< 0.5 ms/frame`, `0 MB` extra RAM).
+- [ ] **Angler's Almanac UX Supervision & Polish:** User noted early on that Angler's Almanac (`src/renderer/almanac_ui.rs`) may need closer interactive supervision/refinement once tested with a live Google account.
+- [ ] **Public Distribution & Google OAuth Production Setup:**
+  - *Important architecture fact already discussed with user:* End-users do **NOT** create their own Google Cloud Console Client ID. For public release, the developer ships **one** verified Desktop OAuth Client ID (with Google OAuth consent screen verification for restricted/sensitive scopes like Calendar/Tasks/Drive `appDataFolder`, or a lightweight OAuth broker if keeping client secret server-side), plus installer/zip packaging with `assets/` + `data/` bundled cleanly.
+- [ ] **Cozy Optional Audio / Ambient SFX:** Currently `OFF (MVP)`. Future lightweight option: pure-Rust tiny audio playback (water ambience, rain loop, gentle splash, soft UI wood clicks) gated behind the existing `sound_enabled` toggle.
+- [ ] **Multiple Biomes / River Spots:** Reuse modular scenery + mist assets to unlock new fishing spots (e.g., *Bamboo Mist Gorge*, *Autumn Maple Pond*, *Moonlit Lotus Lake*) with biome-exclusive fish species.
+- [ ] **GPU Renderer Evaluation (Only if Scope Changes Dramatically):**
+  - *Already analyzed with user:* Staying on **CPU Framebuffer** is strongly recommended for the `180×90` / `360×240` pixel-art taskbar companion (`~15 MB` RAM, `3.2 MB` exe, zero dGPU wakeup on laptops, 100% click-through & RDP/sleep-wake reliability).
+  - Only switch to **Raw Win32 Direct3D 11 + DirectComposition** (via `windows-sys`, avoiding heavy `wgpu`) if Codock ever pivots to high-resolution (720p+) 60 FPS widgets with full real-time 2D dynamic normal-map lighting, bloom, and hundreds of particles (note: D3D11 drivers will raise RAM to ~50–100+ MB).
+
+---
+
+## 9. Quick-Start Checklist for an Incoming AI Agent
+
+1. Read this file (`PROJECT_CONTEXT.md`) first; consult `codock_mvp_specification.md` and `codock_google_integration_specification.md` only for deep historical spec details.
+2. When proposing new pixel art or visual effects (like water or mist), prefer generating a **standalone visual mockup first** (in scratch/preview) before modifying `src/` or `assets/` if the user asks to evaluate aesthetics first.
+3. Whenever editing sprites in `scripts/`, run `python scripts/generate_assets.py` → `python scripts/verify_assets.py` (must be `0 ERRORS`) and update the sprite count assertion in `src/main.rs` (`test_asset_manifest_and_hard_alpha_hit_test`).
+4. Before every release build, stop any running `codock.exe`, run `cargo test` (0 warnings, all tests pass), `cargo build --release`, then dump and visually inspect `preview/rust_*.png` using `--dump-preview` via `Start-Process -Wait`.
+5. Keep user communication concise (Indonesian by default unless user switches language), include clickable `file://` links, and embed preview PNGs directly when showcasing visual changes.
