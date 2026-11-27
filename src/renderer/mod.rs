@@ -6,6 +6,7 @@ pub mod notch_ui;
 pub mod palette;
 pub mod scene;
 pub mod ui;
+pub mod wardrobe;
 
 use crate::assets::sprite::{apply_time_tint, SpriteSheet};
 use crate::core::state::TimeOfDay;

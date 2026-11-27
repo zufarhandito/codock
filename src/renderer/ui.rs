@@ -2,16 +2,20 @@ use crate::assets::AssetBank;
 use crate::core::biome::{self, BiomeAccess, BiomeId};
 use crate::core::crafting::{self, CraftCategory, CraftOutput, GearCategory};
 use crate::core::economy;
+use crate::core::fishing::FishingPhase;
 use crate::core::i18n;
 use crate::core::state::{
-    ActiveTab, BagFilter, DailyOrderKind, FocusSubView, GameState, MarketSubView, UiMode,
+    ActiveTab, BagSubView, DailyOrderKind, FocusSubView, GameState, SessionHaulSummary,
+    SetupSubView, ShopSubView, UiMode, WardrobeTab, WorldSubView,
 };
 use crate::core::timer::TimerMode;
+use crate::core::wardrobe::{self, OutfitFilter, WardrobeSlot};
 use crate::renderer::account_ui;
 use crate::renderer::font;
 use crate::renderer::notch_ui;
 use crate::renderer::palette;
 use crate::renderer::scene;
+use crate::renderer::wardrobe as wardrobe_gfx;
 use crate::renderer::Framebuffer;
 use crate::sync::SyncCommand;
 
@@ -35,13 +39,29 @@ pub enum UiAction {
     SelectTab(ActiveTab),
     SetTimerMode(TimerMode),
     SetFocusSubView(FocusSubView),
-    SetMarketSubView(MarketSubView),
-    SetBagFilter(BagFilter),
+    SetWorldSubView(WorldSubView),
+    OpenBiomeDex(BiomeId),
+    SetBagSubView(BagSubView),
+    SetShopSubView(ShopSubView),
+    SetSetupSubView(SetupSubView),
+    OpenAccountSetup,
+    OpenBaitShop,
+    OpenOutfitBoutique,
+    TestAudioChime,
     CycleBagPage(i32),
     SelectMaterial(usize),
+    #[allow(dead_code)]
     SelectGear(usize),
     ToggleLockFish,
     EquipGear(String),
+    SetWardrobeTab(WardrobeTab),
+    ScrollWardrobe(i32),
+    CycleWardrobePose,
+    RandomizeWardrobe,
+    SetOutfitFilter(OutfitFilter),
+    SelectOutfitItem(usize),
+    ScrollOutfit(i32),
+    BuyWardrobeItem(String),
     SetCraftFilter(CraftCategory),
     SelectRecipe(usize),
     ScrollCraft(i32),
@@ -80,6 +100,9 @@ pub enum UiAction {
     CycleWeatherMode,
     ToggleAlwaysOnTop,
     ToggleNotchAutoHide,
+    ToggleSound,
+    CycleAmbientVolume,
+    CycleSfxVolume,
     ConnectGoogle,
     DisconnectGoogle,
     SyncNow,
@@ -94,6 +117,8 @@ pub enum UiAction {
     SailBiome(BiomeId),
     UnlockBiome(BiomeId),
     SetLogBiome(BiomeId),
+    DismissSessionHaul,
+    OpenHaulBag,
 }
 
 #[derive(Debug, Clone)]
@@ -172,14 +197,31 @@ fn render_expanded(
     // Header separator strip
     fb.fill_rect(6, 24, 348, 1, palette::CEDAR_BASE);
 
-    // 5 Tabs in Header: Focus, World, Market, Log, Profile (with live Sync LED dot)
-    let icon_tabs = [
-        (ActiveTab::FocusTasks, 6usize, s.tab_focus, 8, 52),
-        (ActiveTab::World, 10usize, s.tab_world, 62, 54),
-        (ActiveTab::BasketMarket, 4usize, s.tab_market, 118, 56),
-        (ActiveTab::LogSettings, 7usize, s.tab_log, 176, 46),
+    // 5 Pillar Tabs: FOCUS | WORLD | BAG | SHOP | SETUP (all with crisp pixel icons & status dots)
+    let bag_dot = if state.any_craftable_recipe() {
+        Some(palette::AMBER_GOLD)
+    } else {
+        None
+    };
+    let shop_dot = if state.claimable_orders_count() > 0 {
+        Some(palette::AMBER_GOLD)
+    } else {
+        None
+    };
+    let setup_dot = if state.sync_ui.is_connected() {
+        Some(account_ui::sync_status_led_color(&state.sync_ui.status))
+    } else {
+        None
+    };
+
+    let tabs = [
+        (ActiveTab::FocusTasks, 6usize, s.tab_focus, 8, 50, None),
+        (ActiveTab::World, 10usize, s.tab_world, 60, 50, None),
+        (ActiveTab::Bag, 4usize, s.tab_bag, 112, 42, bag_dot),
+        (ActiveTab::Shop, 5usize, s.tab_shop, 156, 46, shop_dot),
+        (ActiveTab::Setup, 7usize, s.tab_setup, 204, 52, setup_dot),
     ];
-    for (tab, icon_idx, label, tx, tw) in icon_tabs {
+    for (tab, icon_idx, label, tx, tw, dot_col) in tabs {
         let active = state.active_tab == tab;
         let bg = if active {
             palette::OAK_WARM
@@ -194,58 +236,55 @@ fn render_expanded(
         fb.fill_rect(tx, 7, tw, 15, bg);
         fb.stroke_rect(tx, 7, tw, 15, palette::INK_PLUM);
         fb.blit_sprite(icons, icon_idx, tx + 2, 8, None);
-        font::draw_text_clipped(fb, tx + 15, 11, tw - 17, label, fg);
+        font::draw_text_clipped(fb, tx + 16, 11, tw - 18, label, fg);
+        if let Some(dcol) = dot_col {
+            fb.fill_rect(tx + tw - 5, 8, 4, 4, dcol);
+            fb.stroke_rect(tx + tw - 5, 8, 4, 4, palette::INK_PLUM);
+        }
         hits.push(HitRect::new(tx, 7, tw, 15, UiAction::SelectTab(tab)));
     }
 
-    // 5th Tab: [USER/AKUN] with crisp Sync LED indicator
-    {
-        let tx = 224;
-        let tw = 52;
-        let active = state.active_tab == ActiveTab::Profile;
-        let bg = if active {
-            palette::OAK_WARM
-        } else {
-            palette::PARCHMENT_MID
-        };
-        let fg = if active {
-            palette::CREAM_PAPER
-        } else {
-            palette::INK_PLUM
-        };
-        fb.fill_rect(tx, 7, tw, 15, bg);
-        fb.stroke_rect(tx, 7, tw, 15, palette::INK_PLUM);
-        let led = account_ui::sync_status_led_color(&state.sync_ui.status);
-        fb.fill_rect(tx + 4, 11, 6, 6, led);
-        fb.stroke_rect(tx + 4, 11, 6, 6, palette::INK_PLUM);
-        font::draw_text_clipped(fb, tx + 13, 11, tw - 16, s.tab_profile, fg);
-        hits.push(HitRect::new(
-            tx,
-            7,
-            tw,
-            15,
-            UiAction::SelectTab(ActiveTab::Profile),
-        ));
-    }
-
-    // Coin counter badge in header
-    fb.blit_sprite(icons, 5, 280, 8, None);
+    // Coin counter badge in header (x=260..314)
+    fb.blit_sprite(icons, 5, 260, 8, None);
     let coins_str = format!("{}", state.save.coins);
-    font::draw_text_clipped(fb, 294, 11, 40, &coins_str, palette::BARK_DARK);
+    font::draw_text_clipped(fb, 274, 11, 41, &coins_str, palette::BARK_DARK);
 
-    // [Minimize] button top-right
+    // Quick 1-click Audio Mute/Unmute button top-right (x=318..334)
+    let aud_on = state.save.settings.sound_enabled;
+    let aud_bg = if aud_on && !state.meeting_stealth_active {
+        palette::SAGE_LEAF
+    } else if aud_on {
+        palette::DENIM_COZY
+    } else {
+        palette::PARCHMENT_MID
+    };
+    let aud_icon = if aud_on && !state.meeting_stealth_active {
+        11usize
+    } else {
+        12usize
+    };
+    fb.fill_rect(318, 7, 16, 15, aud_bg);
+    fb.stroke_rect(318, 7, 16, 15, palette::INK_PLUM);
+    fb.blit_sprite(icons, aud_icon, 320, 8, None);
+    hits.push(HitRect::new(318, 7, 16, 15, UiAction::ToggleSound));
+
+    // [Minimize] button top-right (x=336..352)
     fb.fill_rect(336, 7, 16, 15, palette::TERRACOTTA);
     fb.stroke_rect(336, 7, 16, 15, palette::INK_PLUM);
     fb.blit_sprite(icons, 3, 338, 8, None);
     hits.push(HitRect::new(336, 7, 16, 15, UiAction::ToggleExpand));
 
-    // Active Tab Body (x=8..352, y=28..143)
-    match state.active_tab {
-        ActiveTab::FocusTasks => render_tab_focus(fb, state, hits),
-        ActiveTab::World => render_tab_world(fb, assets, state, hits),
-        ActiveTab::BasketMarket => render_tab_market(fb, assets, state, hits),
-        ActiveTab::LogSettings => render_tab_log(fb, assets, state, hits),
-        ActiveTab::Profile => account_ui::render_tab_profile(fb, assets, state, hits),
+    // Active Tab Body (x=8..352, y=28..143) — or cozy Break Session Haul Card when Pomodoro finishes!
+    if let Some(haul) = state.active_session_haul() {
+        render_session_haul_expanded(fb, assets, state, haul, hits);
+    } else {
+        match state.active_tab {
+            ActiveTab::FocusTasks => render_tab_focus(fb, state, hits),
+            ActiveTab::World => render_tab_world(fb, assets, state, hits),
+            ActiveTab::Bag => render_tab_bag(fb, assets, state, hits),
+            ActiveTab::Shop => render_tab_shop(fb, assets, state, hits),
+            ActiveTab::Setup => render_tab_setup(fb, assets, state, hits),
+        }
     }
 
     // 2. Bottom-Left Companion Wooden Status Card (180 x 90 at (0, 150))
@@ -256,6 +295,143 @@ fn render_expanded(
     scene::render_diorama(fb, assets, state, 180, 150, hits, false);
 }
 
+fn render_session_haul_expanded(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    haul: &SessionHaulSummary,
+    hits: &mut Vec<HitRect>,
+) {
+    let s = i18n::strings(state.locale);
+
+    // Cozy warm wooden-framed summary card centered inside upper dashboard (x=14..346, y=28..141)
+    fb.fill_rect(14, 28, 332, 113, palette::CREAM_PAPER);
+    fb.stroke_rect(14, 28, 332, 113, palette::INK_PLUM);
+    fb.stroke_rect(15, 29, 330, 111, palette::AMBER_GOLD);
+
+    // Warm Header Ribbon (y=30..47)
+    fb.fill_rect(16, 30, 328, 17, palette::OAK_WARM);
+    fb.fill_rect(16, 47, 328, 1, palette::INK_PLUM);
+
+    let spf = ((state.anim_time * 4.0) as usize) % 4;
+    fb.blit_sprite(assets.get("vfx_sparkle"), spf, 20, 33, None);
+
+    let title = format!("{}m {}", haul.focus_minutes, s.haul_title_suffix);
+    font::draw_text_clipped(fb, 34, 35, 286, &title, palette::HONEY_GLOW);
+
+    draw_button(
+        fb,
+        329,
+        32,
+        13,
+        13,
+        "x",
+        palette::TERRACOTTA,
+        palette::CREAM_PAPER,
+        hits,
+        UiAction::DismissSessionHaul,
+    );
+
+    // Left 2x Showcase Box (Best Catch or Cozy Steaming Coffee Mug)
+    let sprite_id = haul.best_sprite_id.as_deref().unwrap_or("decor_coffee");
+    let anim_f = ((state.anim_time * 2.0) as usize) % 2;
+    draw_showcase_box_2x(fb, assets, sprite_id, anim_f, 24, 54, false);
+    if haul.best_fish_name.is_some() && haul.best_grade >= 1 {
+        let stars = match haul.best_grade {
+            3 => "***",
+            2 => "**",
+            _ => "*",
+        };
+        let scol = match haul.best_grade {
+            3 => palette::TERRACOTTA,
+            2 => palette::OAK_WARM,
+            _ => palette::MUTED_STONE,
+        };
+        let sw = font::measure_text(stars);
+        font::draw_text(fb, 24 + ((40 - sw) / 2).max(0), 97, stars, scol);
+    }
+
+    // Right Primary Headline Strip (e.g. "4 Ikan, 1 Spesies Baru, +30C")
+    fb.fill_rect(72, 54, 264, 22, palette::SAND_HIGHLIGHT);
+    fb.stroke_rect(72, 54, 264, 22, palette::CEDAR_BASE);
+    let summary_line = if haul.new_species > 0 {
+        format!(
+            "{} {}, {} {}, +{}C",
+            haul.fish_caught, s.haul_fish_lbl, haul.new_species, s.haul_new_lbl, haul.coins_earned
+        )
+    } else {
+        format!(
+            "{} {}, +{}C",
+            haul.fish_caught, s.haul_fish_lbl, haul.coins_earned
+        )
+    };
+    let slw = font::measure_text(&summary_line);
+    font::draw_text_clipped(
+        fb,
+        72 + ((264 - slw) / 2).max(6),
+        62,
+        252,
+        &summary_line,
+        palette::INK_PLUM,
+    );
+
+    // Line 2: Highlight Catch (or Calm Waters message if 0 catches)
+    if let Some(best_name) = &haul.best_fish_name {
+        let stars = match haul.best_grade {
+            3 => "***",
+            2 => "**",
+            _ => "*",
+        };
+        let best_line = format!(
+            "{} {} {} ({}g)",
+            s.haul_best_lbl, best_name, stars, haul.best_weight_g
+        );
+        font::draw_text_clipped(fb, 74, 82, 260, &best_line, palette::BARK_DARK);
+    } else {
+        font::draw_text_clipped(fb, 74, 82, 260, s.haul_quiet_msg, palette::BARK_DARK);
+    }
+
+    // Line 3: Passive Materials + Break Relax Copy
+    let sub_line = if haul.materials_dropped > 0 {
+        format!(
+            "{} +{}  |  {}",
+            s.haul_mats_lbl, haul.materials_dropped, s.haul_enjoy_break
+        )
+    } else {
+        s.haul_enjoy_break.to_string()
+    };
+    font::draw_text_clipped(fb, 74, 96, 260, &sub_line, palette::PINE_BASE);
+
+    // Bottom Row: Live Break Countdown + [NICE!/SIP!] + [OPEN BAG/BUKA TAS]
+    let brk_txt = format!("{} {}", s.brk, state.timer.display_clock());
+    font::draw_text_clipped(fb, 24, 121, 108, &brk_txt, palette::CEDAR_BASE);
+
+    draw_button(
+        fb,
+        140,
+        116,
+        94,
+        18,
+        s.haul_ok_btn,
+        palette::SAGE_LEAF,
+        palette::INK_PLUM,
+        hits,
+        UiAction::DismissSessionHaul,
+    );
+    draw_button(
+        fb,
+        242,
+        116,
+        94,
+        18,
+        s.haul_bag_btn,
+        palette::PARCHMENT_MID,
+        palette::INK_PLUM,
+        hits,
+        UiAction::OpenHaulBag,
+    );
+}
+
 fn render_tab_world(
     fb: &mut Framebuffer,
     assets: &AssetBank,
@@ -263,14 +439,88 @@ fn render_tab_world(
     hits: &mut Vec<HitRect>,
 ) {
     let s = i18n::strings(state.locale);
+    let sub = state.world_sub_view;
+
+    // Level-2 Sub-Tab Bar (y=28..39): [SPOTS] | [FISHPEDIA (disc/tot)] + active spot badge
+    let spots_act = sub == WorldSubView::Spots;
+    draw_button(
+        fb,
+        10,
+        28,
+        96,
+        11,
+        s.world_spots_lbl,
+        if spots_act {
+            palette::OAK_WARM
+        } else {
+            palette::PARCHMENT_MID
+        },
+        if spots_act {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::SetWorldSubView(WorldSubView::Spots),
+    );
+
+    let disc_all = state.discovered_fish_species_count();
+    let tot_all = state.total_fish_species_count();
+    let dex_lbl = format!("{} ({}/{})", s.world_dex_lbl, disc_all, tot_all);
+    draw_button(
+        fb,
+        110,
+        28,
+        134,
+        11,
+        &dex_lbl,
+        if !spots_act {
+            palette::OAK_WARM
+        } else {
+            palette::PARCHMENT_MID
+        },
+        if !spots_act {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::SetWorldSubView(WorldSubView::Fishpedia),
+    );
+
+    // Active fishing spot status pill on right (x=250..350)
+    let here_lbl = format!("HERE: {}", state.active_biome().def().short_name(state.locale));
+    fb.fill_rect(250, 28, 100, 11, palette::PARCHMENT_MID);
+    fb.stroke_rect(250, 28, 100, 11, palette::CEDAR_BASE);
+    let hw = font::measure_text(&here_lbl);
+    font::draw_text_clipped(
+        fb,
+        250 + ((100 - hw) / 2).max(3),
+        30,
+        94,
+        &here_lbl,
+        palette::PINE_BASE,
+    );
+
+    match sub {
+        WorldSubView::Spots => render_world_spots_pane(fb, assets, state, s, hits),
+        WorldSubView::Fishpedia => render_world_fishpedia_pane(fb, assets, state, s, hits),
+    }
+}
+
+fn render_world_spots_pane(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    hits: &mut Vec<HitRect>,
+) {
     let active_biome = state.active_biome();
     let selected_biome = state.world_selected_biome;
 
-    // Left column (x=10..172): 3 Compact Biome Postcards + Anti-P2W Economy Parity Note
-    font::draw_text_clipped(fb, 10, 28, 162, s.world_title, palette::CEDAR_BASE);
-
+    // Left column (x=10..172): 3 Biome Postcards + Cozy Species Progress footer
     for (idx, b) in biome::BIOMES.iter().enumerate() {
-        let cy = 37 + (idx as i32) * 30;
+        let cy = 42 + (idx as i32) * 29;
         let is_sel = selected_biome == b.id;
         let is_here = active_biome == b.id;
         let unlocked = state.is_biome_unlocked(b.id);
@@ -285,22 +535,22 @@ fn render_tab_world(
         } else {
             palette::CEDAR_BASE
         };
-        fb.fill_rect(10, cy, 162, 28, card_bg);
-        fb.stroke_rect(10, cy, 162, 28, border);
+        fb.fill_rect(10, cy, 162, 27, card_bg);
+        fb.stroke_rect(10, cy, 162, 27, border);
 
-        // Mini biome emblem thumbnail (22x22)
+        // Mini biome emblem thumbnail (21x21)
         let (thumb_sky, thumb_water) = match b.id {
             BiomeId::CozyRiverbank => (palette::RIVER_SHALLOW, palette::RIVER_MID),
             BiomeId::BambooMistGorge => (palette::WATER_FOAM, palette::PINE_BASE),
             BiomeId::CoralCove => (palette::WATER_FOAM, palette::RIVER_SHALLOW),
         };
-        fb.fill_rect(13, cy + 3, 22, 22, thumb_sky);
-        fb.fill_rect(13, cy + 19, 22, 6, thumb_water);
+        fb.fill_rect(13, cy + 3, 21, 21, thumb_sky);
+        fb.fill_rect(13, cy + 18, 21, 6, thumb_water);
         let emb = assets.get(b.emblem_sprite);
-        let ex = 13 + (22 - emb.frame_width as i32) / 2;
-        let ey = cy + 3 + (22 - emb.frame_height as i32).max(0);
+        let ex = 13 + (21 - emb.frame_width as i32) / 2;
+        let ey = cy + 3 + (21 - emb.frame_height as i32).max(0);
         fb.blit_sprite(emb, 0, ex, ey, None);
-        fb.stroke_rect(13, cy + 3, 22, 22, palette::INK_PLUM);
+        fb.stroke_rect(13, cy + 3, 21, 21, palette::INK_PLUM);
 
         // Status pill top-right of card
         let (pill_lbl, pill_bg, pill_fg) = if is_here {
@@ -320,45 +570,62 @@ fn render_tab_world(
         font::draw_text(fb, px + ((pw - ptw) / 2).max(2), cy + 5, pill_lbl, pill_fg);
 
         // Biome title & vibe + discovered species count
-        font::draw_text_clipped(fb, 39, cy + 4, (px - 41).max(40), b.name(state.locale), palette::INK_PLUM);
+        font::draw_text_clipped(
+            fb,
+            38,
+            cy + 4,
+            (px - 40).max(40),
+            b.name(state.locale),
+            palette::INK_PLUM,
+        );
         let disc = state.discovered_fish_in_biome(b.id);
         let tot = state.total_fish_in_biome(b.id);
-        let sub = format!("{} {}/{}", b.vibe_tag(state.locale), disc, tot);
-        font::draw_text_clipped(fb, 39, cy + 16, 129, &sub, palette::BARK_DARK);
+        let sub = format!("{} ({}/{})", b.vibe_tag(state.locale), disc, tot);
+        font::draw_text_clipped(fb, 38, cy + 15, 130, &sub, palette::BARK_DARK);
 
         hits.push(HitRect::new(
             10,
             cy,
             162,
-            28,
+            27,
             UiAction::SelectWorldBiome(b.id),
         ));
     }
 
-    // Anti-P2W Economy Parity guarantee footer on left column
-    fb.fill_rect(10, 127, 162, 14, palette::PARCHMENT_MID);
-    fb.stroke_rect(10, 127, 162, 14, palette::CEDAR_BASE);
-    font::draw_text_clipped(fb, 15, 131, 152, s.parity_note, palette::PINE_BASE);
+    // Cozy discovery progress footer on left column (y=129..141)
+    let disc_all = state.discovered_fish_species_count();
+    let tot_all = state.total_fish_species_count();
+    fb.fill_rect(10, 129, 162, 12, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 129, 162, 12, palette::CEDAR_BASE);
+    let foot = format!("Dex: {}/{} | 3 Spots >", disc_all, tot_all);
+    font::draw_text_clipped(fb, 15, 132, 152, &foot, palette::PINE_BASE);
+    hits.push(HitRect::new(
+        10,
+        129,
+        162,
+        12,
+        UiAction::SetWorldSubView(WorldSubView::Fishpedia),
+    ));
 
     // Center divider
-    fb.fill_rect(176, 28, 1, 113, palette::CEDAR_BASE);
+    fb.fill_rect(176, 42, 1, 99, palette::CEDAR_BASE);
 
-    // Right column (x=181..350): Selected Biome Inspector Card
+    // Right column (x=181..350, y=42..141): Selected Biome Inspector Card
     let b = selected_biome.def();
     let is_here = active_biome == selected_biome;
     let unlocked = state.is_biome_unlocked(selected_biome);
 
-    fb.fill_rect(181, 28, 169, 113, palette::PARCHMENT_MID);
-    fb.stroke_rect(181, 28, 169, 113, palette::CEDAR_BASE);
+    fb.fill_rect(181, 42, 169, 99, palette::PARCHMENT_MID);
+    fb.stroke_rect(181, 42, 169, 99, palette::CEDAR_BASE);
 
     // Header: Biome Name + Access Badge pill
     let badge = b.access_badge(state.locale);
     let bw = (font::measure_text(badge) + 6).min(56);
     let bx = 346 - bw;
-    font::draw_text_clipped(fb, 186, 33, bx - 189, b.name(state.locale), palette::INK_PLUM);
+    font::draw_text_clipped(fb, 186, 46, bx - 189, b.name(state.locale), palette::INK_PLUM);
     fb.fill_rect(
         bx,
-        31,
+        45,
         bw,
         11,
         if is_here {
@@ -367,27 +634,40 @@ fn render_tab_world(
             palette::SAND_HIGHLIGHT
         },
     );
-    fb.stroke_rect(bx, 31, bw, 11, palette::INK_PLUM);
+    fb.stroke_rect(bx, 45, bw, 11, palette::INK_PLUM);
     let btw = font::measure_text(badge);
     font::draw_text_clipped(
         fb,
         bx + ((bw - btw) / 2).max(2),
-        33,
+        47,
         bw - 4,
         badge,
         palette::INK_PLUM,
     );
 
-    // Wrapped description (2 lines)
-    draw_text_wrapped_2lines(fb, 186, 45, 159, b.desc(state.locale), palette::BARK_DARK);
+    // Wrapped description (strictly 2 lines so it stays above Native Catches)
+    draw_text_wrapped_nlines(fb, 186, 58, 159, b.desc(state.locale), palette::BARK_DARK, 2);
 
-    // Native Catches preview row (up to 8 slots, 18x18 each)
+    // Native Catches header + clickable [DEX >] button
     let native_fish = state.cfg.fish_for_biome(selected_biome.id());
     let disc = state.discovered_fish_in_biome(selected_biome);
     let tot = native_fish.len();
     let fish_hdr = format!("{} ({}/{})", s.native_fish_lbl, disc, tot);
-    font::draw_text_clipped(fb, 186, 68, 159, &fish_hdr, palette::CEDAR_BASE);
+    font::draw_text_clipped(fb, 186, 79, 114, &fish_hdr, palette::CEDAR_BASE);
+    draw_button(
+        fb,
+        304,
+        77,
+        42,
+        11,
+        s.view_dex_btn,
+        palette::DENIM_COZY,
+        palette::CREAM_PAPER,
+        hits,
+        UiAction::OpenBiomeDex(selected_biome),
+    );
 
+    // Native Catches preview row (8 slots, 18x18 each -> clicking opens that biome's Fishpedia!)
     let max_slots = 8usize;
     let has_overflow = tot > max_slots;
     let fish_to_draw = if has_overflow {
@@ -398,7 +678,7 @@ fn render_tab_world(
 
     for slot in 0..max_slots {
         let sx = 186 + (slot as i32) * 20;
-        let sy = 79;
+        let sy = 90;
         if slot < fish_to_draw {
             let item = native_fish[slot];
             let entry = state.save.collection.get(&item.id);
@@ -417,17 +697,37 @@ fn render_tab_world(
             } else {
                 fb.blit_sprite_silhouette(sheet, 0, sx + 1, sy + 1, palette::DEEP_SLATE);
             }
+            hits.push(HitRect::new(
+                sx,
+                sy,
+                18,
+                18,
+                UiAction::OpenBiomeDex(selected_biome),
+            ));
         } else if has_overflow && slot == max_slots - 1 {
             let extra = tot - fish_to_draw;
             fb.fill_rect(sx, sy, 18, 18, palette::SAND_HIGHLIGHT);
             fb.stroke_rect(sx, sy, 18, 18, palette::INK_PLUM);
             let lbl = format!("+{}", extra);
             let lw = font::measure_text(&lbl);
-            font::draw_text(fb, sx + ((18 - lw) / 2).max(1), sy + 6, &lbl, palette::INK_PLUM);
+            font::draw_text(
+                fb,
+                sx + ((18 - lw) / 2).max(1),
+                sy + 6,
+                &lbl,
+                palette::INK_PLUM,
+            );
+            hits.push(HitRect::new(
+                sx,
+                sy,
+                18,
+                18,
+                UiAction::OpenBiomeDex(selected_biome),
+            ));
         }
     }
 
-    // Status / Requirement line above CTA
+    // Status / Requirement line above CTA (y=111)
     let info_line = match b.access {
         BiomeAccess::Unlockable {
             min_boat_level,
@@ -437,22 +737,20 @@ fn render_tab_world(
             "Req: Boat Lv.{} | {}sp | {}C",
             min_boat_level, min_unique_fish, coin_cost
         ),
-        BiomeAccess::DlcEntitlement { .. } if !unlocked => {
-            "Cosmetic Scenery DLC (0% P2W)".to_string()
-        }
-        _ => format!("{} | 1.0x Rate", b.vibe_tag(state.locale)),
+        BiomeAccess::DlcEntitlement { .. } if !unlocked => "Cosmetic Scenery Expansion".to_string(),
+        _ => format!("Vibe: {}", b.vibe_tag(state.locale)),
     };
-    font::draw_text_clipped(fb, 186, 102, 159, &info_line, palette::BARK_DARK);
+    font::draw_text_clipped(fb, 186, 111, 159, &info_line, palette::BARK_DARK);
 
-    // Bottom CTA Button (x=186..345, y=117..135)
+    // Bottom CTA Button (x=186..345, y=121..137)
     if is_here {
-        fb.fill_rect(186, 117, 159, 18, palette::SAND_HIGHLIGHT);
-        fb.stroke_rect(186, 117, 159, 18, palette::CEDAR_BASE);
+        fb.fill_rect(186, 121, 159, 16, palette::SAND_HIGHLIGHT);
+        fb.stroke_rect(186, 121, 159, 16, palette::CEDAR_BASE);
         let tw = font::measure_text(s.current_spot_lbl);
         font::draw_text_clipped(
             fb,
             186 + ((159 - tw) / 2).max(2),
-            123,
+            126,
             155,
             s.current_spot_lbl,
             palette::PINE_BASE,
@@ -461,9 +759,9 @@ fn render_tab_world(
         draw_button(
             fb,
             186,
-            117,
+            121,
             159,
-            18,
+            16,
             s.sail_btn,
             palette::SAGE_LEAF,
             palette::INK_PLUM,
@@ -484,9 +782,9 @@ fn render_tab_world(
         draw_button(
             fb,
             186,
-            117,
+            121,
             159,
-            18,
+            16,
             &lbl,
             if can {
                 palette::AMBER_GOLD
@@ -502,13 +800,13 @@ fn render_tab_world(
             UiAction::UnlockBiome(selected_biome),
         );
     } else {
-        fb.fill_rect(186, 117, 159, 18, palette::MUTED_STONE);
-        fb.stroke_rect(186, 117, 159, 18, palette::INK_PLUM);
+        fb.fill_rect(186, 121, 159, 16, palette::MUTED_STONE);
+        fb.stroke_rect(186, 121, 159, 16, palette::INK_PLUM);
         let tw = font::measure_text(s.locked_lbl);
         font::draw_text_clipped(
             fb,
             186 + ((159 - tw) / 2).max(2),
-            123,
+            126,
             155,
             s.locked_lbl,
             palette::CREAM_PAPER,
@@ -516,16 +814,190 @@ fn render_tab_world(
     }
 }
 
+fn render_world_fishpedia_pane(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    hits: &mut Vec<HitRect>,
+) {
+    // Row 1 (y=42..53): Biome filter pills (left) + biome discovery counter + pagination (right)
+    for (idx, b) in biome::BIOMES.iter().enumerate() {
+        let bx = 10 + (idx as i32) * 58;
+        let bw = 55;
+        let active = state.log_biome_filter == b.id;
+        let lbl = b.short_name(state.locale);
+        draw_button(
+            fb,
+            bx,
+            42,
+            bw,
+            11,
+            lbl,
+            if active {
+                palette::DENIM_COZY
+            } else {
+                palette::PARCHMENT_MID
+            },
+            if active {
+                palette::CREAM_PAPER
+            } else {
+                palette::INK_PLUM
+            },
+            hits,
+            UiAction::SetLogBiome(b.id),
+        );
+    }
+
+    let disc = state.discovered_fish_in_biome(state.log_biome_filter);
+    let tot = state.total_fish_in_biome(state.log_biome_filter);
+    let biome_stat = format!("Found: {}/{}", disc, tot);
+    font::draw_text_clipped(fb, 190, 44, 96, &biome_stat, palette::BARK_DARK);
+
+    let total_pages = state.log_page_count();
+    let page = state.log_page.min(total_pages.saturating_sub(1));
+    if total_pages > 1 {
+        draw_button(
+            fb,
+            294,
+            42,
+            14,
+            11,
+            "<",
+            palette::PARCHMENT_MID,
+            palette::INK_PLUM,
+            hits,
+            UiAction::CycleLogPage(-1),
+        );
+        let pg_lbl = format!("{}/{}", page + 1, total_pages);
+        let pg_w = font::measure_text(&pg_lbl);
+        font::draw_text(
+            fb,
+            310 + ((24 - pg_w) / 2).max(0),
+            44,
+            &pg_lbl,
+            palette::BARK_DARK,
+        );
+        draw_button(
+            fb,
+            336,
+            42,
+            14,
+            11,
+            ">",
+            palette::PARCHMENT_MID,
+            palette::INK_PLUM,
+            hits,
+            UiAction::CycleLogPage(1),
+        );
+    }
+
+    // FULL-WIDTH 2x3 Wide Fishpedia Cards (167x21 each, zero fish name truncation!)
+    let log_items = state.log_items_for_filter();
+    let start = page * 6;
+    for (idx, item) in log_items.into_iter().skip(start).take(6).enumerate() {
+        let col = (idx % 2) as i32;
+        let row = (idx / 2) as i32;
+        let cx = 10 + col * 173;
+        let cy = 56 + row * 23;
+
+        let entry = state.save.collection.get(&item.id);
+        let caught = entry.map(|e| e.caught_count > 0).unwrap_or(false);
+        let best_grade = entry.map(|e| e.best_grade).unwrap_or(0);
+        let card_bg = if caught && best_grade >= 3 {
+            palette::SAND_HIGHLIGHT
+        } else {
+            palette::PARCHMENT_MID
+        };
+        fb.fill_rect(cx, cy, 167, 21, card_bg);
+        fb.stroke_rect(cx, cy, 167, 21, palette::CEDAR_BASE);
+
+        let sheet = assets.get(&item.sprite_id);
+        let sx = cx + 3 + (16 - sheet.frame_width as i32).max(0) / 2;
+        let sy = cy + (21 - sheet.frame_height as i32).max(0) / 2;
+
+        if caught {
+            fb.blit_sprite(sheet, 0, sx, sy, None);
+
+            // Top line: Full Fish Name (left) + Star Grade (right)
+            let name = state.item_display_name(&item.id);
+            font::draw_text_clipped(fb, cx + 23, cy + 3, 118, name, palette::INK_PLUM);
+            if item.is_fish {
+                let g = best_grade.clamp(1, 3);
+                let stars = match g {
+                    3 => "***",
+                    2 => "**",
+                    _ => "*",
+                };
+                let scol = match g {
+                    3 => palette::TERRACOTTA,
+                    2 => palette::OAK_WARM,
+                    _ => palette::MUTED_STONE,
+                };
+                let sw = font::measure_text(stars);
+                font::draw_text(fb, cx + 163 - sw, cy + 3, stars, scol);
+            }
+
+            // Bottom line: Rarity (left) + Count & Best Weight (right)
+            font::draw_text_clipped(
+                fb,
+                cx + 23,
+                cy + 12,
+                64,
+                &item.rarity,
+                rarity_color(&item.rarity),
+            );
+            if let Some(e) = entry {
+                let stat = format!("x{}  {}g", e.caught_count, e.max_weight_g);
+                let sw = font::measure_text(&stat);
+                font::draw_text(fb, cx + 163 - sw, cy + 12, &stat, palette::BARK_DARK);
+            }
+        } else {
+            fb.blit_sprite_silhouette(sheet, 0, sx, sy, palette::DEEP_SLATE);
+            font::draw_text(fb, cx + 23, cy + 3, "???", palette::MUTED_STONE);
+
+            let hint = time_bonus_hint(&item.time_bonus);
+            let hw = font::measure_text(hint);
+            font::draw_text(fb, cx + 163 - hw, cy + 3, hint, palette::CEDAR_BASE);
+
+            font::draw_text_clipped(
+                fb,
+                cx + 23,
+                cy + 12,
+                72,
+                &item.rarity,
+                rarity_color(&item.rarity),
+            );
+            let unk = "Undiscovered";
+            let uw = font::measure_text(unk);
+            font::draw_text(fb, cx + 163 - uw, cy + 12, unk, palette::MUTED_STONE);
+        }
+    }
+
+    // Full-Width Career Stats Bar (x=10..350, y=127..141)
+    fb.fill_rect(10, 127, 340, 14, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 127, 340, 14, palette::CEDAR_BASE);
+    let c1 = format!("{}: {}m", s.mins_lbl, state.save.stats.total_focus_minutes);
+    let c2 = format!("{}: {}", s.sessions_lbl, state.save.stats.completed_sessions);
+    let c3 = format!("Hooks: {}", state.save.stats.perfect_hooks);
+    let c4 = format!("Frogs: {}", state.save.stats.frog_blessings);
+    font::draw_text_clipped(fb, 16, 131, 86, &c1, palette::INK_PLUM);
+    font::draw_text_clipped(fb, 108, 131, 74, &c2, palette::INK_PLUM);
+    font::draw_text_clipped(fb, 188, 131, 76, &c3, palette::BARK_DARK);
+    font::draw_text_clipped(fb, 270, 131, 74, &c4, palette::PINE_BASE);
+}
+
 fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitRect>) {
     let s = i18n::strings(state.locale);
 
-    // Row 1: Timer Modes + Controls (y=29..44)
+    // Row 1: Timer Modes + Controls + Session Progress Pill (y=29..44)
+    // Live clock lives exclusively in the bottom-left Companion Card (no duplicate 25:00!)
     let modes = [
-        (TimerMode::Pomodoro, s.mode_pomo, 10),
-        (TimerMode::DeepWork, s.mode_deep, 54),
-        (TimerMode::Stopwatch, s.mode_sw, 102),
+        (TimerMode::Pomodoro, s.mode_pomo, 10, 42),
+        (TimerMode::DeepWork, s.mode_deep, 54, 46),
+        (TimerMode::Stopwatch, s.mode_sw, 102, 46),
     ];
-    for (mode, lbl, mx) in modes {
+    for (mode, lbl, mx, mw) in modes {
         let active = state.timer.mode == mode;
         let bg = if active {
             palette::DENIM_COZY
@@ -541,7 +1013,7 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
             fb,
             mx,
             29,
-            42,
+            mw,
             15,
             lbl,
             bg,
@@ -559,9 +1031,9 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
     };
     draw_button(
         fb,
-        160,
+        154,
         29,
-        54,
+        56,
         15,
         start_lbl,
         start_bg,
@@ -571,7 +1043,7 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
     );
     draw_button(
         fb,
-        218,
+        213,
         29,
         46,
         15,
@@ -582,18 +1054,22 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
         UiAction::ResetFocus,
     );
 
-    let clock = state.timer.display_clock();
-    fb.fill_rect(270, 29, 80, 15, palette::DEEP_SLATE);
-    fb.stroke_rect(270, 29, 80, 15, palette::INK_PLUM);
-    let phase_lbl = if !state.timer.running {
-        s.paused
-    } else if state.timer.is_on_break() {
-        s.brk
-    } else {
-        s.focus
-    };
-    let status = format!("{} {}", clock, &phase_lbl[..phase_lbl.len().min(5)]);
-    font::draw_text_clipped(fb, 274, 33, 72, &status, palette::CREAM_PAPER);
+    // Cozy Session Summary Pill (x=263..350, w=87) instead of duplicate clock
+    fb.fill_rect(263, 29, 87, 15, palette::PARCHMENT_MID);
+    fb.stroke_rect(263, 29, 87, 15, palette::CEDAR_BASE);
+    let sess_txt = format!(
+        "{}:{}  {}m",
+        s.sessions_lbl, state.save.stats.completed_sessions, state.save.stats.total_focus_minutes
+    );
+    let stw = font::measure_text(&sess_txt);
+    font::draw_text_clipped(
+        fb,
+        263 + ((87 - stw) / 2).max(3),
+        33,
+        81,
+        &sess_txt,
+        palette::BARK_DARK,
+    );
 
     // Row 2: Sub-View Toggle `[TASKS]` | `[AGENDA]` + List Switcher / Almanac Button (y=47..58)
     let tasks_active = state.focus_sub_view == FocusSubView::Tasks;
@@ -711,6 +1187,29 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
     }
 }
 
+fn draw_empty_tasks_card(fb: &mut Framebuffer, s: &'static i18n::Strings) {
+    fb.fill_rect(10, 78, 340, 61, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 78, 340, 61, palette::CEDAR_BASE);
+    let w1 = font::measure_text(s.empty_tasks);
+    font::draw_text_clipped(
+        fb,
+        10 + ((340 - w1) / 2).max(6),
+        96,
+        328,
+        s.empty_tasks,
+        palette::BARK_DARK,
+    );
+    let w2 = font::measure_text(s.empty_tasks_sub);
+    font::draw_text_clipped(
+        fb,
+        10 + ((340 - w2) / 2).max(6),
+        109,
+        328,
+        s.empty_tasks_sub,
+        palette::PINE_BASE,
+    );
+}
+
 fn render_tasks_subview(
     fb: &mut Framebuffer,
     state: &GameState,
@@ -762,7 +1261,7 @@ fn render_tasks_subview(
     if state.sync_ui.selected_task_list_id.is_some() {
         let gtasks = state.sync_ui.active_google_tasks();
         if gtasks.is_empty() {
-            font::draw_text(fb, 14, 96, s.empty_tasks, palette::MUTED_STONE);
+            draw_empty_tasks_card(fb, s);
             return;
         }
         let max_scroll = gtasks.len().saturating_sub(visible);
@@ -774,8 +1273,9 @@ fn render_tasks_subview(
                 break;
             };
             let ry = 77 + (slot as i32) * 16;
-            fb.fill_rect(10, ry, 322, 14, palette::PARCHMENT_MID);
-            fb.stroke_rect(10, ry, 322, 14, palette::CEDAR_BASE);
+            let row_w = if gtasks.len() > visible { 322 } else { 340 };
+            fb.fill_rect(10, ry, row_w, 14, palette::PARCHMENT_MID);
+            fb.stroke_rect(10, ry, row_w, 14, palette::CEDAR_BASE);
 
             let cb_bg = if task.completed {
                 palette::SAGE_LEAF
@@ -787,10 +1287,11 @@ fn render_tasks_subview(
             if task.completed {
                 font::draw_text(fb, 15, ry + 4, "v", palette::INK_PLUM);
             }
+            let del_x = 10 + row_w - 20;
             hits.push(HitRect::new(
                 10,
                 ry,
-                294,
+                del_x - 12,
                 14,
                 UiAction::ToggleGoogleTask(task.local_id.clone()),
             ));
@@ -807,11 +1308,11 @@ fn render_tasks_subview(
             } else {
                 task.title.clone()
             };
-            font::draw_text_clipped(fb, 27, ry + 4, 272, &title_disp, title_col);
+            font::draw_text_clipped(fb, 27, ry + 4, del_x - 31, &title_disp, title_col);
 
             draw_button(
                 fb,
-                312,
+                del_x,
                 ry + 1,
                 18,
                 12,
@@ -831,7 +1332,7 @@ fn render_tasks_subview(
 
     // Local Tasks list
     if state.save.tasks.is_empty() {
-        font::draw_text(fb, 14, 96, s.empty_tasks, palette::MUTED_STONE);
+        draw_empty_tasks_card(fb, s);
         return;
     }
 
@@ -844,8 +1345,13 @@ fn render_tasks_subview(
             break;
         };
         let ry = 77 + (slot as i32) * 16;
-        fb.fill_rect(10, ry, 322, 14, palette::PARCHMENT_MID);
-        fb.stroke_rect(10, ry, 322, 14, palette::CEDAR_BASE);
+        let row_w = if state.save.tasks.len() > visible {
+            322
+        } else {
+            340
+        };
+        fb.fill_rect(10, ry, row_w, 14, palette::PARCHMENT_MID);
+        fb.stroke_rect(10, ry, row_w, 14, palette::CEDAR_BASE);
 
         let cb_bg = if task.completed {
             palette::SAGE_LEAF
@@ -857,7 +1363,8 @@ fn render_tasks_subview(
         if task.completed {
             font::draw_text(fb, 15, ry + 4, "v", palette::INK_PLUM);
         }
-        hits.push(HitRect::new(10, ry, 294, 14, UiAction::ToggleTask(idx)));
+        let del_x = 10 + row_w - 20;
+        hits.push(HitRect::new(10, ry, del_x - 12, 14, UiAction::ToggleTask(idx)));
 
         let title_col = if task.completed {
             palette::MUTED_STONE
@@ -869,11 +1376,11 @@ fn render_tasks_subview(
         } else {
             &task.title
         };
-        font::draw_text_clipped(fb, 27, ry + 4, 272, title_str, title_col);
+        font::draw_text_clipped(fb, 27, ry + 4, del_x - 31, title_str, title_col);
 
         draw_button(
             fb,
-            312,
+            del_x,
             ry + 1,
             18,
             12,
@@ -926,10 +1433,11 @@ fn render_agenda_subview(
     if !state.sync_ui.is_connected() {
         fb.fill_rect(10, 62, 340, 76, palette::PARCHMENT_MID);
         fb.stroke_rect(10, 62, 340, 76, palette::CEDAR_BASE);
+        let hw = font::measure_text(s.agenda_connect_hint);
         font::draw_text_clipped(
             fb,
-            18,
-            82,
+            10 + ((340 - hw) / 2).max(8),
+            80,
             324,
             s.agenda_connect_hint,
             palette::BARK_DARK,
@@ -937,14 +1445,14 @@ fn render_agenda_subview(
         draw_button(
             fb,
             116,
-            102,
+            100,
             128,
             18,
             s.connect_google,
             palette::SAGE_LEAF,
             palette::INK_PLUM,
             hits,
-            UiAction::SelectTab(ActiveTab::Profile),
+            UiAction::OpenAccountSetup,
         );
         return;
     }
@@ -953,7 +1461,15 @@ fn render_agenda_subview(
     if entries.is_empty() {
         fb.fill_rect(10, 62, 340, 76, palette::PARCHMENT_MID);
         fb.stroke_rect(10, 62, 340, 76, palette::CEDAR_BASE);
-        font::draw_text_clipped(fb, 18, 94, 324, s.empty_agenda, palette::MUTED_STONE);
+        let ew = font::measure_text(s.empty_agenda);
+        font::draw_text_clipped(
+            fb,
+            10 + ((340 - ew) / 2).max(8),
+            95,
+            324,
+            s.empty_agenda,
+            palette::MUTED_STONE,
+        );
         return;
     }
 
@@ -980,9 +1496,10 @@ fn render_agenda_subview(
         fb.fill_rect(13, ry + 3, 5, 12, ev.color);
         fb.stroke_rect(13, ry + 3, 5, 12, palette::INK_PLUM);
 
-        // Day + Time
+        // Day + Time with dynamic tighter gap before event summary
         let dt_lbl = format!("{} {}", ev.day_badge, ev.time_label);
-        font::draw_text_clipped(fb, 22, ry + 5, 58, &dt_lbl, palette::BARK_DARK);
+        font::draw_text_clipped(fb, 22, ry + 5, 56, &dt_lbl, palette::BARK_DARK);
+        let title_x = (22 + font::measure_text(&dt_lbl).min(56) + 6).min(82);
 
         // Summary
         let has_meet = ev.hangout_link.is_some();
@@ -990,11 +1507,11 @@ fn render_agenda_subview(
         let foc_x = right_edge - 36;
         let meet_x = foc_x - 38;
         let title_max_w = if has_meet {
-            meet_x - 86
+            (meet_x - title_x - 4).max(20)
         } else {
-            foc_x - 86
+            (foc_x - title_x - 4).max(20)
         };
-        font::draw_text_clipped(fb, 82, ry + 5, title_max_w, &ev.summary, palette::INK_PLUM);
+        font::draw_text_clipped(fb, title_x, ry + 5, title_max_w, &ev.summary, palette::INK_PLUM);
 
         if let Some(link) = &ev.hangout_link {
             draw_button(
@@ -1063,13 +1580,14 @@ fn draw_mini_padlock(fb: &mut Framebuffer, x: i32, y: i32) {
     fb.put_pixel(x + 2, y + 3, palette::HONEY_GLOW);
 }
 
-fn draw_text_wrapped_2lines(
+fn draw_text_wrapped_nlines(
     fb: &mut Framebuffer,
     x: i32,
     y: i32,
     max_w: i32,
     text: &str,
     color: [u8; 4],
+    max_lines: usize,
 ) {
     let mut lines: Vec<String> = Vec::new();
     let mut cur = String::new();
@@ -1089,9 +1607,20 @@ fn draw_text_wrapped_2lines(
     if !cur.is_empty() {
         lines.push(cur);
     }
-    for (idx, line) in lines.iter().take(3).enumerate() {
+    for (idx, line) in lines.iter().take(max_lines).enumerate() {
         font::draw_text_clipped(fb, x, y + (idx as i32) * 9, max_w, line, color);
     }
+}
+
+fn draw_text_wrapped_2lines(
+    fb: &mut Framebuffer,
+    x: i32,
+    y: i32,
+    max_w: i32,
+    text: &str,
+    color: [u8; 4],
+) {
+    draw_text_wrapped_nlines(fb, x, y, max_w, text, color, 3);
 }
 
 fn draw_showcase_box_2x(
@@ -1106,6 +1635,11 @@ fn draw_showcase_box_2x(
     fb.fill_rect(x, y, 40, 40, palette::CREAM_PAPER);
     fb.stroke_rect(x, y, 40, 40, palette::INK_PLUM);
     fb.stroke_rect(x + 1, y + 1, 38, 38, palette::SAND_HIGHLIGHT);
+
+    if !dimmed && wardrobe::find_item(sprite_id).is_some() {
+        wardrobe_gfx::draw_wardrobe_icon(fb, assets, sprite_id, x + 4, y + 4, 2);
+        return;
+    }
 
     let sheet = assets.get(sprite_id);
     let draw_w = (sheet.frame_width as i32) * 2;
@@ -1125,38 +1659,89 @@ fn draw_showcase_box_2x(
     }
 }
 
-fn render_tab_market(
+/// Shared cozy 2x Paper-Doll Dressing Stage (`x=10..112, y=42..141`) used in both
+/// `BAG -> GEAR` (Wardrobe) and `SHOP -> OUTFIT` (Live Boutique Try-On!).
+fn draw_paperdoll_stage(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    appearance: &wardrobe::AnglerAppearance,
+    pose_idx: usize,
+    anim_time: f64,
+    badge_text: &str,
+    badge_bg: [u8; 4],
+    badge_fg: [u8; 4],
+) {
+    // Stage frame (x=10..112, y=42..121, 102x80)
+    fb.fill_rect(10, 42, 102, 80, palette::CREAM_PAPER);
+    fb.stroke_rect(10, 42, 102, 80, palette::INK_PLUM);
+    fb.stroke_rect(11, 43, 100, 78, palette::SAND_HIGHLIGHT);
+
+    // Subtle sunlit sky & cozy wooden pier bench floor inside stage
+    fb.fill_rect(12, 44, 98, 64, palette::WATER_FOAM);
+    fb.fill_rect(12, 104, 98, 4, palette::RIVER_SHALLOW);
+    fb.fill_rect(12, 108, 98, 12, palette::OAK_WARM);
+    fb.fill_rect(12, 108, 98, 1, palette::INK_PLUM);
+    fb.fill_rect(12, 109, 98, 1, palette::SAND_HIGHLIGHT);
+    fb.fill_rect(12, 117, 98, 3, palette::CEDAR_BASE);
+
+    // Top-left stage tag (pose name or TRY-ON)
+    let bw = (font::measure_text(badge_text) + 6).min(56);
+    fb.fill_rect(14, 46, bw, 10, badge_bg);
+    fb.stroke_rect(14, 46, bw, 10, palette::INK_PLUM);
+    font::draw_text_clipped(fb, 17, 48, bw - 4, badge_text, badge_fg);
+
+    // Choose live animation pose
+    let (phase, fps) = match pose_idx % 4 {
+        1 => (FishingPhase::Casting, 5.0),
+        2 => (
+            FishingPhase::Caught {
+                item_id: String::new(),
+                sprite_id: String::new(),
+                rarity: String::new(),
+                used_star_bait: false,
+                grade: 1,
+                perfect_hook: false,
+                is_new_species: false,
+                is_new_record: false,
+            },
+            5.0,
+        ),
+        3 => (FishingPhase::BreakCoffee, 3.0),
+        _ => (FishingPhase::Waiting, 3.5),
+    };
+    let frame = ((anim_time * fps) as usize) % 4;
+    wardrobe_gfx::render_angler_paperdoll(fb, assets, appearance, &phase, frame, 29, 52, 2, None);
+}
+
+fn render_tab_bag(
     fb: &mut Framebuffer,
     assets: &AssetBank,
     state: &GameState,
     hits: &mut Vec<HitRect>,
 ) {
     let s = i18n::strings(state.locale);
-    let active = state.market_sub_view;
+    let active = state.bag_sub_view;
 
-    let bag_lbl = if state.save.basket.is_empty() {
-        s.bag_tab_lbl.to_string()
+    // Flat 2-Level Navigation (y=28..39): [FISH (N)] | [MATS] | [STYLE (x/y)] | [CRAFT *]
+    let fish_lbl = if state.save.basket.is_empty() {
+        s.bag_fish_lbl.to_string()
     } else {
-        format!("{} ({})", s.bag_tab_lbl, state.save.basket.len())
+        format!("{} ({})", s.bag_fish_lbl, state.save.basket.len())
     };
+    let (w_owned, w_total) = state.wardrobe_owned_count();
+    let gear_lbl = format!("{} ({}/{})", s.bag_gear_lbl, w_owned, w_total);
     let craftable = state.any_craftable_recipe();
-    let craft_lbl = if craftable && active != MarketSubView::Craft {
+    let craft_lbl = if craftable && active != BagSubView::Craft {
         format!("{} *", s.craft_tab_lbl)
     } else {
         s.craft_tab_lbl.to_string()
     };
-    let claimable = state.claimable_orders_count();
-    let orders_lbl = if claimable > 0 {
-        format!("{} ({})", s.orders_tab_lbl, claimable)
-    } else {
-        s.orders_tab_lbl.to_string()
-    };
 
-    let tabs: [(MarketSubView, i32, i32, String, bool); 4] = [
-        (MarketSubView::Bag, 10, 82, bag_lbl, false),
-        (MarketSubView::Craft, 94, 84, craft_lbl, craftable),
-        (MarketSubView::Shop, 180, 82, s.shop_tab_lbl.to_string(), false),
-        (MarketSubView::Orders, 264, 86, orders_lbl, claimable > 0),
+    let tabs: [(BagSubView, i32, i32, String, bool); 4] = [
+        (BagSubView::Fish, 10, 80, fish_lbl, false),
+        (BagSubView::Mats, 93, 72, s.bag_mats_lbl.to_string(), false),
+        (BagSubView::Gear, 168, 96, gear_lbl, false),
+        (BagSubView::Craft, 267, 83, craft_lbl, craftable),
     ];
 
     for (sub, bx, bw, label, highlight) in tabs {
@@ -1183,64 +1768,458 @@ fn render_tab_market(
             bg,
             fg,
             hits,
-            UiAction::SetMarketSubView(sub),
+            UiAction::SetBagSubView(sub),
         );
     }
 
     match active {
-        MarketSubView::Bag => render_market_bag_pane(fb, assets, state, s, hits),
-        MarketSubView::Craft => render_market_craft_pane(fb, assets, state, s, hits),
-        MarketSubView::Shop => render_market_shop_pane(fb, assets, state, s, hits),
-        MarketSubView::Orders => render_market_orders_pane(fb, state, s, hits),
+        BagSubView::Gear => render_bag_wardrobe_pane(fb, assets, state, s, hits),
+        BagSubView::Craft => render_bag_craft_pane(fb, assets, state, s, hits),
+        _ => render_bag_inventory_pane(fb, assets, state, s, hits),
     }
 }
 
-fn render_market_bag_pane(
+/// Feature 16 — Modular Paper-Doll Wardrobe & Fishing Gear Studio (`BAG -> GEAR/GAYA`).
+fn render_bag_wardrobe_pane(
     fb: &mut Framebuffer,
     assets: &AssetBank,
     state: &GameState,
     s: &'static i18n::Strings,
     hits: &mut Vec<HitRect>,
 ) {
-    // Filter pills above left 6x3 RPG grid (x=10..186, y=42..53)
-    let filters = [
-        (BagFilter::Fish, 10, 40, s.bag_fish_lbl),
-        (BagFilter::Mats, 52, 40, s.bag_mats_lbl),
-        (BagFilter::Gear, 94, 40, s.bag_gear_lbl),
+    let appearance = state.angler_appearance();
+    let pose_name = match state.wardrobe_pose % 4 {
+        1 => "CAST",
+        2 => "HAPPY",
+        3 => "BREAK",
+        _ => "IDLE",
+    };
+    draw_paperdoll_stage(
+        fb,
+        assets,
+        &appearance,
+        state.wardrobe_pose,
+        state.anim_time,
+        pose_name,
+        palette::SAND_HIGHLIGHT,
+        palette::INK_PLUM,
+    );
+
+    // Stage controls below preview (y=124..139)
+    draw_button(
+        fb,
+        10,
+        125,
+        49,
+        14,
+        s.wardrobe_pose_btn,
+        palette::PARCHMENT_MID,
+        palette::INK_PLUM,
+        hits,
+        UiAction::CycleWardrobePose,
+    );
+    draw_button(
+        fb,
+        63,
+        125,
+        49,
+        14,
+        s.wardrobe_rnd_btn,
+        palette::AMBER_GOLD,
+        palette::INK_PLUM,
+        hits,
+        UiAction::RandomizeWardrobe,
+    );
+
+    // Right Column (x=118..350, w=232): 2 rows of 5 compact slot pills (44px each, 3px gap)
+    let row1: [(WardrobeTab, &str); 5] = [
+        (
+            WardrobeTab::Slot(WardrobeSlot::Hat),
+            WardrobeSlot::Hat.short_label(state.locale),
+        ),
+        (
+            WardrobeTab::Slot(WardrobeSlot::Shirt),
+            WardrobeSlot::Shirt.short_label(state.locale),
+        ),
+        (
+            WardrobeTab::Slot(WardrobeSlot::Outer),
+            WardrobeSlot::Outer.short_label(state.locale),
+        ),
+        (
+            WardrobeTab::Slot(WardrobeSlot::Scarf),
+            WardrobeSlot::Scarf.short_label(state.locale),
+        ),
+        (
+            WardrobeTab::Slot(WardrobeSlot::Pants),
+            WardrobeSlot::Pants.short_label(state.locale),
+        ),
     ];
-    for (flt, fx, fw, lbl) in filters {
-        let is_act = state.bag_filter == flt;
+    for (i, (tab, lbl)) in row1.iter().enumerate() {
+        let bx = 118 + (i as i32) * 47;
+        let act = state.wardrobe_tab == *tab;
         draw_button(
             fb,
-            fx,
+            bx,
             42,
-            fw,
+            44,
             11,
             lbl,
-            if is_act {
-                palette::DENIM_COZY
+            if act {
+                palette::OAK_WARM
             } else {
                 palette::PARCHMENT_MID
             },
-            if is_act {
+            if act {
                 palette::CREAM_PAPER
             } else {
                 palette::INK_PLUM
             },
             hits,
-            UiAction::SetBagFilter(flt),
+            UiAction::SetWardrobeTab(*tab),
         );
     }
 
-    // Header right indicator / pagination
+    let row2: [(Option<WardrobeTab>, &str, bool); 5] = [
+        (
+            Some(WardrobeTab::Slot(WardrobeSlot::Boots)),
+            WardrobeSlot::Boots.short_label(state.locale),
+            false,
+        ),
+        (
+            Some(WardrobeTab::Slot(WardrobeSlot::Skin)),
+            WardrobeSlot::Skin.short_label(state.locale),
+            false,
+        ),
+        (
+            Some(WardrobeTab::Slot(WardrobeSlot::Hair)),
+            WardrobeSlot::Hair.short_label(state.locale),
+            false,
+        ),
+        (Some(WardrobeTab::Gear), s.wardrobe_gear_pill, false),
+        (None, s.wardrobe_shop_pill, true),
+    ];
+    for (i, (tab_opt, lbl, is_shop)) in row2.iter().enumerate() {
+        let bx = 118 + (i as i32) * 47;
+        if let Some(tab) = tab_opt {
+            let act = state.wardrobe_tab == *tab;
+            draw_button(
+                fb,
+                bx,
+                55,
+                44,
+                11,
+                lbl,
+                if act {
+                    palette::OAK_WARM
+                } else {
+                    palette::PARCHMENT_MID
+                },
+                if act {
+                    palette::CREAM_PAPER
+                } else {
+                    palette::INK_PLUM
+                },
+                hits,
+                UiAction::SetWardrobeTab(*tab),
+            );
+        } else if *is_shop {
+            draw_button(
+                fb,
+                bx,
+                55,
+                44,
+                11,
+                lbl,
+                palette::AMBER_GOLD,
+                palette::INK_PLUM,
+                hits,
+                UiAction::OpenOutfitBoutique,
+            );
+        }
+    }
+
+    // Owned items list for active tab (y=69..121, 3 visible rows x 17px)
+    let visible = 3usize;
+    let mut footer_desc = String::new();
+
+    match state.wardrobe_tab {
+        WardrobeTab::Slot(slot) => {
+            let items = state.unlocked_wardrobe_for_slot(slot);
+            let max_scroll = items.len().saturating_sub(visible);
+            let scroll = state.wardrobe_scroll.min(max_scroll);
+            let row_w = if items.len() > visible { 215 } else { 232 };
+
+            for vis in 0..visible {
+                let idx = scroll + vis;
+                let Some(item) = items.get(idx) else { break };
+                let ry = 69 + (vis as i32) * 18;
+                let eq = state.is_gear_equipped(item.id);
+                if eq {
+                    footer_desc = item.desc(state.locale).to_string();
+                }
+
+                fb.fill_rect(
+                    118,
+                    ry,
+                    row_w,
+                    17,
+                    if eq {
+                        palette::SAND_HIGHLIGHT
+                    } else {
+                        palette::PARCHMENT_MID
+                    },
+                );
+                fb.stroke_rect(
+                    118,
+                    ry,
+                    row_w,
+                    17,
+                    if eq {
+                        palette::INK_PLUM
+                    } else {
+                        palette::CEDAR_BASE
+                    },
+                );
+
+                wardrobe_gfx::draw_wardrobe_icon(fb, assets, item.id, 120, ry + 1, 1);
+
+                let tag_w = if eq { 28 } else { 0 };
+                font::draw_text_clipped(
+                    fb,
+                    139,
+                    ry + 5,
+                    row_w - 26 - tag_w,
+                    item.name(state.locale),
+                    palette::INK_PLUM,
+                );
+
+                if eq {
+                    let bx = 118 + row_w - 26;
+                    fb.fill_rect(bx, ry + 3, 22, 11, palette::PINE_BASE);
+                    fb.stroke_rect(bx, ry + 3, 22, 11, palette::INK_PLUM);
+                    let lw = font::measure_text(s.active);
+                    font::draw_text(fb, bx + (22 - lw) / 2, ry + 5, s.active, palette::CREAM_PAPER);
+                }
+
+                hits.push(HitRect::new(
+                    118,
+                    ry,
+                    row_w,
+                    17,
+                    UiAction::EquipGear(item.id.to_string()),
+                ));
+            }
+
+            if items.len() > visible {
+                draw_button(
+                    fb,
+                    336,
+                    69,
+                    14,
+                    24,
+                    "^",
+                    palette::PARCHMENT_MID,
+                    palette::INK_PLUM,
+                    hits,
+                    UiAction::ScrollWardrobe(-1),
+                );
+                draw_button(
+                    fb,
+                    336,
+                    97,
+                    14,
+                    24,
+                    "v",
+                    palette::PARCHMENT_MID,
+                    palette::INK_PLUM,
+                    hits,
+                    UiAction::ScrollWardrobe(1),
+                );
+            }
+        }
+        WardrobeTab::Gear => {
+            let gear_items = state.unlocked_non_hat_gear_list();
+            let max_scroll = gear_items.len().saturating_sub(visible);
+            let scroll = state.wardrobe_scroll.min(max_scroll);
+            let row_w = if gear_items.len() > visible { 215 } else { 232 };
+
+            for vis in 0..visible {
+                let idx = scroll + vis;
+                let Some(gear) = gear_items.get(idx) else {
+                    break;
+                };
+                let ry = 69 + (vis as i32) * 18;
+                let eq = state.is_gear_equipped(gear.id);
+                if eq && footer_desc.is_empty() {
+                    footer_desc = gear.desc(state.locale).to_string();
+                }
+
+                fb.fill_rect(
+                    118,
+                    ry,
+                    row_w,
+                    17,
+                    if eq {
+                        palette::SAND_HIGHLIGHT
+                    } else {
+                        palette::PARCHMENT_MID
+                    },
+                );
+                fb.stroke_rect(
+                    118,
+                    ry,
+                    row_w,
+                    17,
+                    if eq {
+                        palette::INK_PLUM
+                    } else {
+                        palette::CEDAR_BASE
+                    },
+                );
+
+                let sheet = assets.get(gear.sprite_id);
+                let ix = 120 + (16 - sheet.frame_width as i32) / 2;
+                let iy = ry + (17 - sheet.frame_height as i32) / 2;
+                fb.blit_sprite(sheet, 0, ix, iy, None);
+
+                let cat_tag = gear.category.short_tag(state.locale);
+                font::draw_text_clipped(
+                    fb,
+                    139,
+                    ry + 5,
+                    row_w - 64,
+                    gear.name(state.locale),
+                    palette::INK_PLUM,
+                );
+
+                let bx = 118 + row_w - 38;
+                if eq {
+                    let removable = matches!(gear.category, GearCategory::Charm | GearCategory::Decor);
+                    let lbl = if removable { s.unequip_btn } else { s.active };
+                    let bg = if removable {
+                        palette::TERRACOTTA
+                    } else {
+                        palette::PINE_BASE
+                    };
+                    fb.fill_rect(bx, ry + 3, 35, 11, bg);
+                    fb.stroke_rect(bx, ry + 3, 35, 11, palette::INK_PLUM);
+                    let lw = font::measure_text(lbl);
+                    font::draw_text_clipped(
+                        fb,
+                        bx + ((35 - lw) / 2).max(2),
+                        ry + 5,
+                        31,
+                        lbl,
+                        palette::CREAM_PAPER,
+                    );
+                } else {
+                    fb.fill_rect(bx, ry + 3, 35, 11, palette::CREAM_PAPER);
+                    fb.stroke_rect(bx, ry + 3, 35, 11, palette::CEDAR_BASE);
+                    let lw = font::measure_text(cat_tag);
+                    font::draw_text_clipped(
+                        fb,
+                        bx + ((35 - lw) / 2).max(2),
+                        ry + 5,
+                        31,
+                        cat_tag,
+                        palette::BARK_DARK,
+                    );
+                }
+
+                hits.push(HitRect::new(
+                    118,
+                    ry,
+                    row_w,
+                    17,
+                    UiAction::EquipGear(gear.id.to_string()),
+                ));
+            }
+
+            if gear_items.len() > visible {
+                draw_button(
+                    fb,
+                    336,
+                    69,
+                    14,
+                    24,
+                    "^",
+                    palette::PARCHMENT_MID,
+                    palette::INK_PLUM,
+                    hits,
+                    UiAction::ScrollWardrobe(-1),
+                );
+                draw_button(
+                    fb,
+                    336,
+                    97,
+                    14,
+                    24,
+                    "v",
+                    palette::PARCHMENT_MID,
+                    palette::INK_PLUM,
+                    hits,
+                    UiAction::ScrollWardrobe(1),
+                );
+            }
+        }
+    }
+
+    // Cozy bottom description strip (x=118..350, y=125..139)
+    fb.fill_rect(118, 125, 232, 14, palette::PARCHMENT_MID);
+    fb.stroke_rect(118, 125, 232, 14, palette::CEDAR_BASE);
+    if footer_desc.is_empty() {
+        footer_desc = match state.locale {
+            crate::core::i18n::Locale::En => "Mix & match freely — 100% cozy style!".to_string(),
+            crate::core::i18n::Locale::Id => "Bebas padu-padan gaya tanpa batas!".to_string(),
+        };
+    }
+    font::draw_text_clipped(fb, 123, 129, 222, &footer_desc, palette::BARK_DARK);
+}
+
+fn render_bag_inventory_pane(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    hits: &mut Vec<HitRect>,
+) {
+    // Clean header bar above left 6x3 RPG grid (x=10..186, y=42..53) — zero 3rd-level tabs!
     let per_page = 18usize;
-    let total_count = match state.bag_filter {
-        BagFilter::Fish => state.save.basket.len(),
-        BagFilter::Mats => crafting::MATERIALS.len(),
-        BagFilter::Gear => state.unlocked_gear_list().len(),
+    let unlocked_gear = if state.bag_sub_view == BagSubView::Gear {
+        state.unlocked_gear_list()
+    } else {
+        Vec::new()
+    };
+    let total_count = match state.bag_sub_view {
+        BagSubView::Fish => state.save.basket.len(),
+        BagSubView::Mats => crafting::MATERIALS.len(),
+        BagSubView::Gear => unlocked_gear.len(),
+        BagSubView::Craft => 0,
     };
     let total_pages = total_count.div_ceil(per_page).max(1);
     let page = state.bag_page.min(total_pages - 1);
+
+    let header_title = match state.bag_sub_view {
+        BagSubView::Fish => format!(
+            "Catch Bag ({}/{})",
+            state.save.basket.len(),
+            state.basket_capacity()
+        ),
+        BagSubView::Mats => {
+            let sum: u32 = crafting::MATERIALS
+                .iter()
+                .map(|m| state.material_count(m.id))
+                .sum();
+            format!("Materials (x{} total)", sum)
+        }
+        BagSubView::Gear => format!(
+            "Angler Gear ({}/{})",
+            unlocked_gear.len(),
+            crafting::GEAR_ITEMS.len()
+        ),
+        BagSubView::Craft => String::new(),
+    };
+    font::draw_text_clipped(fb, 10, 44, 126, &header_title, palette::CEDAR_BASE);
 
     if total_pages > 1 {
         draw_button(
@@ -1276,33 +2255,10 @@ fn render_market_bag_pane(
             hits,
             UiAction::CycleBagPage(1),
         );
-    } else {
-        let count_lbl = match state.bag_filter {
-            BagFilter::Fish => format!("{}/{}", state.save.basket.len(), state.basket_capacity()),
-            BagFilter::Mats => {
-                let sum: u32 = crafting::MATERIALS
-                    .iter()
-                    .map(|m| state.material_count(m.id))
-                    .sum();
-                format!("x{}", sum)
-            }
-            BagFilter::Gear => format!(
-                "{}/{}",
-                state.unlocked_gear_list().len(),
-                crafting::GEAR_ITEMS.len()
-            ),
-        };
-        let cw = font::measure_text(&count_lbl);
-        font::draw_text(fb, 184 - cw, 44, &count_lbl, palette::BARK_DARK);
     }
 
     // Left 6x3 RPG Icon Grid (18 slots, 27x26 each, 2px gap -> x=10..182, y=56..138)
     let page_start = page * per_page;
-    let unlocked_gear = if state.bag_filter == BagFilter::Gear {
-        state.unlocked_gear_list()
-    } else {
-        Vec::new()
-    };
 
     for slot in 0..per_page {
         let col = (slot % 6) as i32;
@@ -1311,8 +2267,8 @@ fn render_market_bag_pane(
         let sy = 56 + row * 28;
         let idx = page_start + slot;
 
-        match state.bag_filter {
-            BagFilter::Fish => {
+        match state.bag_sub_view {
+            BagSubView::Fish => {
                 if let Some(item) = state.save.basket.get(idx) {
                     let selected = idx == state.selected_basket_idx;
                     let is_hot = item.item_id == state.featured_fish_id;
@@ -1381,7 +2337,7 @@ fn render_market_bag_pane(
                     fb.put_pixel(sx + 13, sy + 13, palette::CEDAR_BASE);
                 }
             }
-            BagFilter::Mats => {
+            BagSubView::Mats => {
                 if let Some(mat) = crafting::MATERIALS.get(idx) {
                     let selected = idx == state.selected_mat_idx;
                     let qty = state.material_count(mat.id);
@@ -1434,7 +2390,7 @@ fn render_market_bag_pane(
                     fb.stroke_rect(sx, sy, 27, 26, palette::PARCHMENT_MID);
                 }
             }
-            BagFilter::Gear => {
+            BagSubView::Gear => {
                 if let Some(gear) = unlocked_gear.get(idx) {
                     let selected = idx == state.selected_gear_idx;
                     let equipped = state.is_gear_equipped(gear.id);
@@ -1487,6 +2443,7 @@ fn render_market_bag_pane(
                     fb.stroke_rect(sx, sy, 27, 26, palette::PARCHMENT_MID);
                 }
             }
+            BagSubView::Craft => {}
         }
     }
 
@@ -1497,8 +2454,8 @@ fn render_market_bag_pane(
     fb.fill_rect(193, 42, 157, 98, palette::PARCHMENT_MID);
     fb.stroke_rect(193, 42, 157, 98, palette::CEDAR_BASE);
 
-    match state.bag_filter {
-        BagFilter::Fish => {
+    match state.bag_sub_view {
+        BagSubView::Fish => {
             // Hot Fish banner inside inspector card
             fb.fill_rect(197, 91, 149, 11, palette::AMBER_GOLD);
             fb.stroke_rect(197, 91, 149, 11, palette::INK_PLUM);
@@ -1579,9 +2536,23 @@ fn render_market_bag_pane(
                         palette::TERRACOTTA,
                     );
                 } else if is_hot {
-                    font::draw_text_clipped(fb, 241, 77, 105, "HOT +30% BONUS", palette::PINE_BASE);
+                    font::draw_text_clipped(
+                        fb,
+                        241,
+                        77,
+                        105,
+                        "HOT +30% BONUS",
+                        palette::PINE_BASE,
+                    );
                 } else {
-                    font::draw_text_clipped(fb, 241, 77, 105, "Ready to sell", palette::MUTED_STONE);
+                    font::draw_text_clipped(
+                        fb,
+                        241,
+                        77,
+                        105,
+                        "Ready to sell",
+                        palette::MUTED_STONE,
+                    );
                 }
 
                 // Row 1 buttons: [LOCK/UNLK] + [SELL 1]
@@ -1656,14 +2627,21 @@ fn render_market_bag_pane(
                 UiAction::SellAll,
             );
         }
-        BagFilter::Mats => {
+        BagSubView::Mats => {
             let idx = state
                 .selected_mat_idx
                 .min(crafting::MATERIALS.len().saturating_sub(1));
             if let Some(mat) = crafting::MATERIALS.get(idx) {
                 let qty = state.material_count(mat.id);
                 draw_showcase_box_2x(fb, assets, mat.sprite_id, 0, 197, 46, qty == 0);
-                font::draw_text_clipped(fb, 241, 48, 105, mat.name(state.locale), palette::INK_PLUM);
+                font::draw_text_clipped(
+                    fb,
+                    241,
+                    48,
+                    105,
+                    mat.name(state.locale),
+                    palette::INK_PLUM,
+                );
                 font::draw_text(
                     fb,
                     241,
@@ -1697,11 +2675,11 @@ fn render_market_bag_pane(
                     palette::SAGE_LEAF,
                     palette::INK_PLUM,
                     hits,
-                    UiAction::SetMarketSubView(MarketSubView::Craft),
+                    UiAction::SetBagSubView(BagSubView::Craft),
                 );
             }
         }
-        BagFilter::Gear => {
+        BagSubView::Gear => {
             if let Some(gear) = unlocked_gear.get(state.selected_gear_idx) {
                 let equipped = state.is_gear_equipped(gear.id);
                 let anim_f = ((state.anim_time * 2.0) as usize) % 2;
@@ -1726,7 +2704,14 @@ fn render_market_bag_pane(
                     font::draw_text(fb, 245 + cw, 59, s.equipped_lbl, palette::PINE_BASE);
                 }
 
-                draw_text_wrapped_2lines(fb, 198, 92, 146, gear.desc(state.locale), palette::BARK_DARK);
+                draw_text_wrapped_2lines(
+                    fb,
+                    198,
+                    92,
+                    146,
+                    gear.desc(state.locale),
+                    palette::BARK_DARK,
+                );
 
                 let removable = matches!(gear.category, GearCategory::Charm | GearCategory::Decor);
                 let (btn_lbl, btn_bg, btn_fg) = if equipped && removable {
@@ -1759,10 +2744,11 @@ fn render_market_bag_pane(
                 );
             }
         }
+        BagSubView::Craft => {}
     }
 }
 
-fn render_market_craft_pane(
+fn render_bag_craft_pane(
     fb: &mut Framebuffer,
     assets: &AssetBank,
     state: &GameState,
@@ -1842,10 +2828,14 @@ fn render_market_craft_pane(
             },
         );
 
-        let sheet = assets.get(rcp.sprite_id);
-        let ix = 12 + (16 - sheet.frame_width as i32) / 2;
-        let iy = ry + (19 - sheet.frame_height as i32) / 2;
-        fb.blit_sprite(sheet, 0, ix, iy, None);
+        if wardrobe::find_item(rcp.sprite_id).is_some() {
+            wardrobe_gfx::draw_wardrobe_icon(fb, assets, rcp.sprite_id, 12, ry + 1, 1);
+        } else {
+            let sheet = assets.get(rcp.sprite_id);
+            let ix = 12 + (16 - sheet.frame_width as i32) / 2;
+            let iy = ry + (19 - sheet.frame_height as i32) / 2;
+            fb.blit_sprite(sheet, 0, ix, iy, None);
+        }
 
         font::draw_text_clipped(
             fb,
@@ -2022,7 +3012,396 @@ fn render_market_craft_pane(
     }
 }
 
-fn render_market_shop_pane(
+fn render_tab_shop(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    hits: &mut Vec<HitRect>,
+) {
+    let s = i18n::strings(state.locale);
+    let active = state.shop_sub_view;
+    let claimable = state.claimable_orders_count();
+    let orders_lbl = if claimable > 0 {
+        format!("{} ({})", s.orders_tab_lbl, claimable)
+    } else {
+        s.orders_tab_lbl.to_string()
+    };
+
+    let store_act = active == ShopSubView::Store;
+    let outfit_act = active == ShopSubView::Outfit;
+    let orders_act = active == ShopSubView::Orders;
+
+    draw_button(
+        fb,
+        10,
+        28,
+        74,
+        11,
+        s.store_tab_lbl,
+        if store_act {
+            palette::OAK_WARM
+        } else {
+            palette::PARCHMENT_MID
+        },
+        if store_act {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::SetShopSubView(ShopSubView::Store),
+    );
+    draw_button(
+        fb,
+        88,
+        28,
+        78,
+        11,
+        s.outfit_tab_lbl,
+        if outfit_act {
+            palette::OAK_WARM
+        } else {
+            palette::PARCHMENT_MID
+        },
+        if outfit_act {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::SetShopSubView(ShopSubView::Outfit),
+    );
+    draw_button(
+        fb,
+        170,
+        28,
+        88,
+        11,
+        &orders_lbl,
+        if orders_act {
+            palette::OAK_WARM
+        } else if claimable > 0 {
+            palette::AMBER_GOLD
+        } else {
+            palette::PARCHMENT_MID
+        },
+        if orders_act {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::SetShopSubView(ShopSubView::Orders),
+    );
+
+    // Right status pill (x=262..350, w=88)
+    let right_lbl = if outfit_act {
+        let (owned, total) = state.wardrobe_owned_count();
+        format!("{} {}/{}", s.bag_gear_lbl, owned, total)
+    } else {
+        format!("Rod {} | Boat {}", state.save.rod_level, state.save.boat_level)
+    };
+    fb.fill_rect(262, 28, 88, 11, palette::PARCHMENT_MID);
+    fb.stroke_rect(262, 28, 88, 11, palette::CEDAR_BASE);
+    let lw = font::measure_text(&right_lbl);
+    font::draw_text_clipped(
+        fb,
+        262 + ((88 - lw) / 2).max(2),
+        30,
+        84,
+        &right_lbl,
+        palette::BARK_DARK,
+    );
+
+    match active {
+        ShopSubView::Store => render_shop_store_pane(fb, assets, state, s, hits),
+        ShopSubView::Outfit => render_shop_outfit_pane(fb, assets, state, s, hits),
+        ShopSubView::Orders => render_shop_orders_pane(fb, state, s, hits),
+    }
+}
+
+/// Feature 16 — Outfit Boutique (`SHOP -> OUTFIT/BUTIK`) with Live 2x Try-On Paper-Doll!
+fn render_shop_outfit_pane(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    hits: &mut Vec<HitRect>,
+) {
+    let items = wardrobe::shop_items(state.outfit_filter);
+    let sel_idx = if items.is_empty() {
+        0
+    } else {
+        state.outfit_selected_idx.min(items.len() - 1)
+    };
+    let selected_item = items.get(sel_idx).copied();
+
+    // Left Live Try-On Stage (`x=10..112, y=42..141`)
+    let base_app = state.angler_appearance();
+    let preview_app = match selected_item {
+        Some(item) => base_app.with_preview(item),
+        None => base_app,
+    };
+    draw_paperdoll_stage(
+        fb,
+        assets,
+        &preview_app,
+        state.wardrobe_pose,
+        state.anim_time,
+        s.wardrobe_tryon_lbl,
+        palette::AMBER_GOLD,
+        palette::INK_PLUM,
+    );
+
+    // Bottom stage slot pill + POSE cycler (`y=125..139`)
+    let slot_lbl = selected_item
+        .map(|i| i.slot.short_label(state.locale))
+        .unwrap_or(s.outfit_tab_lbl);
+    fb.fill_rect(10, 125, 54, 14, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 125, 54, 14, palette::CEDAR_BASE);
+    let sw = font::measure_text(slot_lbl);
+    font::draw_text_clipped(
+        fb,
+        10 + ((54 - sw) / 2).max(2),
+        129,
+        50,
+        slot_lbl,
+        palette::BARK_DARK,
+    );
+    draw_button(
+        fb,
+        67,
+        125,
+        45,
+        14,
+        s.wardrobe_pose_btn,
+        palette::PARCHMENT_MID,
+        palette::INK_PLUM,
+        hits,
+        UiAction::CycleWardrobePose,
+    );
+
+    // Right Boutique Shelf (`x=118..350, w=232`)
+    // Row 1: 4 Filter Pills (55px each, 4px gap = 232px exact!)
+    let filters: [(OutfitFilter, &str); 4] = [
+        (OutfitFilter::All, s.outfit_all_lbl),
+        (OutfitFilter::Hat, s.outfit_hat_lbl),
+        (OutfitFilter::Top, s.outfit_top_lbl),
+        (OutfitFilter::Bottom, s.outfit_btm_lbl),
+    ];
+    for (i, (flt, lbl)) in filters.iter().enumerate() {
+        let fx = 118 + (i as i32) * 59;
+        let act = state.outfit_filter == *flt;
+        draw_button(
+            fb,
+            fx,
+            42,
+            55,
+            11,
+            lbl,
+            if act {
+                palette::OAK_WARM
+            } else {
+                palette::PARCHMENT_MID
+            },
+            if act {
+                palette::CREAM_PAPER
+            } else {
+                palette::INK_PLUM
+            },
+            hits,
+            UiAction::SetOutfitFilter(*flt),
+        );
+    }
+
+    // Scrollable Outfit Rows (`y=56..117`, 3 visible rows x 19px + 1px gap)
+    let visible = 3usize;
+    let max_scroll = items.len().saturating_sub(visible);
+    let scroll = state.outfit_scroll.min(max_scroll);
+    let row_w = if items.len() > visible { 215 } else { 232 };
+
+    for vis in 0..visible {
+        let idx = scroll + vis;
+        let Some(item) = items.get(idx) else { break };
+        let ry = 56 + (vis as i32) * 20;
+        let selected = idx == sel_idx;
+        let owned = state.is_gear_unlocked(item.id);
+        let eq = state.is_gear_equipped(item.id);
+        let price = item.shop_price().unwrap_or(0);
+        let can_buy = state.save.coins >= price;
+
+        fb.fill_rect(
+            118,
+            ry,
+            row_w,
+            19,
+            if selected {
+                palette::SAND_HIGHLIGHT
+            } else {
+                palette::PARCHMENT_MID
+            },
+        );
+        fb.stroke_rect(
+            118,
+            ry,
+            row_w,
+            19,
+            if selected {
+                palette::INK_PLUM
+            } else {
+                palette::CEDAR_BASE
+            },
+        );
+
+        wardrobe_gfx::draw_wardrobe_icon(fb, assets, item.id, 120, ry + 1, 1);
+
+        font::draw_text_clipped(
+            fb,
+            139,
+            ry + 2,
+            row_w - 64,
+            item.name(state.locale),
+            palette::INK_PLUM,
+        );
+        font::draw_text_clipped(
+            fb,
+            139,
+            ry + 11,
+            row_w - 64,
+            item.slot.short_label(state.locale),
+            palette::CEDAR_BASE,
+        );
+
+        let (badge_txt, badge_bg, badge_fg) = if eq {
+            (s.active.to_string(), palette::PINE_BASE, palette::CREAM_PAPER)
+        } else if owned {
+            (
+                s.owned_lbl.to_string(),
+                palette::SAGE_LEAF,
+                palette::INK_PLUM,
+            )
+        } else if can_buy {
+            (
+                format!("{}C", price),
+                palette::AMBER_GOLD,
+                palette::INK_PLUM,
+            )
+        } else {
+            (
+                format!("{}C", price),
+                palette::CREAM_PAPER,
+                palette::MUTED_STONE,
+            )
+        };
+        let bw = 38;
+        let bx = 118 + row_w - bw - 3;
+        fb.fill_rect(bx, ry + 4, bw, 11, badge_bg);
+        fb.stroke_rect(bx, ry + 4, bw, 11, palette::INK_PLUM);
+        let tw = font::measure_text(&badge_txt);
+        font::draw_text_clipped(
+            fb,
+            bx + ((bw - tw) / 2).max(2),
+            ry + 6,
+            bw - 4,
+            &badge_txt,
+            badge_fg,
+        );
+
+        hits.push(HitRect::new(
+            118,
+            ry,
+            row_w,
+            19,
+            UiAction::SelectOutfitItem(idx),
+        ));
+    }
+
+    if items.len() > visible {
+        draw_button(
+            fb,
+            336,
+            56,
+            14,
+            27,
+            "^",
+            palette::PARCHMENT_MID,
+            palette::INK_PLUM,
+            hits,
+            UiAction::ScrollOutfit(-1),
+        );
+        draw_button(
+            fb,
+            336,
+            88,
+            14,
+            27,
+            "v",
+            palette::PARCHMENT_MID,
+            palette::INK_PLUM,
+            hits,
+            UiAction::ScrollOutfit(1),
+        );
+    }
+
+    // Bottom Purchase / Equip Bar (`x=118..350, y=120..139`)
+    fb.fill_rect(118, 120, 146, 19, palette::PARCHMENT_MID);
+    fb.stroke_rect(118, 120, 146, 19, palette::CEDAR_BASE);
+    if let Some(item) = selected_item {
+        draw_text_wrapped_2lines(fb, 122, 122, 138, item.desc(state.locale), palette::BARK_DARK);
+
+        let owned = state.is_gear_unlocked(item.id);
+        let eq = state.is_gear_equipped(item.id);
+        let price = item.shop_price().unwrap_or(0);
+        let can_buy = state.save.coins >= price;
+
+        if owned {
+            draw_button(
+                fb,
+                268,
+                120,
+                82,
+                19,
+                if eq { s.equipped_lbl } else { s.wear_btn },
+                if eq {
+                    palette::SAND_HIGHLIGHT
+                } else {
+                    palette::SAGE_LEAF
+                },
+                if eq {
+                    palette::PINE_BASE
+                } else {
+                    palette::INK_PLUM
+                },
+                hits,
+                UiAction::EquipGear(item.id.to_string()),
+            );
+        } else {
+            let buy_lbl = format!("{} {}C", s.buy, price);
+            draw_button(
+                fb,
+                268,
+                120,
+                82,
+                19,
+                &buy_lbl,
+                if can_buy {
+                    palette::SAGE_LEAF
+                } else {
+                    palette::PARCHMENT_MID
+                },
+                if can_buy {
+                    palette::INK_PLUM
+                } else {
+                    palette::MUTED_STONE
+                },
+                hits,
+                UiAction::BuyWardrobeItem(item.id.to_string()),
+            );
+        }
+    }
+}
+
+fn render_shop_store_pane(
     fb: &mut Framebuffer,
     assets: &AssetBank,
     state: &GameState,
@@ -2275,7 +3654,7 @@ fn render_market_shop_pane(
     }
 }
 
-fn render_market_orders_pane(
+fn render_shop_orders_pane(
     fb: &mut Framebuffer,
     state: &GameState,
     s: &'static i18n::Strings,
@@ -2393,174 +3772,193 @@ fn time_bonus_hint(time_bonus: &str) -> &'static str {
     }
 }
 
-fn render_tab_log(
+fn draw_volume_meter_button(
+    fb: &mut Framebuffer,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    pct: u8,
+    active_audio: bool,
+    fill_col: [u8; 4],
+    hits: &mut Vec<HitRect>,
+    action: UiAction,
+) {
+    let bg = if active_audio && pct > 0 {
+        palette::CREAM_PAPER
+    } else {
+        palette::PARCHMENT_MID
+    };
+    fb.fill_rect(x, y, w, h, bg);
+    fb.stroke_rect(x, y, w, h, palette::INK_PLUM);
+
+    // 4-segment stepped pixel volume bar on left (each 10x7, 2px gap)
+    let filled_segs = match pct {
+        0 => 0,
+        1..=35 => 1,
+        36..=60 => 2,
+        61..=85 => 3,
+        _ => 4,
+    };
+    for seg in 0..4i32 {
+        let sx = x + 4 + seg * 12;
+        let sy = y + 3;
+        let col = if active_audio && seg < filled_segs {
+            fill_col
+        } else {
+            palette::SAND_HIGHLIGHT
+        };
+        fb.fill_rect(sx, sy, 10, 7, col);
+        fb.stroke_rect(sx, sy, 10, 7, palette::CEDAR_BASE);
+    }
+
+    // Percentage label right-aligned
+    let pct_str = format!("{}%", pct);
+    let pw = font::measure_text(&pct_str);
+    font::draw_text(
+        fb,
+        x + w - pw - 4,
+        y + 3,
+        &pct_str,
+        if active_audio && pct > 0 {
+            palette::INK_PLUM
+        } else {
+            palette::MUTED_STONE
+        },
+    );
+
+    hits.push(HitRect::new(x, y, w, h, action));
+}
+
+fn render_tab_setup(
     fb: &mut Framebuffer,
     assets: &AssetBank,
     state: &GameState,
     hits: &mut Vec<HitRect>,
 ) {
     let s = i18n::strings(state.locale);
+    let sub = state.setup_sub_view;
+    let gen_act = sub == SetupSubView::General;
 
-    // Per-Biome Fishpedia filter pills (3 crisp biome tabs + pagination in x=10..206)
-    for (idx, b) in biome::BIOMES.iter().enumerate() {
-        let bx = 10 + (idx as i32) * 50;
-        let bw = 48;
-        let active = state.log_biome_filter == b.id;
-        let lbl = b.short_name(state.locale);
-        let bg = if active {
-            palette::DENIM_COZY
+    // Level-2 Sub-Tab Bar (y=28..39): [GENERAL] | [ACCOUNT + sync LED] + live status
+    draw_button(
+        fb,
+        10,
+        28,
+        108,
+        11,
+        s.setup_general_lbl,
+        if gen_act {
+            palette::OAK_WARM
         } else {
             palette::PARCHMENT_MID
-        };
-        let fg = if active {
+        },
+        if gen_act {
             palette::CREAM_PAPER
         } else {
             palette::INK_PLUM
-        };
-        fb.fill_rect(bx, 27, bw, 11, bg);
-        fb.stroke_rect(bx, 27, bw, 11, palette::INK_PLUM);
-        let tw = font::measure_text(lbl);
-        let tx = bx + ((bw - tw) / 2).max(2);
-        font::draw_text_clipped(fb, tx, 29, bw - 2, lbl, fg);
-        hits.push(HitRect::new(bx, 27, bw, 11, UiAction::SetLogBiome(b.id)));
-    }
+        },
+        hits,
+        UiAction::SetSetupSubView(SetupSubView::General),
+    );
 
-    let total_pages = state.log_page_count();
-    let page = state.log_page.min(total_pages.saturating_sub(1));
-    if total_pages > 1 {
-        draw_button(
-            fb,
-            162,
-            27,
-            12,
-            11,
-            "<",
-            palette::PARCHMENT_MID,
-            palette::INK_PLUM,
-            hits,
-            UiAction::CycleLogPage(-1),
-        );
-        let pg_lbl = format!("{}/{}", page + 1, total_pages);
-        let pg_w = font::measure_text(&pg_lbl);
-        font::draw_text(
-            fb,
-            175 + ((18 - pg_w) / 2).max(0),
-            29,
-            &pg_lbl,
-            palette::BARK_DARK,
-        );
-        draw_button(
-            fb,
-            194,
-            27,
-            12,
-            11,
-            ">",
-            palette::PARCHMENT_MID,
-            palette::INK_PLUM,
-            hits,
-            UiAction::CycleLogPage(1),
-        );
-    }
-
-    let log_items = state.log_items_for_filter();
-    let start = page * 6;
-    for (idx, item) in log_items.into_iter().skip(start).take(6).enumerate() {
-        let col = (idx % 2) as i32;
-        let row = (idx / 2) as i32;
-        let cx = 10 + col * 100;
-        let cy = 40 + row * 33;
-
-        let entry = state.save.collection.get(&item.id);
-        let caught = entry.map(|e| e.caught_count > 0).unwrap_or(false);
-        let best_grade = entry.map(|e| e.best_grade).unwrap_or(0);
-        let card_bg = if caught && best_grade >= 3 {
-            palette::SAND_HIGHLIGHT
+    draw_button(
+        fb,
+        122,
+        28,
+        116,
+        11,
+        s.setup_account_lbl,
+        if !gen_act {
+            palette::OAK_WARM
         } else {
             palette::PARCHMENT_MID
-        };
-        fb.fill_rect(cx, cy, 96, 30, card_bg);
-        fb.stroke_rect(cx, cy, 96, 30, palette::CEDAR_BASE);
-
-        let sheet = assets.get(&item.sprite_id);
-
-        if caught {
-            fb.blit_sprite(sheet, 0, cx + 3, cy + 7, None);
-            let name = state.item_display_name(&item.id);
-            font::draw_text_clipped(fb, cx + 22, cy + 3, 71, name, palette::INK_PLUM);
-            if let Some(e) = entry {
-                font::draw_text_clipped(
-                    fb,
-                    cx + 22,
-                    cy + 12,
-                    71,
-                    &format!("x{} {}g", e.caught_count, e.max_weight_g),
-                    palette::BARK_DARK,
-                );
-            }
-            font::draw_text_clipped(
-                fb,
-                cx + 22,
-                cy + 21,
-                48,
-                &item.rarity,
-                rarity_color(&item.rarity),
-            );
-            if item.is_fish {
-                let g = best_grade.clamp(1, 3);
-                let stars = match g {
-                    3 => "***",
-                    2 => "**",
-                    _ => "*",
-                };
-                let scol = if g >= 3 {
-                    palette::TERRACOTTA
-                } else {
-                    palette::BARK_DARK
-                };
-                let sw = font::measure_text(stars);
-                font::draw_text(fb, cx + 93 - sw, cy + 21, stars, scol);
-            }
+        },
+        if !gen_act {
+            palette::CREAM_PAPER
         } else {
-            fb.blit_sprite_silhouette(sheet, 0, cx + 3, cy + 7, palette::DEEP_SLATE);
-            font::draw_text(fb, cx + 22, cy + 4, "???", palette::MUTED_STONE);
-            font::draw_text_clipped(
-                fb,
-                cx + 22,
-                cy + 13,
-                71,
-                &item.rarity,
-                rarity_color(&item.rarity),
-            );
-            font::draw_text(
-                fb,
-                cx + 22,
-                cy + 21,
-                time_bonus_hint(&item.time_bonus),
-                palette::CEDAR_BASE,
-            );
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::SetSetupSubView(SetupSubView::Account),
+    );
+    // Live Google Sync LED inside ACCOUNT sub-tab pill
+    let led_col = match &state.sync_ui.status {
+        crate::sync::SyncStatus::Synced => palette::SAGE_LEAF,
+        crate::sync::SyncStatus::Syncing | crate::sync::SyncStatus::Connecting => {
+            palette::AMBER_GOLD
         }
+        crate::sync::SyncStatus::Offline { .. }
+        | crate::sync::SyncStatus::AuthExpired
+        | crate::sync::SyncStatus::Error(_) => palette::TERRACOTTA,
+        crate::sync::SyncStatus::Disconnected => palette::MUTED_STONE,
+    };
+    fb.fill_rect(229, 31, 5, 5, led_col);
+    fb.stroke_rect(229, 31, 5, 5, palette::INK_PLUM);
+
+    // Right status pill (x=244..350): Google account sync state
+    let status_txt = match &state.sync_ui.status {
+        crate::sync::SyncStatus::Synced => "GOOGLE SYNCED",
+        crate::sync::SyncStatus::Syncing => "SYNCING...",
+        crate::sync::SyncStatus::Connecting => "CONNECTING...",
+        crate::sync::SyncStatus::Offline { .. } => "OFFLINE QUEUE",
+        crate::sync::SyncStatus::AuthExpired => "RE-SIGN IN",
+        crate::sync::SyncStatus::Error(_) => "SYNC ERROR",
+        crate::sync::SyncStatus::Disconnected => "LOCAL MODE",
+    };
+    fb.fill_rect(244, 28, 106, 11, palette::PARCHMENT_MID);
+    fb.stroke_rect(244, 28, 106, 11, palette::CEDAR_BASE);
+    let sw = font::measure_text(status_txt);
+    font::draw_text_clipped(
+        fb,
+        244 + ((106 - sw) / 2).max(3),
+        30,
+        100,
+        status_txt,
+        if state.sync_ui.is_connected() {
+            palette::PINE_BASE
+        } else {
+            palette::BARK_DARK
+        },
+    );
+
+    match sub {
+        SetupSubView::General => render_setup_general_pane(fb, state, s, hits),
+        SetupSubView::Account => account_ui::render_tab_profile(fb, assets, state, hits),
     }
+}
 
-    fb.fill_rect(212, 28, 1, 113, palette::CEDAR_BASE);
+fn render_setup_general_pane(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    hits: &mut Vec<HitRect>,
+) {
+    // ------------------------------------------------------------------
+    // Left Column: DISPLAY & WINDOW (x=10..176, w=166, y=42..141, h=99)
+    // ------------------------------------------------------------------
+    fb.fill_rect(10, 42, 166, 99, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 42, 166, 99, palette::CEDAR_BASE);
 
-    font::draw_text(fb, 218, 29, s.settings_title, palette::CEDAR_BASE);
+    font::draw_text_clipped(fb, 16, 46, 154, s.display_section_lbl, palette::CEDAR_BASE);
+    fb.fill_rect(16, 54, 154, 1, palette::CEDAR_BASE);
 
-    font::draw_text(fb, 218, 41, s.scale_lbl, palette::INK_PLUM);
+    // Row 1: Scale (1x / 2x / 3x)
+    font::draw_text(fb, 16, 61, s.scale_lbl, palette::INK_PLUM);
     for sc in 1..=3u32 {
-        let bx = 262 + (sc as i32 - 1) * 29;
+        let bx = 68 + (sc as i32 - 1) * 34;
         let active = state.save.settings.scale == sc;
         draw_button(
             fb,
             bx,
-            38,
-            26,
+            58,
+            32,
             13,
             &format!("{}x", sc),
             if active {
                 palette::SAGE_LEAF
             } else {
-                palette::PARCHMENT_MID
+                palette::CREAM_PAPER
             },
             palette::INK_PLUM,
             hits,
@@ -2568,7 +3966,8 @@ fn render_tab_log(
         );
     }
 
-    font::draw_text(fb, 218, 56, s.time_lbl, palette::INK_PLUM);
+    // Row 2: Time of Day
+    font::draw_text(fb, 16, 77, s.time_lbl, palette::INK_PLUM);
     let tm_lbl = match state.save.settings.time_mode.as_str() {
         "day" => s.time_day,
         "evening" => s.time_eve,
@@ -2577,9 +3976,9 @@ fn render_tab_log(
     };
     draw_button(
         fb,
-        262,
-        53,
-        84,
+        68,
+        74,
+        100,
         13,
         tm_lbl,
         palette::DENIM_COZY,
@@ -2588,7 +3987,8 @@ fn render_tab_log(
         UiAction::CycleTimeMode,
     );
 
-    font::draw_text(fb, 218, 71, s.weather_lbl, palette::INK_PLUM);
+    // Row 3: Weather
+    font::draw_text(fb, 16, 93, s.weather_lbl, palette::INK_PLUM);
     let wthr_lbl = match state.save.settings.weather_mode.as_str() {
         "sunny" => s.wthr_sun,
         "breezy" => s.wthr_brz,
@@ -2598,9 +3998,9 @@ fn render_tab_log(
     };
     draw_button(
         fb,
-        262,
         68,
-        84,
+        90,
+        100,
         13,
         wthr_lbl,
         palette::OAK_WARM,
@@ -2609,75 +4009,179 @@ fn render_tab_log(
         UiAction::CycleWeatherMode,
     );
 
-    font::draw_text(fb, 218, 86, s.top_lbl, palette::INK_PLUM);
+    // Row 4: Always On Top
+    font::draw_text(fb, 16, 109, s.top_lbl, palette::INK_PLUM);
     let top_on = state.save.settings.always_on_top;
     draw_button(
         fb,
-        292,
-        83,
-        54,
+        68,
+        106,
+        100,
         13,
         if top_on { s.on_lbl } else { s.off_lbl },
         if top_on {
             palette::SAGE_LEAF
         } else {
-            palette::PARCHMENT_MID
+            palette::CREAM_PAPER
         },
         palette::INK_PLUM,
         hits,
         UiAction::ToggleAlwaysOnTop,
     );
 
-    font::draw_text(fb, 218, 101, "Notch:", palette::INK_PLUM);
-    let notch_on = state.save.settings.notch_auto_hide && state.save.settings.dock_edge.is_docked();
-    let notch_lbl = format!(
-        "{} {}",
-        if notch_on { "AUTO" } else { "PIN" },
-        state.save.settings.dock_edge.short_tag()
-    );
+    // Row 5: Human-readable Notch / Dock state (no cryptic "PIN FLT"!)
+    font::draw_text(fb, 16, 125, s.notch_lbl, palette::INK_PLUM);
+    let notch_on =
+        state.save.settings.notch_auto_hide && state.save.settings.dock_edge.is_docked();
+    let notch_lbl = match state.save.settings.dock_edge {
+        crate::core::dock::DockEdge::Floating => "FLOATING".to_string(),
+        edge => {
+            let edge_name = match edge {
+                crate::core::dock::DockEdge::Top => "TOP",
+                crate::core::dock::DockEdge::Bottom => "BOT",
+                crate::core::dock::DockEdge::Left => "LEFT",
+                crate::core::dock::DockEdge::Right => "RIGHT",
+                crate::core::dock::DockEdge::Floating => "FLT",
+            };
+            if state.save.settings.notch_auto_hide {
+                format!("AUTO {}", edge_name)
+            } else {
+                format!("PIN {}", edge_name)
+            }
+        }
+    };
     draw_button(
         fb,
-        262,
-        98,
-        84,
+        68,
+        122,
+        100,
         13,
         &notch_lbl,
         if notch_on {
             palette::SAGE_LEAF
         } else {
-            palette::PARCHMENT_MID
+            palette::CREAM_PAPER
         },
         palette::INK_PLUM,
         hits,
         UiAction::ToggleNotchAutoHide,
     );
 
-    fb.fill_rect(218, 115, 130, 25, palette::PARCHMENT_MID);
-    fb.stroke_rect(218, 115, 130, 25, palette::CEDAR_BASE);
-    font::draw_text_clipped(
+    // ------------------------------------------------------------------
+    // Right Column: COZY AUDIO STUDIO (x=184..350, w=166, y=42..141, h=99)
+    // ------------------------------------------------------------------
+    fb.fill_rect(184, 42, 166, 99, palette::PARCHMENT_MID);
+    fb.stroke_rect(184, 42, 166, 99, palette::CEDAR_BASE);
+
+    font::draw_text_clipped(fb, 190, 46, 154, s.audio_section_lbl, palette::CEDAR_BASE);
+    fb.fill_rect(190, 54, 154, 1, palette::CEDAR_BASE);
+
+    // Row 1: Master Sound toggle
+    font::draw_text(fb, 190, 61, s.audio_lbl, palette::INK_PLUM);
+    let aud_on = state.save.settings.sound_enabled;
+    let aud_lbl = if aud_on && state.meeting_stealth_active {
+        "STEALTH"
+    } else if aud_on {
+        s.on_lbl
+    } else {
+        s.off_lbl
+    };
+    draw_button(
         fb,
-        222,
-        119,
-        122,
-        &format!(
-            "{}:{}m | {}:{}",
-            s.mins_lbl,
-            state.save.stats.total_focus_minutes,
-            s.sessions_lbl,
-            state.save.stats.completed_sessions
-        ),
-        palette::INK_PLUM,
+        242,
+        58,
+        100,
+        13,
+        aud_lbl,
+        if aud_on && !state.meeting_stealth_active {
+            palette::SAGE_LEAF
+        } else if aud_on {
+            palette::DENIM_COZY
+        } else {
+            palette::CREAM_PAPER
+        },
+        if aud_on && state.meeting_stealth_active {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::ToggleSound,
     );
+
+    // Row 2: Ambient Volume bar stepper
+    font::draw_text(fb, 190, 77, s.ambient_lbl, palette::INK_PLUM);
+    draw_volume_meter_button(
+        fb,
+        242,
+        74,
+        100,
+        13,
+        state.save.settings.ambient_volume,
+        aud_on && !state.meeting_stealth_active,
+        palette::RIVER_SHALLOW,
+        hits,
+        UiAction::CycleAmbientVolume,
+    );
+
+    // Row 3: Effects (SFX) Volume bar stepper
+    font::draw_text(fb, 190, 93, s.sfx_lbl, palette::INK_PLUM);
+    draw_volume_meter_button(
+        fb,
+        242,
+        90,
+        100,
+        13,
+        state.save.settings.sfx_volume,
+        aud_on && !state.meeting_stealth_active,
+        palette::AMBER_GOLD,
+        hits,
+        UiAction::CycleSfxVolume,
+    );
+
+    // Row 4: Live Soundscape Status Card (x=190..342, y=106..119)
+    fb.fill_rect(190, 106, 152, 13, palette::CREAM_PAPER);
+    fb.stroke_rect(190, 106, 152, 13, palette::CEDAR_BASE);
+    let now_playing = if !aud_on {
+        "Audio Muted (Click Sound)".to_string()
+    } else if state.meeting_stealth_active {
+        "Silenced by Meeting Stealth".to_string()
+    } else {
+        format!(
+            "Now: {} | {}",
+            state.active_biome().def().short_name(state.locale),
+            state.effective_weather().short_tag()
+        )
+    };
     font::draw_text_clipped(
         fb,
-        222,
-        129,
+        194,
+        109,
+        144,
+        &now_playing,
+        if aud_on && !state.meeting_stealth_active {
+            palette::PINE_BASE
+        } else {
+            palette::MUTED_STONE
+        },
+    );
+
+    // Row 5: [TEST CHIME] button (x=190..342, y=122..135)
+    draw_button(
+        fb,
+        190,
         122,
-        &format!(
-            "Hook:{} | Frog:{}",
-            state.save.stats.perfect_hooks, state.save.stats.frog_blessings
-        ),
-        palette::BARK_DARK,
+        152,
+        13,
+        s.test_chime_btn,
+        if aud_on && !state.meeting_stealth_active {
+            palette::AMBER_GOLD
+        } else {
+            palette::CREAM_PAPER
+        },
+        palette::INK_PLUM,
+        hits,
+        UiAction::TestAudioChime,
     );
 }
 
@@ -2729,7 +4233,21 @@ fn render_companion_card(
     let tw = font::measure_text(tag);
     font::draw_text(fb, 138 + ((32 - tw) / 2).max(2), 163, tag, tag_fg);
 
+    // Human-readable Rod / Boat / Luck stats (no cryptic "R3 B1")
     let luck_pct = (state.total_base_luck() * 100.0).round() as u32;
+    font::draw_text_clipped(
+        fb,
+        10,
+        180,
+        160,
+        &format!(
+            "Rod {} | Boat {} | +{}%",
+            state.save.rod_level, state.save.boat_level, luck_pct
+        ),
+        palette::BARK_DARK,
+    );
+
+    // Clickable Bait row (jumps straight to SHOP -> STORE!)
     let bait_lbl = match state.save.equipped_bait.as_str() {
         "bait_worm" => format!("{}({})", s.bait_worm, state.bait_count("bait_worm")),
         "bait_moss" => format!("{}({})", s.bait_moss, state.bait_count("bait_moss")),
@@ -2737,27 +4255,15 @@ fn render_companion_card(
         "bait_star" => format!("{}({})", s.bait_star, state.bait_count("bait_star")),
         _ => s.bait_none.to_string(),
     };
-    let spot_short = state.active_biome().def().short_name(state.locale);
-    font::draw_text_clipped(
-        fb,
-        10,
-        180,
-        160,
-        &format!(
-            "R{} B{} | {} | +{}%",
-            state.save.rod_level, state.save.boat_level, spot_short, luck_pct
-        ),
-        palette::BARK_DARK,
-    );
     let bait_line = if state.save.frog_blessing_catches > 0 {
-        format!("Bait:{} | F:{}x", bait_lbl, state.save.frog_blessing_catches)
+        format!("Bait: {} | Frog {}x", bait_lbl, state.save.frog_blessing_catches)
     } else if state.save.equipped_charm != "none" && !state.save.equipped_charm.is_empty() {
         let cname = crafting::find_gear(&state.save.equipped_charm)
             .map(|g| g.name(state.locale))
             .unwrap_or("Charm");
-        format!("Bait:{} | {}", bait_lbl, cname)
+        format!("Bait: {} | {}", bait_lbl, cname)
     } else {
-        format!("Bait: {}", bait_lbl)
+        format!("Bait: {}  [SHOP>]", bait_lbl)
     };
     font::draw_text_clipped(
         fb,
@@ -2771,6 +4277,7 @@ fn render_companion_card(
             palette::CEDAR_BASE
         },
     );
+    hits.push(HitRect::new(8, 189, 164, 12, UiAction::OpenBaitShop));
 
     fb.fill_rect(10, 204, 160, 26, palette::PARCHMENT_MID);
     fb.stroke_rect(10, 204, 160, 26, palette::CEDAR_BASE);
@@ -2790,6 +4297,8 @@ fn render_companion_card(
             "Bite! Click ! for bonus"
         } else if state.is_frenzy_active() {
             "River Frenzy! 1.5x Spd"
+        } else if state.timer.is_on_break() {
+            s.haul_enjoy_break
         } else if state.timer.is_actively_focusing() {
             "Auto-fishing active..."
         } else {
@@ -2808,6 +4317,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::ResetFocus => state.reset_focus(),
         UiAction::ToggleExpand => state.toggle_expand(),
         UiAction::SelectTab(tab) => {
+            state.dismiss_session_haul();
             state.active_tab = tab;
             if tab != ActiveTab::FocusTasks {
                 state.task_input_focused = false;
@@ -2820,18 +4330,60 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
                 state.task_input_focused = false;
             }
         }
-        UiAction::SetMarketSubView(sub) => {
-            state.market_sub_view = sub;
+        UiAction::SetWorldSubView(sub) => {
+            state.world_sub_view = sub;
         }
-        UiAction::SetBagFilter(flt) => {
-            state.bag_filter = flt;
+        UiAction::OpenBiomeDex(biome) => {
+            state.active_tab = ActiveTab::World;
+            state.world_sub_view = WorldSubView::Fishpedia;
+            state.set_log_biome_filter(biome);
+        }
+        UiAction::SetBagSubView(sub) => {
+            state.bag_sub_view = sub;
             state.bag_page = 0;
         }
+        UiAction::SetShopSubView(sub) => {
+            state.shop_sub_view = sub;
+        }
+        UiAction::SetSetupSubView(sub) => {
+            state.setup_sub_view = sub;
+        }
+        UiAction::OpenAccountSetup => {
+            state.active_tab = ActiveTab::Setup;
+            state.setup_sub_view = SetupSubView::Account;
+            state.task_input_focused = false;
+        }
+        UiAction::OpenBaitShop => {
+            state.active_tab = ActiveTab::Shop;
+            state.shop_sub_view = ShopSubView::Store;
+            state.task_input_focused = false;
+        }
+        UiAction::OpenOutfitBoutique => {
+            state.active_tab = ActiveTab::Shop;
+            state.shop_sub_view = ShopSubView::Outfit;
+            state.outfit_selected_idx = 0;
+            state.outfit_scroll = 0;
+            state.task_input_focused = false;
+        }
+        UiAction::TestAudioChime => {
+            if !state.save.settings.sound_enabled {
+                state.set_toast("Enable Sound first!");
+            } else if state.meeting_stealth_active {
+                state.set_toast("Audio silenced (Meeting Stealth)");
+            } else {
+                state.push_sfx(crate::audio::SfxEvent::Catch {
+                    stars: 2,
+                    is_rare: false,
+                });
+                state.set_toast("Chime played!");
+            }
+        }
         UiAction::CycleBagPage(delta) => {
-            let total_count = match state.bag_filter {
-                BagFilter::Fish => state.save.basket.len(),
-                BagFilter::Mats => crafting::MATERIALS.len(),
-                BagFilter::Gear => state.unlocked_gear_list().len(),
+            let total_count = match state.bag_sub_view {
+                BagSubView::Fish => state.save.basket.len(),
+                BagSubView::Mats => crafting::MATERIALS.len(),
+                BagSubView::Gear => state.unlocked_gear_list().len(),
+                BagSubView::Craft => 0,
             };
             let pages = total_count.div_ceil(18).max(1) as i32;
             state.bag_page = ((state.bag_page as i32 + delta).rem_euclid(pages)) as usize;
@@ -2851,6 +4403,45 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::EquipGear(gear_id) => {
             state.equip_or_toggle_gear(&gear_id);
+        }
+        UiAction::SetWardrobeTab(tab) => {
+            state.wardrobe_tab = tab;
+            state.wardrobe_scroll = 0;
+        }
+        UiAction::ScrollWardrobe(delta) => {
+            let count = match state.wardrobe_tab {
+                WardrobeTab::Slot(slot) => state.unlocked_wardrobe_for_slot(slot).len(),
+                WardrobeTab::Gear => state.unlocked_non_hat_gear_list().len(),
+            };
+            let max_scroll = count.saturating_sub(3);
+            let next = (state.wardrobe_scroll as i32 + delta).clamp(0, max_scroll as i32);
+            state.wardrobe_scroll = next as usize;
+        }
+        UiAction::CycleWardrobePose => {
+            state.cycle_wardrobe_pose();
+        }
+        UiAction::RandomizeWardrobe => {
+            state.randomize_wardrobe();
+        }
+        UiAction::SetOutfitFilter(flt) => {
+            state.outfit_filter = flt;
+            state.outfit_selected_idx = 0;
+            state.outfit_scroll = 0;
+        }
+        UiAction::SelectOutfitItem(idx) => {
+            let count = wardrobe::shop_items(state.outfit_filter).len();
+            if idx < count {
+                state.outfit_selected_idx = idx;
+            }
+        }
+        UiAction::ScrollOutfit(delta) => {
+            let count = wardrobe::shop_items(state.outfit_filter).len();
+            let max_scroll = count.saturating_sub(3);
+            let next = (state.outfit_scroll as i32 + delta).clamp(0, max_scroll as i32);
+            state.outfit_scroll = next as usize;
+        }
+        UiAction::BuyWardrobeItem(item_id) => {
+            state.buy_wardrobe_item(&item_id);
         }
         UiAction::SetCraftFilter(cat) => {
             state.craft_filter = cat;
@@ -2944,6 +4535,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
                 economy::sell_one(&mut state.save, idx, &state.featured_fish_id, &state.cfg)
             {
                 let name = state.item_display_name(&item.item_id).to_string();
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 state.set_toast(format!("Sold {} +{}C", name, coins));
                 if state.selected_basket_idx >= state.save.basket.len()
                     && !state.save.basket.is_empty()
@@ -2960,6 +4552,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
                 state.selected_basket_idx = 0;
                 state.basket_scroll = 0;
                 state.bag_page = 0;
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 let kept = state.save.basket.len();
                 if kept > 0 {
                     state.set_toast(format!("Sold {} (+{}C), kept {} locked!", cnt, coins, kept));
@@ -2973,6 +4566,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::BuyWorm => {
             if economy::buy_worm_pack(&mut state.save, &state.cfg) {
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 state.set_toast("Bought +5 Worm Bait");
                 state.dirty_save = true;
             } else {
@@ -2981,6 +4575,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::BuyMoss => {
             if economy::buy_moss_pack(&mut state.save, &state.cfg) {
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 state.set_toast("Bought +3 Moss Crumb");
                 state.dirty_save = true;
             } else {
@@ -2989,6 +4584,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::BuyFirefly => {
             if economy::buy_firefly_pack(&mut state.save, &state.cfg) {
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 state.set_toast("Bought +2 Glow Firefly");
                 state.dirty_save = true;
             } else {
@@ -2997,6 +4593,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::BuyStar => {
             if economy::buy_star_bait(&mut state.save, &state.cfg) {
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 state.set_toast("Bought +1 Star Bait");
                 state.dirty_save = true;
             } else {
@@ -3006,6 +4603,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::EquipBait(b) => state.equip_bait(&b),
         UiAction::BuyRod => {
             if economy::buy_next_rod(&mut state.save, &state.cfg) {
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 state.set_toast(format!("Upgraded Rod Lv.{}!", state.save.rod_level));
                 state.dirty_save = true;
             } else {
@@ -3014,6 +4612,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::BuyBoat => {
             if economy::buy_next_boat(&mut state.save, &state.cfg) {
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 state.external_sparkle_timer = 2.0;
                 state.set_toast(format!("Upgraded Boat Lv.{}!", state.save.boat_level));
                 state.dirty_save = true;
@@ -3023,6 +4622,7 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::BuyBasket => {
             if economy::buy_next_basket(&mut state.save, &state.cfg) {
+                state.push_sfx(crate::audio::SfxEvent::CoinClink);
                 state.set_toast(format!("Upgraded Basket Lv.{}!", state.save.basket_level));
                 state.dirty_save = true;
             } else {
@@ -3037,6 +4637,9 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::CycleWeatherMode => state.cycle_weather_mode(),
         UiAction::ToggleAlwaysOnTop => state.toggle_always_on_top(),
         UiAction::ToggleNotchAutoHide => state.toggle_notch_auto_hide(),
+        UiAction::ToggleSound => state.toggle_sound(),
+        UiAction::CycleAmbientVolume => state.cycle_ambient_volume(),
+        UiAction::CycleSfxVolume => state.cycle_sfx_volume(),
         UiAction::ConnectGoogle => {
             cmds.push(SyncCommand::Connect);
         }
@@ -3102,6 +4705,16 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::SetLogBiome(biome) => {
             state.set_log_biome_filter(biome);
+        }
+        UiAction::DismissSessionHaul => {
+            state.dismiss_session_haul();
+        }
+        UiAction::OpenHaulBag => {
+            state.dismiss_session_haul();
+            state.active_tab = ActiveTab::Bag;
+            state.bag_sub_view = BagSubView::Fish;
+            state.bag_page = 0;
+            state.task_input_focused = false;
         }
     }
     cmds

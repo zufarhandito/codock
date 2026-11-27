@@ -582,6 +582,22 @@
       "fps": 0,
       "category": "prop"
     },
+    "hat_cap": {
+      "path": "sprites/props/hat_cap_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
+    "hat_sunhat": {
+      "path": "sprites/props/hat_sunhat_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
     "bobber_duck": {
       "path": "sprites/props/bobber_duck_12x12.png",
       "frame_width": 12,
@@ -978,7 +994,7 @@
       "path": "ui/ui_icons_12x12.png",
       "frame_width": 12,
       "frame_height": 12,
-      "frames": 11,
+      "frames": 13,
       "fps": 0,
       "category": "ui"
     }

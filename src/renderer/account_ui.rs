@@ -37,12 +37,12 @@ pub fn render_tab_profile(
     // -------------------------------------------------------------------------
     // Left Column (x=10..186): Angler Identity Card + Sync Status + Actions
     // -------------------------------------------------------------------------
-    fb.fill_rect(10, 29, 176, 86, palette::PARCHMENT_MID);
-    fb.stroke_rect(10, 29, 176, 86, palette::CEDAR_BASE);
+    fb.fill_rect(10, 42, 176, 79, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 42, 176, 79, palette::CEDAR_BASE);
 
     // 24x24 Pixelated Avatar (click to toggle Google Photo vs Mascot Si Kodock!)
     let av_x = 15;
-    let av_y = 34;
+    let av_y = 47;
     if state.save.settings.avatar_use_mascot {
         fb.fill_rect(av_x, av_y, 24, 24, palette::RIVER_SHALLOW);
         fb.stroke_rect(av_x, av_y, 24, 24, palette::INK_PLUM);
@@ -57,18 +57,18 @@ pub fn render_tab_profile(
     hits.push(HitRect::new(av_x, av_y, 24, 24, UiAction::ToggleAvatarMascot));
 
     // Display Name & Email (masked when Meeting Stealth is active)
-    font::draw_text_clipped(fb, 44, 35, 138, &acc.display_name, palette::INK_PLUM);
+    font::draw_text_clipped(fb, 44, 48, 138, &acc.display_name, palette::INK_PLUM);
     let email_disp = if state.meeting_stealth_active {
         profile::mask_email(&acc.email)
     } else {
         acc.email.clone()
     };
-    font::draw_text_clipped(fb, 44, 46, 138, &email_disp, palette::BARK_DARK);
+    font::draw_text_clipped(fb, 44, 59, 138, &email_disp, palette::BARK_DARK);
 
     // Sync LED + Status Line
     let led_col = sync_status_led_color(&state.sync_ui.status);
-    fb.fill_rect(15, 65, 6, 6, led_col);
-    fb.stroke_rect(15, 65, 6, 6, palette::INK_PLUM);
+    fb.fill_rect(15, 76, 6, 6, led_col);
+    fb.stroke_rect(15, 76, 6, 6, palette::INK_PLUM);
 
     let status_lbl = match &state.sync_ui.status {
         SyncStatus::Synced => {
@@ -90,17 +90,17 @@ pub fn render_tab_profile(
         SyncStatus::Error(e) => format!("Err: {}", e),
         SyncStatus::Disconnected => "Offline".to_string(),
     };
-    font::draw_text_clipped(fb, 25, 64, 156, &status_lbl, palette::INK_PLUM);
+    font::draw_text_clipped(fb, 25, 75, 156, &status_lbl, palette::INK_PLUM);
 
     // Granular Scope Warning OR Meeting Stealth / Almanac Stamp Summary
     if let Some(missing) = acc.granted_scopes.missing_permissions_summary() {
-        fb.fill_rect(14, 78, 168, 14, palette::TERRACOTTA);
-        fb.stroke_rect(14, 78, 168, 14, palette::INK_PLUM);
-        font::draw_text_clipped(fb, 17, 81, 162, &missing, palette::CREAM_PAPER);
+        fb.fill_rect(14, 87, 168, 13, palette::TERRACOTTA);
+        fb.stroke_rect(14, 87, 168, 13, palette::INK_PLUM);
+        font::draw_text_clipped(fb, 17, 90, 162, &missing, palette::CREAM_PAPER);
     } else if state.meeting_stealth_active {
-        fb.fill_rect(14, 78, 168, 14, palette::DENIM_COZY);
-        fb.stroke_rect(14, 78, 168, 14, palette::INK_PLUM);
-        font::draw_text_clipped(fb, 17, 81, 162, "Meeting Stealth ON", palette::CREAM_PAPER);
+        fb.fill_rect(14, 87, 168, 13, palette::DENIM_COZY);
+        fb.stroke_rect(14, 87, 168, 13, palette::INK_PLUM);
+        font::draw_text_clipped(fb, 17, 90, 162, "Meeting Stealth ON", palette::CREAM_PAPER);
     } else {
         let total_stamps: u32 = state.save.focus_stamps.values().sum();
         let summary = format!(
@@ -109,7 +109,7 @@ pub fn render_tab_profile(
             state.sync_ui.calendars.len(),
             state.sync_ui.task_lists.len()
         );
-        font::draw_text_clipped(fb, 15, 81, 166, &summary, palette::CEDAR_BASE);
+        font::draw_text_clipped(fb, 15, 90, 166, &summary, palette::CEDAR_BASE);
     }
 
     // Subtle tip: click avatar to switch mascot
@@ -118,15 +118,15 @@ pub fn render_tab_profile(
     } else {
         "Avatar: Pixelated (click)"
     };
-    font::draw_text_clipped(fb, 15, 100, 166, av_hint, palette::MUTED_STONE);
+    font::draw_text_clipped(fb, 15, 107, 166, av_hint, palette::MUTED_STONE);
 
-    // Action Buttons Row (y=120..136)
-    let sync_btn_w = if state.sync_ui.mock_mode { 64 } else { 84 };
-    let disc_btn_w = if state.sync_ui.mock_mode { 64 } else { 84 };
+    // Action Buttons Row (y=124..140)
+    let sync_btn_w = if state.sync_ui.mock_mode { 64 } else { 86 };
+    let disc_btn_w = if state.sync_ui.mock_mode { 64 } else { 86 };
     draw_button(
         fb,
         10,
-        120,
+        124,
         sync_btn_w,
         16,
         s.sync_now,
@@ -138,7 +138,7 @@ pub fn render_tab_profile(
     draw_button(
         fb,
         10 + sync_btn_w + 4,
-        120,
+        124,
         disc_btn_w,
         16,
         s.disconnect,
@@ -162,7 +162,7 @@ pub fn render_tab_profile(
         draw_button(
             fb,
             10 + sync_btn_w + disc_btn_w + 8,
-            120,
+            124,
             40,
             16,
             off_lbl,
@@ -174,7 +174,7 @@ pub fn render_tab_profile(
     }
 
     // Divider
-    fb.fill_rect(191, 29, 1, 108, palette::CEDAR_BASE);
+    fb.fill_rect(191, 42, 1, 98, palette::CEDAR_BASE);
 
     // -------------------------------------------------------------------------
     // Right Column (x=196..350): Independent Feature Toggles
@@ -208,16 +208,16 @@ pub fn render_tab_profile(
     ];
 
     for (i, (label, is_on, kind)) in toggles.into_iter().enumerate() {
-        let ry = 31 + (i as i32) * 21;
-        fb.fill_rect(196, ry, 154, 18, palette::PARCHMENT_MID);
-        fb.stroke_rect(196, ry, 154, 18, palette::CEDAR_BASE);
+        let ry = 43 + (i as i32) * 19;
+        fb.fill_rect(196, ry, 154, 17, palette::PARCHMENT_MID);
+        fb.stroke_rect(196, ry, 154, 17, palette::CEDAR_BASE);
         font::draw_text_clipped(fb, 201, ry + 5, 100, label, palette::INK_PLUM);
         draw_button(
             fb,
             306,
             ry + 2,
             40,
-            14,
+            13,
             if is_on { s.on_lbl } else { s.off_lbl },
             if is_on {
                 palette::SAGE_LEAF
@@ -242,25 +242,25 @@ fn render_logged_out(
     s: &'static i18n::Strings,
     hits: &mut Vec<HitRect>,
 ) {
-    fb.fill_rect(10, 29, 340, 109, palette::PARCHMENT_MID);
-    fb.stroke_rect(10, 29, 340, 109, palette::CEDAR_BASE);
+    fb.fill_rect(10, 42, 340, 98, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 42, 340, 98, palette::CEDAR_BASE);
 
     // Mascot badge on left
-    fb.fill_rect(18, 38, 36, 36, palette::RIVER_SHALLOW);
-    fb.stroke_rect(18, 38, 36, 36, palette::INK_PLUM);
-    fb.blit_sprite(assets.get("char_angler_idle"), 0, 20, 40, None);
+    fb.fill_rect(18, 49, 36, 36, palette::RIVER_SHALLOW);
+    fb.stroke_rect(18, 49, 36, 36, palette::INK_PLUM);
+    fb.blit_sprite(assets.get("char_angler_idle"), 0, 20, 51, None);
 
-    font::draw_text_clipped(fb, 62, 37, 280, s.profile_title, palette::BARK_DARK);
-    font::draw_text_clipped(fb, 62, 51, 280, s.profile_guest_desc1, palette::INK_PLUM);
-    font::draw_text_clipped(fb, 62, 62, 280, s.profile_guest_desc2, palette::INK_PLUM);
-    font::draw_text_clipped(fb, 62, 73, 280, s.profile_guest_desc3, palette::INK_PLUM);
+    font::draw_text_clipped(fb, 62, 49, 280, s.profile_title, palette::BARK_DARK);
+    font::draw_text_clipped(fb, 62, 61, 280, s.profile_guest_desc1, palette::INK_PLUM);
+    font::draw_text_clipped(fb, 62, 71, 280, s.profile_guest_desc2, palette::INK_PLUM);
+    font::draw_text_clipped(fb, 62, 81, 280, s.profile_guest_desc3, palette::INK_PLUM);
 
     let mode_note = if state.sync_ui.mock_mode {
         "MOCK MODE: Instant offline test (real SQLite DB)"
     } else {
         "Guest-first: works 100% offline. Zero backend server."
     };
-    font::draw_text_clipped(fb, 18, 92, 324, mode_note, palette::CEDAR_BASE);
+    font::draw_text_clipped(fb, 18, 97, 324, mode_note, palette::CEDAR_BASE);
 
     let btn_lbl = if matches!(state.sync_ui.status, SyncStatus::Connecting) {
         "WAITING FOR BROWSER..."
@@ -272,9 +272,9 @@ fn render_logged_out(
     draw_button(
         fb,
         82,
-        108,
+        112,
         196,
-        22,
+        20,
         btn_lbl,
         palette::SAGE_LEAF,
         palette::INK_PLUM,

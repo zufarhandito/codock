@@ -2,14 +2,16 @@ use chrono::{DateTime, Duration as ChronoDuration, Local, NaiveDate, Timelike, U
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
+use crate::audio::{AudioSnapshot, SfxEvent};
 use crate::core::biome::{self, BiomeId};
 use crate::core::config::GameConfig;
 use crate::core::crafting::{self, CraftCategory, CraftOutput, GearCategory};
 use crate::core::dock::{DockEdge, DockState};
 use crate::core::economy;
-use crate::core::fishing::{CatchOutcome, FishingMachine};
+use crate::core::fishing::{CatchOutcome, FishingMachine, FishingPhase};
 use crate::core::i18n::Locale;
-use crate::core::timer::{FocusTimer, TimerEvent, TimerMode};
+use crate::core::timer::{FocusTimer, TimerEvent, TimerMode, TimerPhase};
+use crate::core::wardrobe::{self, AnglerAppearance, OutfitFilter, WardrobeSlot};
 use crate::renderer::palette;
 use crate::sync::db::{CalendarEventRow, CalendarRow, GoogleTaskRow, TaskListRow};
 use crate::sync::{GoogleAccountView, SyncEvent, SyncFeatureFlags, SyncStatus};
@@ -111,9 +113,9 @@ pub enum UiMode {
 pub enum ActiveTab {
     FocusTasks,
     World,
-    BasketMarket,
-    LogSettings,
-    Profile,
+    Bag,
+    Shop,
+    Setup,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,18 +125,36 @@ pub enum FocusSubView {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MarketSubView {
-    Bag,
+pub enum WorldSubView {
+    Spots,
+    Fishpedia,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BagSubView {
+    Fish,
+    Mats,
+    Gear,
     Craft,
-    Shop,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShopSubView {
+    Store,
+    Outfit,
     Orders,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BagFilter {
-    Fish,
-    Mats,
+pub enum WardrobeTab {
+    Slot(WardrobeSlot),
     Gear,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupSubView {
+    General,
+    Account,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -184,6 +204,34 @@ fn default_hat_str() -> String {
 
 fn default_bobber_str() -> String {
     "bobber_classic".to_string()
+}
+
+fn default_skin_str() -> String {
+    wardrobe::DEFAULT_SKIN.to_string()
+}
+
+fn default_hair_str() -> String {
+    wardrobe::DEFAULT_HAIR.to_string()
+}
+
+fn default_shirt_str() -> String {
+    wardrobe::DEFAULT_SHIRT.to_string()
+}
+
+fn default_outer_str() -> String {
+    wardrobe::DEFAULT_OUTER.to_string()
+}
+
+fn default_scarf_str() -> String {
+    wardrobe::DEFAULT_SCARF.to_string()
+}
+
+fn default_pants_str() -> String {
+    wardrobe::DEFAULT_PANTS.to_string()
+}
+
+fn default_boots_str() -> String {
+    wardrobe::DEFAULT_BOOTS.to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -257,10 +305,22 @@ fn default_dock_ratio_permille() -> u16 {
     900
 }
 
+fn default_ambient_volume() -> u8 {
+    65
+}
+
+fn default_sfx_volume() -> u8 {
+    75
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SettingsData {
     pub scale: u32,
     pub sound_enabled: bool,
+    #[serde(default = "default_ambient_volume")]
+    pub ambient_volume: u8,
+    #[serde(default = "default_sfx_volume")]
+    pub sfx_volume: u8,
     pub always_on_top: bool,
     pub time_mode: String,
     #[serde(default = "default_auto_str")]
@@ -305,7 +365,9 @@ impl Default for SettingsData {
     fn default() -> Self {
         Self {
             scale: 2,
-            sound_enabled: false, // Disabled in MVP per user preference
+            sound_enabled: true,
+            ambient_volume: default_ambient_volume(),
+            sfx_volume: default_sfx_volume(),
             always_on_top: true,
             time_mode: "auto".to_string(),
             weather_mode: "auto".to_string(),
@@ -377,6 +439,21 @@ pub struct SaveData {
     /// Equipped wooden dock decor prop (`"none"` or crafted `"decor_*"`).
     #[serde(default = "default_none_str")]
     pub equipped_decor: String,
+    /// Feature 16: Modular Angler Paper-Doll appearance (100% pure cosmetics, backward-compatible).
+    #[serde(default = "default_skin_str")]
+    pub equipped_skin: String,
+    #[serde(default = "default_hair_str")]
+    pub equipped_hair: String,
+    #[serde(default = "default_shirt_str")]
+    pub equipped_shirt: String,
+    #[serde(default = "default_outer_str")]
+    pub equipped_outer: String,
+    #[serde(default = "default_scarf_str")]
+    pub equipped_scarf: String,
+    #[serde(default = "default_pants_str")]
+    pub equipped_pants: String,
+    #[serde(default = "default_boots_str")]
+    pub equipped_boots: String,
     /// Active fishing biome ID (`"cozy_riverbank"`, `"bamboo_mist_gorge"`, etc.).
     #[serde(default = "biome::default_biome_id")]
     pub active_biome: String,
@@ -428,6 +505,13 @@ impl Default for SaveData {
             equipped_hat: default_hat_str(),
             equipped_bobber: default_bobber_str(),
             equipped_decor: default_none_str(),
+            equipped_skin: default_skin_str(),
+            equipped_hair: default_hair_str(),
+            equipped_shirt: default_shirt_str(),
+            equipped_outer: default_outer_str(),
+            equipped_scarf: default_scarf_str(),
+            equipped_pants: default_pants_str(),
+            equipped_boots: default_boots_str(),
             active_biome: biome::default_biome_id(),
             unlocked_biomes: biome::default_unlocked_biomes(),
         }
@@ -709,11 +793,19 @@ pub struct GameState {
     pub ui_mode: UiMode,
     pub active_tab: ActiveTab,
     pub focus_sub_view: FocusSubView,
-    pub market_sub_view: MarketSubView,
-    pub bag_filter: BagFilter,
+    pub world_sub_view: WorldSubView,
+    pub bag_sub_view: BagSubView,
+    pub shop_sub_view: ShopSubView,
+    pub setup_sub_view: SetupSubView,
     pub bag_page: usize,
     pub selected_mat_idx: usize,
     pub selected_gear_idx: usize,
+    pub wardrobe_tab: WardrobeTab,
+    pub wardrobe_scroll: usize,
+    pub wardrobe_pose: usize,
+    pub outfit_filter: OutfitFilter,
+    pub outfit_selected_idx: usize,
+    pub outfit_scroll: usize,
     pub craft_filter: CraftCategory,
     pub selected_recipe_idx: usize,
     pub craft_scroll: usize,
@@ -751,21 +843,88 @@ pub struct GameState {
     pub dirty_save: bool,
     pub today_date: String,
     pub featured_fish_id: String,
+    pub session_tracker: SessionHaulTracker,
+    pub session_haul: Option<SessionHaulSummary>,
+    pub pending_sfx: Vec<SfxEvent>,
     pub rng: fastrand::Rng,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SessionHaulTracker {
+    pub fish_caught: u32,
+    pub new_species: u32,
+    pub coins_earned: u32,
+    pub materials_dropped: u32,
+    pub best_sprite_id: Option<String>,
+    pub best_fish_name: Option<String>,
+    pub best_grade: u8,
+    pub best_weight_g: u32,
+}
+
+impl SessionHaulTracker {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn record_catch(
+        &mut self,
+        sprite_id: &str,
+        fish_name: &str,
+        grade: u8,
+        weight_g: u32,
+        is_new_species: bool,
+        coins_gained: u32,
+        mats_gained: u32,
+    ) {
+        self.fish_caught = self.fish_caught.saturating_add(1);
+        if is_new_species {
+            self.new_species = self.new_species.saturating_add(1);
+        }
+        self.coins_earned = self.coins_earned.saturating_add(coins_gained);
+        self.materials_dropped = self.materials_dropped.saturating_add(mats_gained);
+        if self.best_sprite_id.is_none()
+            || (grade, weight_g) > (self.best_grade, self.best_weight_g)
+        {
+            self.best_sprite_id = Some(sprite_id.to_string());
+            self.best_fish_name = Some(fish_name.to_string());
+            self.best_grade = grade;
+            self.best_weight_g = weight_g;
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionHaulSummary {
+    pub focus_minutes: u32,
+    pub fish_caught: u32,
+    pub new_species: u32,
+    pub coins_earned: u32,
+    pub materials_dropped: u32,
+    pub best_sprite_id: Option<String>,
+    pub best_fish_name: Option<String>,
+    pub best_grade: u8,
+    pub best_weight_g: u32,
+    pub dismissed: bool,
 }
 
 impl GameState {
     pub fn new(cfg: GameConfig, mut save: SaveData, fast_demo: bool, locale: Locale) -> Self {
         save.settings.scale = save.settings.scale.clamp(1, 3);
-        save.settings.sound_enabled = false; // Audio disabled for MVP
+        save.settings.ambient_volume = save.settings.ambient_volume.min(100);
+        save.settings.sfx_volume = save.settings.sfx_volume.min(100);
         save.boat_level = save.boat_level.clamp(1, 3);
         for def_id in crafting::default_unlocked_gear() {
             if !save.unlocked_gear.contains(&def_id) {
                 save.unlocked_gear.push(def_id);
             }
         }
+        for def_id in wardrobe::default_unlocked_wardrobe() {
+            if !save.unlocked_gear.contains(&def_id) {
+                save.unlocked_gear.push(def_id);
+            }
+        }
         if save.equipped_hat.is_empty() {
-            save.equipped_hat = "hat_straw".to_string();
+            save.equipped_hat = wardrobe::DEFAULT_HAT.to_string();
         }
         if save.equipped_bobber.is_empty() {
             save.equipped_bobber = "bobber_classic".to_string();
@@ -775,6 +934,27 @@ impl GameState {
         }
         if save.equipped_decor.is_empty() {
             save.equipped_decor = "none".to_string();
+        }
+        if save.equipped_skin.is_empty() {
+            save.equipped_skin = wardrobe::DEFAULT_SKIN.to_string();
+        }
+        if save.equipped_hair.is_empty() {
+            save.equipped_hair = wardrobe::DEFAULT_HAIR.to_string();
+        }
+        if save.equipped_shirt.is_empty() {
+            save.equipped_shirt = wardrobe::DEFAULT_SHIRT.to_string();
+        }
+        if save.equipped_outer.is_empty() {
+            save.equipped_outer = wardrobe::DEFAULT_OUTER.to_string();
+        }
+        if save.equipped_scarf.is_empty() {
+            save.equipped_scarf = wardrobe::DEFAULT_SCARF.to_string();
+        }
+        if save.equipped_pants.is_empty() {
+            save.equipped_pants = wardrobe::DEFAULT_PANTS.to_string();
+        }
+        if save.equipped_boots.is_empty() {
+            save.equipped_boots = wardrobe::DEFAULT_BOOTS.to_string();
         }
         for b_id in biome::default_unlocked_biomes() {
             if !save.unlocked_biomes.contains(&b_id) {
@@ -818,11 +998,19 @@ impl GameState {
             ui_mode: UiMode::Minimized,
             active_tab: ActiveTab::FocusTasks,
             focus_sub_view: FocusSubView::Tasks,
-            market_sub_view: MarketSubView::Bag,
-            bag_filter: BagFilter::Fish,
+            world_sub_view: WorldSubView::Spots,
+            bag_sub_view: BagSubView::Fish,
+            shop_sub_view: ShopSubView::Store,
+            setup_sub_view: SetupSubView::General,
             bag_page: 0,
             selected_mat_idx: 0,
             selected_gear_idx: 0,
+            wardrobe_tab: WardrobeTab::Slot(WardrobeSlot::Hat),
+            wardrobe_scroll: 0,
+            wardrobe_pose: 0,
+            outfit_filter: OutfitFilter::All,
+            outfit_selected_idx: 0,
+            outfit_scroll: 0,
             craft_filter: CraftCategory::Bait,
             selected_recipe_idx: 0,
             craft_scroll: 0,
@@ -863,7 +1051,23 @@ impl GameState {
             dirty_save: false,
             today_date: today,
             featured_fish_id: featured,
+            session_tracker: SessionHaulTracker::default(),
+            session_haul: None,
+            pending_sfx: Vec::new(),
             rng,
+        }
+    }
+
+    pub fn active_session_haul(&self) -> Option<&SessionHaulSummary> {
+        if self.meeting_stealth_active || !self.timer.is_on_break() {
+            return None;
+        }
+        self.session_haul.as_ref().filter(|h| !h.dismissed)
+    }
+
+    pub fn dismiss_session_haul(&mut self) {
+        if let Some(h) = &mut self.session_haul {
+            h.dismissed = true;
         }
     }
 
@@ -899,6 +1103,85 @@ impl GameState {
             ));
         }
         self.dirty_save = true;
+    }
+
+    pub fn toggle_sound(&mut self) {
+        self.save.settings.sound_enabled = !self.save.settings.sound_enabled;
+        if self.save.settings.sound_enabled {
+            if self.save.settings.ambient_volume == 0 && self.save.settings.sfx_volume == 0 {
+                self.save.settings.ambient_volume = 65;
+                self.save.settings.sfx_volume = 75;
+            }
+            self.push_sfx(SfxEvent::CoinClink);
+            self.set_toast(match self.locale {
+                Locale::En => "Cozy Audio ON",
+                Locale::Id => "Audio Cozy NYALA",
+            });
+        } else {
+            self.pending_sfx.clear();
+            self.set_toast(match self.locale {
+                Locale::En => "Cozy Audio MUTED",
+                Locale::Id => "Audio Cozy MATI",
+            });
+        }
+        self.dirty_save = true;
+    }
+
+    pub fn cycle_ambient_volume(&mut self) {
+        let next = match self.save.settings.ambient_volume {
+            0..=19 => 35,
+            20..=50 => 65,
+            51..=85 => 100,
+            _ => 0,
+        };
+        self.save.settings.ambient_volume = next;
+        if next > 0 && !self.save.settings.sound_enabled {
+            self.save.settings.sound_enabled = true;
+        }
+        self.dirty_save = true;
+    }
+
+    pub fn cycle_sfx_volume(&mut self) {
+        let next = match self.save.settings.sfx_volume {
+            0..=19 => 40,
+            20..=59 => 75,
+            60..=89 => 100,
+            _ => 0,
+        };
+        self.save.settings.sfx_volume = next;
+        if next > 0 {
+            if !self.save.settings.sound_enabled {
+                self.save.settings.sound_enabled = true;
+            }
+            self.push_sfx(SfxEvent::CoinClink);
+        }
+        self.dirty_save = true;
+    }
+
+    pub fn push_sfx(&mut self, event: SfxEvent) {
+        if self.save.settings.sound_enabled
+            && self.save.settings.sfx_volume > 0
+            && !self.meeting_stealth_active
+        {
+            self.pending_sfx.push(event);
+        }
+    }
+
+    pub fn take_pending_sfx(&mut self) -> Vec<SfxEvent> {
+        std::mem::take(&mut self.pending_sfx)
+    }
+
+    pub fn audio_snapshot(&self) -> AudioSnapshot {
+        AudioSnapshot {
+            enabled: self.save.settings.sound_enabled,
+            muted_by_stealth: self.meeting_stealth_active,
+            biome: self.active_biome(),
+            weather: self.effective_weather(),
+            time_of_day: self.current_time_of_day(),
+            ambient_volume: (self.save.settings.ambient_volume.min(100) as f32) / 100.0,
+            sfx_volume: (self.save.settings.sfx_volume.min(100) as f32) / 100.0,
+            is_frenzy: self.is_frenzy_active(),
+        }
     }
 
     pub fn sync_feature_flags(&self) -> SyncFeatureFlags {
@@ -983,6 +1266,7 @@ impl GameState {
             };
             self.add_material("mat_river_pearl", 1);
             self.external_sparkle_timer = 2.0;
+            self.push_sfx(SfxEvent::CoinClink);
             self.set_toast(format!(
                 "Order! +{}C +{} {} +1 Pearl",
                 coins, bait_qty, bait_name
@@ -1010,6 +1294,9 @@ impl GameState {
     }
 
     pub fn is_gear_unlocked(&self, gear_id: &str) -> bool {
+        if wardrobe::find_item(gear_id).is_some_and(|w| w.default_unlocked()) {
+            return true;
+        }
         self.save.unlocked_gear.iter().any(|id| id == gear_id)
     }
 
@@ -1018,6 +1305,13 @@ impl GameState {
             || self.save.equipped_hat == gear_id
             || self.save.equipped_bobber == gear_id
             || self.save.equipped_decor == gear_id
+            || self.save.equipped_skin == gear_id
+            || self.save.equipped_hair == gear_id
+            || self.save.equipped_shirt == gear_id
+            || self.save.equipped_outer == gear_id
+            || self.save.equipped_scarf == gear_id
+            || self.save.equipped_pants == gear_id
+            || self.save.equipped_boots == gear_id
     }
 
     pub fn unlocked_gear_list(&self) -> Vec<&'static crafting::GearItemDef> {
@@ -1025,6 +1319,45 @@ impl GameState {
             .iter()
             .filter(|g| self.is_gear_unlocked(g.id))
             .collect()
+    }
+
+    /// Unlocked non-Hat fishing gear (Charms, Bobbers, Dock Decor) shown in Wardrobe's `[GEAR]` tab.
+    pub fn unlocked_non_hat_gear_list(&self) -> Vec<&'static crafting::GearItemDef> {
+        crafting::GEAR_ITEMS
+            .iter()
+            .filter(|g| g.category != GearCategory::Hat && self.is_gear_unlocked(g.id))
+            .collect()
+    }
+
+    /// Unlocked Wardrobe items for a specific Angler appearance slot.
+    pub fn unlocked_wardrobe_for_slot(&self, slot: WardrobeSlot) -> Vec<&'static wardrobe::WardrobeItemDef> {
+        wardrobe::WARDROBE_ITEMS
+            .iter()
+            .filter(|i| i.slot == slot && self.is_gear_unlocked(i.id))
+            .collect()
+    }
+
+    /// Count of owned non-starter (Shop + Craft) wardrobe items vs total collectable wardrobe items.
+    pub fn wardrobe_owned_count(&self) -> (usize, usize) {
+        let total = wardrobe::WARDROBE_ITEMS.len();
+        let owned = wardrobe::WARDROBE_ITEMS
+            .iter()
+            .filter(|i| self.is_gear_unlocked(i.id))
+            .count();
+        (owned, total)
+    }
+
+    pub fn angler_appearance(&self) -> AnglerAppearance {
+        AnglerAppearance {
+            skin: self.save.equipped_skin.clone(),
+            hair: self.save.equipped_hair.clone(),
+            hat: self.save.equipped_hat.clone(),
+            shirt: self.save.equipped_shirt.clone(),
+            outer: self.save.equipped_outer.clone(),
+            scarf: self.save.equipped_scarf.clone(),
+            pants: self.save.equipped_pants.clone(),
+            boots: self.save.equipped_boots.clone(),
+        }
     }
 
     pub fn toggle_lock_selected_fish(&mut self) -> bool {
@@ -1106,7 +1439,7 @@ impl GameState {
                 self.set_toast(format!("Crafted {}!", rcp.name(self.locale)));
             }
             CraftOutput::Gear { gear_id } => {
-                if !self.is_gear_unlocked(gear_id) {
+                if !self.save.unlocked_gear.iter().any(|x| x == gear_id) {
                     self.save.unlocked_gear.push(gear_id.to_string());
                 }
                 // Auto-equip newly crafted style/charm so the user sees it LIVE right away!
@@ -1115,11 +1448,25 @@ impl GameState {
                 self.set_toast(format!("Crafted & Equipped {}!", rcp.name(self.locale)));
             }
         }
+        self.push_sfx(SfxEvent::CoinClink);
         self.dirty_save = true;
         true
     }
 
     fn equip_gear_internal(&mut self, gear_id: &str) {
+        if let Some(w) = wardrobe::find_item(gear_id) {
+            match w.slot {
+                WardrobeSlot::Skin => self.save.equipped_skin = gear_id.to_string(),
+                WardrobeSlot::Hair => self.save.equipped_hair = gear_id.to_string(),
+                WardrobeSlot::Hat => self.save.equipped_hat = gear_id.to_string(),
+                WardrobeSlot::Shirt => self.save.equipped_shirt = gear_id.to_string(),
+                WardrobeSlot::Outer => self.save.equipped_outer = gear_id.to_string(),
+                WardrobeSlot::Scarf => self.save.equipped_scarf = gear_id.to_string(),
+                WardrobeSlot::Pants => self.save.equipped_pants = gear_id.to_string(),
+                WardrobeSlot::Boots => self.save.equipped_boots = gear_id.to_string(),
+            }
+            return;
+        }
         if let Some(def) = crafting::find_gear(gear_id) {
             match def.category {
                 GearCategory::Charm => self.save.equipped_charm = gear_id.to_string(),
@@ -1131,12 +1478,22 @@ impl GameState {
     }
 
     pub fn equip_or_toggle_gear(&mut self, gear_id: &str) -> bool {
-        let Some(def) = crafting::find_gear(gear_id) else {
-            return false;
-        };
         if !self.is_gear_unlocked(gear_id) {
             return false;
         }
+        if let Some(w) = wardrobe::find_item(gear_id) {
+            self.equip_gear_internal(gear_id);
+            let msg = match self.locale {
+                Locale::En => format!("Wearing {}!", w.name(self.locale)),
+                Locale::Id => format!("Memakai {}!", w.name(self.locale)),
+            };
+            self.set_toast(msg);
+            self.dirty_save = true;
+            return true;
+        }
+        let Some(def) = crafting::find_gear(gear_id) else {
+            return false;
+        };
         let already = self.is_gear_equipped(gear_id);
         match def.category {
             GearCategory::Charm => {
@@ -1170,6 +1527,72 @@ impl GameState {
         true
     }
 
+    /// Purchase a pure-cosmetic outfit item from `SHOP -> OUTFIT` using Coins and equip it live!
+    pub fn buy_wardrobe_item(&mut self, item_id: &str) -> bool {
+        let Some(item) = wardrobe::find_item(item_id) else {
+            return false;
+        };
+        if self.is_gear_unlocked(item_id) {
+            return self.equip_or_toggle_gear(item_id);
+        }
+        let Some(price) = item.shop_price() else {
+            return false;
+        };
+        if self.save.coins < price {
+            let msg = match self.locale {
+                Locale::En => format!("Need {}C for {}!", price, item.name(self.locale)),
+                Locale::Id => format!("Butuh {}C untuk {}!", price, item.name(self.locale)),
+            };
+            self.set_toast(msg);
+            return false;
+        }
+        self.save.coins = self.save.coins.saturating_sub(price);
+        if !self.save.unlocked_gear.iter().any(|x| x == item_id) {
+            self.save.unlocked_gear.push(item_id.to_string());
+        }
+        self.equip_gear_internal(item_id);
+        self.external_sparkle_timer = 1.8;
+        self.push_sfx(SfxEvent::CoinClink);
+        let msg = match self.locale {
+            Locale::En => format!("Bought & Wearing {}!", item.name(self.locale)),
+            Locale::Id => format!("Dibeli & Dipakai: {}!", item.name(self.locale)),
+        };
+        self.set_toast(msg);
+        self.dirty_save = true;
+        true
+    }
+
+    /// Randomize clothing slots (`Hat`, `Shirt`, `Outer`, `Scarf`, `Pants`, `Boots`) from owned items.
+    /// Keeps Skin Tone & Hair Color untouched so the player's identity stays personal!
+    pub fn randomize_wardrobe(&mut self) {
+        let slots = [
+            WardrobeSlot::Hat,
+            WardrobeSlot::Shirt,
+            WardrobeSlot::Outer,
+            WardrobeSlot::Scarf,
+            WardrobeSlot::Pants,
+            WardrobeSlot::Boots,
+        ];
+        for slot in slots {
+            let owned = self.unlocked_wardrobe_for_slot(slot);
+            if !owned.is_empty() {
+                let pick = owned[self.rng.usize(0..owned.len())];
+                self.equip_gear_internal(pick.id);
+            }
+        }
+        self.push_sfx(SfxEvent::SailWhoosh);
+        let msg = match self.locale {
+            Locale::En => "Fresh randomized outfit!".to_string(),
+            Locale::Id => "Gaya outfit acak baru!".to_string(),
+        };
+        self.set_toast(msg);
+        self.dirty_save = true;
+    }
+
+    pub fn cycle_wardrobe_pose(&mut self) {
+        self.wardrobe_pose = (self.wardrobe_pose + 1) % 4;
+    }
+
     /// Click Si Kodock while perched (or hopping along the Bottom Taskbar Promenade!)
     /// to receive +15% Luck for the next 3 catches (4 catches with Frog Bell!) & +5C!
     pub fn click_frog(&mut self) -> bool {
@@ -1185,6 +1608,7 @@ impl GameState {
         ) {
             let pw = self.dock.promenade_logical_w;
             let granted = self.dock.taskbar_frog.on_pet(pw);
+            self.push_sfx(SfxEvent::FrogRibbit);
             if granted {
                 self.save.frog_blessing_catches = bless_catches;
                 self.save.coins = self.save.coins.saturating_add(5);
@@ -1210,6 +1634,7 @@ impl GameState {
         self.save.coins = self.save.coins.saturating_add(5);
         self.save.stats.frog_blessings = self.save.stats.frog_blessings.saturating_add(1);
         self.external_sparkle_timer = 2.2;
+        self.push_sfx(SfxEvent::FrogRibbit);
         self.set_toast(format!("Si Kodock! +15% Luck({}x) +5C", bless_catches));
         self.dirty_save = true;
         true
@@ -1241,14 +1666,21 @@ impl GameState {
 
     pub fn toggle_focus(&mut self) {
         self.timer.toggle();
+        if self.timer.is_actively_focusing() {
+            self.session_haul = None;
+        }
     }
 
     pub fn reset_focus(&mut self) {
         self.timer.reset(&self.cfg);
+        self.session_tracker.reset();
+        self.session_haul = None;
     }
 
     pub fn set_timer_mode(&mut self, mode: TimerMode) {
         self.timer.set_mode(mode, &self.cfg);
+        self.session_tracker.reset();
+        self.session_haul = None;
     }
 
     pub fn start_focus_for_event(&mut self, local_id: &str) {
@@ -1262,6 +1694,8 @@ impl GameState {
             } else {
                 25.0 * 60.0
             };
+            self.session_tracker.reset();
+            self.session_haul = None;
             self.timer.start_calendar_focus(
                 dur,
                 entry.local_id.clone(),
@@ -1430,7 +1864,8 @@ impl GameState {
             SyncEvent::CloudSavePulled(cloud) => {
                 self.save = cloud;
                 self.save.settings.scale = self.save.settings.scale.clamp(1, 3);
-                self.save.settings.sound_enabled = false;
+                self.save.settings.ambient_volume = self.save.settings.ambient_volume.min(100);
+                self.save.settings.sfx_volume = self.save.settings.sfx_volume.min(100);
                 self.dirty_save = false;
             }
         }
@@ -1628,6 +2063,7 @@ impl GameState {
         self.log_biome_filter = biome;
         self.log_page = 0;
         self.biome_transition_timer = 0.55;
+        self.push_sfx(SfxEvent::SailWhoosh);
         let spot_name = biome.def().name(self.locale);
         self.set_toast(match self.locale {
             Locale::En => format!("Sailing to {}!", spot_name),
@@ -1690,6 +2126,26 @@ impl GameState {
             .count()
     }
 
+    pub fn discovered_fish_species_count(&self) -> usize {
+        self.cfg
+            .items
+            .iter()
+            .filter(|it| {
+                it.is_fish
+                    && self
+                        .save
+                        .collection
+                        .get(&it.id)
+                        .map(|e| e.caught_count > 0)
+                        .unwrap_or(false)
+            })
+            .count()
+    }
+
+    pub fn total_fish_species_count(&self) -> usize {
+        self.cfg.items.iter().filter(|it| it.is_fish).count()
+    }
+
     #[allow(dead_code)]
     pub fn discovered_in_log_filter(&self) -> usize {
         self.log_items_for_filter()
@@ -1722,6 +2178,7 @@ impl GameState {
             .fishing
             .trigger_manual_cast(self.timer.fast_demo, &mut self.rng)
         {
+            self.push_sfx(SfxEvent::Cast);
             self.set_toast("Relaxed cast! Click ! to hook");
             return true;
         }
@@ -1729,6 +2186,11 @@ impl GameState {
     }
 
     pub fn handle_catch(&mut self, outcome: CatchOutcome) {
+        let is_rare = matches!(outcome.rarity.as_str(), "Rare" | "Mythic");
+        self.push_sfx(SfxEvent::Catch {
+            stars: outcome.grade,
+            is_rare,
+        });
         let eq = self.save.equipped_bait.clone();
         if matches!(
             eq.as_str(),
@@ -1824,6 +2286,7 @@ impl GameState {
             self.is_frenzy_active(),
             &mut self.rng,
         );
+        let mat_qty_gained = mat_drop.map(|(_, q)| q).unwrap_or(0);
         let mat_suffix = if let Some((mat_id, qty)) = mat_drop {
             self.add_material(mat_id, qty);
             let mname = crafting::find_material(mat_id)
@@ -1834,6 +2297,11 @@ impl GameState {
             String::new()
         };
 
+        let mut catch_coins_gained = if outcome.perfect_hook {
+            outcome.bonus_coins
+        } else {
+            0
+        };
         let cap = self.basket_capacity();
         if self.save.basket.len() < cap {
             self.save.basket.push(BasketItem {
@@ -1895,6 +2363,7 @@ impl GameState {
                 &self.cfg,
             );
             self.save.coins = self.save.coins.saturating_add(coins);
+            catch_coins_gained = catch_coins_gained.saturating_add(coins);
             self.dock.show_catch_toast(
                 outcome.sprite_id.clone(),
                 format!("{} {}", item_name, stars),
@@ -1904,6 +2373,18 @@ impl GameState {
                 outcome.perfect_hook,
             );
             self.set_toast(format!("Basket full! Auto-sold +{}C{}", coins, mat_suffix));
+        }
+
+        if self.timer.phase == TimerPhase::Focus {
+            self.session_tracker.record_catch(
+                &outcome.sprite_id,
+                &item_name,
+                outcome.grade.clamp(1, 3),
+                outcome.weight_g,
+                is_new_species,
+                catch_coins_gained,
+                mat_qty_gained,
+            );
         }
         self.dirty_save = true;
     }
@@ -1973,6 +2454,7 @@ impl GameState {
                 }
                 TimerEvent::FocusSessionCompleted {
                     bonus_coins,
+                    completed_minutes,
                     linked_event_id,
                 } => {
                     self.save.coins = self.save.coins.saturating_add(bonus_coins);
@@ -1991,6 +2473,7 @@ impl GameState {
                         .map(|m| m.name(self.locale))
                         .unwrap_or(fmat_id);
 
+                    let mut cal_extra_coins = 0u32;
                     // Calendar-linked Focus Block bonus: Almanac Stamp + +1 Star Bait + +15C (once per event)
                     if let Some(ev_id) = linked_event_id {
                         if !self.save.rewarded_focus_events.contains(&ev_id) {
@@ -2001,6 +2484,7 @@ impl GameState {
                                 .entry("bait_star".to_string())
                                 .or_insert(0) += 1;
                             self.save.coins = self.save.coins.saturating_add(15);
+                            cal_extra_coins = 15;
                             self.external_sparkle_timer = 2.6;
                             self.set_toast(format!(
                                 "Focus Block! +1* +15C +{} {}",
@@ -2018,10 +2502,66 @@ impl GameState {
                             bonus_coins, fmat_qty, fmat_name
                         ));
                     }
+
+                    // Build cozy Break Session Haul summary card (pure recap — zero extra bonus!)
+                    let total_session_coins = self
+                        .session_tracker
+                        .coins_earned
+                        .saturating_add(bonus_coins)
+                        .saturating_add(cal_extra_coins);
+                    let total_session_mats = self
+                        .session_tracker
+                        .materials_dropped
+                        .saturating_add(fmat_qty);
+                    let haul = SessionHaulSummary {
+                        focus_minutes: completed_minutes,
+                        fish_caught: self.session_tracker.fish_caught,
+                        new_species: self.session_tracker.new_species,
+                        coins_earned: total_session_coins,
+                        materials_dropped: total_session_mats,
+                        best_sprite_id: self.session_tracker.best_sprite_id.clone(),
+                        best_fish_name: self.session_tracker.best_fish_name.clone(),
+                        best_grade: self.session_tracker.best_grade,
+                        best_weight_g: self.session_tracker.best_weight_g,
+                        dismissed: false,
+                    };
+                    let s = crate::core::i18n::strings(self.locale);
+                    let notch_title = format!("{}m {}", haul.focus_minutes, s.haul_title_suffix);
+                    let notch_sub = if haul.new_species > 0 {
+                        format!(
+                            "{} {}, {} {}, +{}C",
+                            haul.fish_caught,
+                            s.haul_fish_lbl,
+                            haul.new_species,
+                            s.haul_new_short,
+                            haul.coins_earned
+                        )
+                    } else {
+                        format!(
+                            "{} {}, +{}C",
+                            haul.fish_caught, s.haul_fish_lbl, haul.coins_earned
+                        )
+                    };
+                    self.dock.show_catch_toast(
+                        haul.best_sprite_id
+                            .clone()
+                            .unwrap_or_else(|| "decor_coffee".to_string()),
+                        notch_title,
+                        notch_sub,
+                        "Rare".to_string(),
+                        haul.best_grade.max(2),
+                        false,
+                    );
+                    self.session_haul = Some(haul);
+                    self.session_tracker.reset();
+
+                    self.push_sfx(SfxEvent::FocusComplete);
                     self.save.updated_at = Utc::now().timestamp();
                     self.dirty_save = true;
                 }
                 TimerEvent::BreakCompleted => {
+                    self.session_haul = None;
+                    self.push_sfx(SfxEvent::BreakComplete);
                     self.set_toast("Break done! Ready to focus");
                 }
             }
@@ -2043,6 +2583,7 @@ impl GameState {
             if self.frenzy_cooldown <= 0.0 {
                 self.frenzy_timer = if self.timer.fast_demo { 20.0 } else { 35.0 };
                 self.external_sparkle_timer = 1.6;
+                self.push_sfx(SfxEvent::FrenzyStart);
                 self.set_toast("RIVER FRENZY! 1.5x Spd +15% Luck");
             }
         }
@@ -2097,6 +2638,8 @@ impl GameState {
         let tod = TimeOfDay::from_setting(&self.save.settings.time_mode, now.hour());
 
         let active_biome_id = self.active_biome().id();
+        let was_casting = matches!(self.fishing.phase, FishingPhase::Casting);
+        let was_reeling = matches!(self.fishing.phase, FishingPhase::Reeling);
         let outcome = self.fishing.tick(
             dt,
             active_fishing,
@@ -2113,6 +2656,11 @@ impl GameState {
             self.timer.fast_demo,
             &mut self.rng,
         );
+        if !was_casting && matches!(self.fishing.phase, FishingPhase::Casting) {
+            self.push_sfx(SfxEvent::Cast);
+        } else if !was_reeling && matches!(self.fishing.phase, FishingPhase::Reeling) {
+            self.push_sfx(SfxEvent::Bite);
+        }
         if let Some(caught) = outcome {
             self.handle_catch(caught);
         }

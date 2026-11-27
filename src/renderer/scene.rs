@@ -860,16 +860,17 @@ pub fn render_diorama(
     if rod_behind {
         fb.blit_sprite(rod_sheet, rod_frame, char_x, char_y, Some(tod));
     }
-    fb.blit_sprite(char_sheet, char_frame, char_x, char_y, Some(tod));
-    draw_angler_hat_overlay(
+    let appearance = state.angler_appearance();
+    crate::renderer::wardrobe::render_angler_paperdoll(
         fb,
         assets,
-        &state.save.equipped_hat,
+        &appearance,
         &state.fishing.phase,
         char_frame,
         char_x,
         char_y,
-        tod,
+        1,
+        Some(tod),
     );
     if !rod_behind {
         fb.blit_sprite(rod_sheet, rod_frame, char_x, char_y, Some(tod));
@@ -1411,6 +1412,100 @@ pub fn render_diorama(
         fb.fill_rect(bar_x + 1, bar_y + 1, fill_w.min(inner_w), 2, fill_col);
     }
 
+    // Compact Cozy Break Session Haul Card in Peek Mode (180x90) — strictly hard binary alpha!
+    if allow_peek_toolbar && state.ui_mode == UiMode::Minimized {
+        if let Some(haul) = state.active_session_haul() {
+            let s = crate::core::i18n::strings(state.locale);
+            let cx = ox + 8;
+            let cy = oy + 18;
+            let cw = 164;
+            let ch = 62;
+
+            fb.fill_rect(cx, cy, cw, ch, palette::CREAM_PAPER);
+            fb.stroke_rect(cx, cy, cw, ch, palette::INK_PLUM);
+            fb.stroke_rect(cx + 1, cy + 1, cw - 2, ch - 2, palette::AMBER_GOLD);
+
+            // Header bar (h=13)
+            fb.fill_rect(cx + 2, cy + 2, cw - 4, 13, palette::OAK_WARM);
+            fb.fill_rect(cx + 2, cy + 15, cw - 4, 1, palette::INK_PLUM);
+            let title = format!("{}m {}", haul.focus_minutes, s.haul_title_suffix);
+            font::draw_text_clipped(fb, cx + 6, cy + 5, cw - 24, &title, palette::HONEY_GLOW);
+
+            // Tiny [x] dismiss button
+            let xbx = cx + cw - 14;
+            let xby = cy + 3;
+            fb.fill_rect(xbx, xby, 11, 11, palette::TERRACOTTA);
+            fb.stroke_rect(xbx, xby, 11, 11, palette::INK_PLUM);
+            font::draw_text(fb, xbx + 3, xby + 2, "x", palette::CREAM_PAPER);
+            hits.push(HitRect::new(xbx, xby, 11, 11, UiAction::DismissSessionHaul));
+
+            // Left 18x18 showcase icon (best catch or coffee mug)
+            let ix = cx + 5;
+            let iy = cy + 19;
+            fb.fill_rect(ix, iy, 18, 18, palette::PARCHMENT_MID);
+            fb.stroke_rect(ix, iy, 18, 18, palette::CEDAR_BASE);
+            let sp_id = haul.best_sprite_id.as_deref().unwrap_or("decor_coffee");
+            let sheet = assets.get(sp_id);
+            let sx = ix + (18 - sheet.frame_width as i32) / 2;
+            let sy = iy + (18 - sheet.frame_height as i32) / 2;
+            fb.blit_sprite(sheet, 0, sx, sy, None);
+
+            // Right summary lines
+            let line1 = if haul.new_species > 0 {
+                format!(
+                    "{} {}, {} {}, +{}C",
+                    haul.fish_caught,
+                    s.haul_fish_lbl,
+                    haul.new_species,
+                    s.haul_new_short,
+                    haul.coins_earned
+                )
+            } else {
+                format!(
+                    "{} {}, +{}C",
+                    haul.fish_caught, s.haul_fish_lbl, haul.coins_earned
+                )
+            };
+            font::draw_text_clipped(fb, cx + 27, cy + 20, cw - 32, &line1, palette::INK_PLUM);
+
+            let line2 = if let Some(best_name) = &haul.best_fish_name {
+                let stars = match haul.best_grade {
+                    3 => "***",
+                    2 => "**",
+                    _ => "*",
+                };
+                format!("{} {} {}", s.haul_best_lbl, best_name, stars)
+            } else {
+                s.haul_quiet_msg.to_string()
+            };
+            font::draw_text_clipped(fb, cx + 27, cy + 31, cw - 32, &line2, palette::BARK_DARK);
+
+            // Bottom break relax line + [NICE!/SIP!] dismiss button
+            font::draw_text_clipped(
+                fb,
+                cx + 6,
+                cy + 47,
+                cw - 52,
+                s.haul_break_short,
+                palette::PINE_BASE,
+            );
+            let okx = cx + cw - 44;
+            let oky = cy + 44;
+            fb.fill_rect(okx, oky, 39, 13, palette::SAGE_LEAF);
+            fb.stroke_rect(okx, oky, 39, 13, palette::INK_PLUM);
+            let okw = font::measure_text(s.haul_ok_btn);
+            font::draw_text_clipped(
+                fb,
+                okx + ((39 - okw) / 2).max(2),
+                oky + 3,
+                35,
+                s.haul_ok_btn,
+                palette::INK_PLUM,
+            );
+            hits.push(HitRect::new(okx, oky, 39, 13, UiAction::DismissSessionHaul));
+        }
+    }
+
     // Peek Mode micro-toolbar on mouse hover in Minimized 180x90 mode
     if allow_peek_toolbar && state.ui_mode == UiMode::Minimized && state.hovered {
         let icons = assets.get("ui_icons");
@@ -1418,7 +1513,7 @@ pub fn render_diorama(
         let s = crate::core::i18n::strings(state.locale);
 
         let clock_w = font::measure_text(&clock);
-        let clock_x = ox + 128 - clock_w - 3;
+        let clock_x = ox + 112 - clock_w - 3;
         font::draw_text_outlined(
             fb,
             clock_x,
@@ -1427,6 +1522,27 @@ pub fn render_diorama(
             palette::CREAM_PAPER,
             palette::INK_PLUM,
         );
+
+        let aud_x = ox + 114;
+        let aud_y = oy + 2;
+        let aud_on = state.save.settings.sound_enabled && !state.meeting_stealth_active;
+        let aud_hov = state.hovered_action == Some(UiAction::ToggleSound);
+        let aud_bg = if aud_on {
+            palette::SAGE_LEAF
+        } else {
+            palette::CEDAR_BASE
+        };
+        fb.fill_rect(aud_x, aud_y, 14, 14, aud_bg);
+        fb.stroke_rect(
+            aud_x,
+            aud_y,
+            14,
+            14,
+            if aud_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+        );
+        let aud_icon = if aud_on { 11 } else { 12 };
+        fb.blit_sprite(icons, aud_icon, aud_x + 1, aud_y + 1, None);
+        hits.push(HitRect::new(aud_x, aud_y, 14, 14, UiAction::ToggleSound));
 
         let pin_x = ox + 130;
         let pin_y = oy + 2;
@@ -1478,9 +1594,17 @@ pub fn render_diorama(
         fb.blit_sprite(icons, 2, ex_x + 1, ex_y + 1, None);
         hits.push(HitRect::new(ex_x, ex_y, 14, 14, UiAction::ToggleExpand));
 
-        // 150ms hover tooltip bubble for the 3 primary display buttons (Pin / Focus / Maximize)
+        // 150ms hover tooltip bubble for the 4 primary Peek toolbar buttons (Audio / Pin / Focus / Maximize)
         if state.hovered_action_timer >= 0.15 {
             let tip_info: Option<(&str, i32)> = match state.hovered_action {
+                Some(UiAction::ToggleSound) => Some((
+                    if state.save.settings.sound_enabled {
+                        s.tip_audio_mute
+                    } else {
+                        s.tip_audio_unmute
+                    },
+                    aud_x + 7,
+                )),
                 Some(UiAction::ToggleNotchAutoHide) => {
                     Some((if pinned { s.tip_unpin } else { s.tip_pin }, pin_x + 7))
                 }
@@ -1584,40 +1708,6 @@ fn render_river_bend_shimmer(
     }
 }
 
-/// Phase 4C: Renders a custom crafted Angler hat (16x16) seamlessly aligned over the
-/// Angler's head across all 5 animation states (`Waiting`, `BreakCoffee`, `Casting`,
-/// `Reeling`, `Caught`). Skips when `hat_straw` (default bucket hat) is active since
-/// it is already baked into `char_angler_*`.
-#[allow(clippy::too_many_arguments)]
-pub fn draw_angler_hat_overlay(
-    fb: &mut Framebuffer,
-    assets: &AssetBank,
-    equipped_hat: &str,
-    phase: &FishingPhase,
-    char_frame: usize,
-    char_x: i32,
-    char_y: i32,
-    tod: TimeOfDay,
-) {
-    if equipped_hat.is_empty() || equipped_hat == "hat_straw" || equipped_hat == "none" {
-        return;
-    }
-    let f = char_frame % 4;
-    let (body_dx, head_y_off) = match phase {
-        FishingPhase::Waiting | FishingPhase::BreakCoffee => [(0, 0), (0, 0), (0, 1), (0, 0)][f],
-        FishingPhase::Casting => [(1, 0), (0, -1), (-1, 0), (0, 0)][f],
-        FishingPhase::Reeling => [(1, 0), (2, -1), (1, 0), (2, 0)][f],
-        FishingPhase::Caught { .. } => [(0, 0), (0, -2), (0, -1), (0, 0)][f],
-    };
-    let sheet = assets.get(equipped_hat);
-    fb.blit_sprite(
-        sheet,
-        0,
-        char_x + 8 + body_dx,
-        char_y + 3 + head_y_off,
-        Some(tod),
-    );
-}
 
 /// Phase 4C: Renders either the classic 8x8 wooden bobber or a crafted 12x12 custom
 /// bobber (`bobber_duck`, `bobber_lotus`, `bobber_lantern`) in both the Main Diorama

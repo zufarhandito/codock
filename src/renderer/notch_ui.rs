@@ -1298,16 +1298,17 @@ fn render_bottom_taskbar_promenade(
     if rod_behind {
         fb.blit_sprite(rod_sheet, rod_frame, ax, ay, Some(tod));
     }
-    fb.blit_sprite(char_sheet, char_frame, ax, ay, Some(tod));
-    scene::draw_angler_hat_overlay(
+    let appearance = state.angler_appearance();
+    crate::renderer::wardrobe::render_angler_paperdoll(
         fb,
         assets,
-        &state.save.equipped_hat,
+        &appearance,
         &state.fishing.phase,
         char_frame,
         ax,
         ay,
-        tod,
+        1,
+        Some(tod),
     );
     if !rod_behind {
         fb.blit_sprite(rod_sheet, rod_frame, ax, ay, Some(tod));

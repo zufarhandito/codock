@@ -1103,6 +1103,36 @@ def make_ui_icons() -> Canvas:
             "...KKKKKK...",
             "............",
         ],
+        # [11] Audio ON (warm speaker cone + glowing golden/cream sound waves)
+        [
+            "............",
+            ".....KK.....",
+            "....KPK.H...",
+            "..KKPPK..H..",
+            ".KPPPPK.H.H.",
+            ".KPPPPK.A.H.",
+            ".KPPPPK.H.H.",
+            "..KKppK..H..",
+            "....KpK.H...",
+            ".....KK.....",
+            "............",
+            "............",
+        ],
+        # [12] Audio OFF / Muted (muted speaker cone + warm coral-red X)
+        [
+            "............",
+            ".....KK.....",
+            "....KpK.....",
+            "..KKppK.f.f.",
+            ".KppppK..f..",
+            ".KppppK.f.f.",
+            ".KppppK.....",
+            "..KKppK.....",
+            "....KpK.....",
+            ".....KK.....",
+            "............",
+            "............",
+        ],
     ]
     frames: List[Canvas] = []
     for g in grids:

@@ -515,6 +515,85 @@ pub const CRAFT_RECIPES: &[CraftRecipeDef] = &[
             gear_id: "decor_windchime",
         },
     },
+    // --- Feature 16 Craftable Angler Wardrobe Outfits ---
+    CraftRecipeDef {
+        id: "rcp_outer_raincoat",
+        category: CraftCategory::Style,
+        sprite_id: "outer_raincoat",
+        name_en: "Rain Slicker",
+        name_id: "Jas Hujan Emas",
+        desc_en: "Bright amber raincoat built for drizzle!",
+        desc_id: "Jas hujan kuning emas anti gerimis!",
+        ingredients: &[("mat_river_moss", 2), ("mat_glow_pebble", 2)],
+        output: CraftOutput::Gear {
+            gear_id: "outer_raincoat",
+        },
+    },
+    CraftRecipeDef {
+        id: "rcp_outer_haori",
+        category: CraftCategory::Style,
+        sprite_id: "outer_haori",
+        name_en: "Bamboo Haori",
+        name_id: "Haori Bambu",
+        desc_en: "Pine & sage robe jacket with cream trim.",
+        desc_id: "Jaket haori hijau bambu berlis krem.",
+        ingredients: &[("mat_driftwood", 3), ("mat_river_pearl", 1)],
+        output: CraftOutput::Gear {
+            gear_id: "outer_haori",
+        },
+    },
+    CraftRecipeDef {
+        id: "rcp_shirt_navy",
+        category: CraftCategory::Style,
+        sprite_id: "shirt_navy",
+        name_en: "Night Flannel",
+        name_id: "Flanel Malam",
+        desc_en: "Deep river-navy flannel for starlit focus.",
+        desc_id: "Flanel biru gelap hangat buat malam.",
+        ingredients: &[("mat_glow_pebble", 2), ("mat_river_moss", 1)],
+        output: CraftOutput::Gear {
+            gear_id: "shirt_navy",
+        },
+    },
+    CraftRecipeDef {
+        id: "rcp_scarf_pearl",
+        category: CraftCategory::Style,
+        sprite_id: "scarf_pearl",
+        name_en: "Pearl Ribbon",
+        name_id: "Pita Mutiara",
+        desc_en: "Flowing cream ribbon with pearl clasp.",
+        desc_id: "Pita krem lembut berhias mutiara.",
+        ingredients: &[("mat_river_pearl", 1), ("mat_driftwood", 2)],
+        output: CraftOutput::Gear {
+            gear_id: "scarf_pearl",
+        },
+    },
+    CraftRecipeDef {
+        id: "rcp_pants_slate",
+        category: CraftCategory::Style,
+        sprite_id: "pants_slate",
+        name_en: "Night Slacks",
+        name_id: "Celana Malam",
+        desc_en: "Sleek deep-slate twilight trousers.",
+        desc_id: "Celana gelap rapi untuk suasana malam.",
+        ingredients: &[("mat_glow_pebble", 2), ("mat_driftwood", 2)],
+        output: CraftOutput::Gear {
+            gear_id: "pants_slate",
+        },
+    },
+    CraftRecipeDef {
+        id: "rcp_boots_moss",
+        category: CraftCategory::Style,
+        sprite_id: "boots_moss",
+        name_en: "Swamp Wellies",
+        name_id: "Boots Rawa",
+        desc_en: "Deep pine-green muddy bank boots.",
+        desc_id: "Boots hijau lumut kuat di tepi sungai.",
+        ingredients: &[("mat_river_moss", 2), ("mat_driftwood", 1)],
+        output: CraftOutput::Gear {
+            gear_id: "boots_moss",
+        },
+    },
 ];
 
 pub fn find_material(id: &str) -> Option<&'static MaterialDef> {

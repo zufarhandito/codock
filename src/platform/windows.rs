@@ -1,6 +1,7 @@
 #![cfg(windows)]
 
 use crate::assets::AssetBank;
+use crate::audio::AudioHandle;
 use crate::core::dock::{
     bottom_deck_hover_rect, compute_dock_ratio, compute_window_pos_for_edge, detect_drop_edge,
     DockEdge, SnapSlide, WorkArea,
@@ -8,7 +9,8 @@ use crate::core::dock::{
 use crate::core::state::{GameState, UiMode};
 use crate::platform::tray::{
     TrayHandle, IDM_QUIT, IDM_RESET_POS, IDM_SCALE_1X, IDM_SCALE_2X, IDM_SCALE_3X,
-    IDM_TOGGLE_EXPAND, IDM_TOGGLE_FOCUS, IDM_TOGGLE_HIDE, IDM_TOGGLE_NOTCH, WM_TRAY_ICON,
+    IDM_TOGGLE_AUDIO, IDM_TOGGLE_EXPAND, IDM_TOGGLE_FOCUS, IDM_TOGGLE_HIDE, IDM_TOGGLE_NOTCH,
+    WM_TRAY_ICON,
 };
 use crate::renderer::almanac_ui::{
     self, AlmanacAction, AlmanacHitRect, AlmanacModal, AlmanacState, AlmanacView, ALMANAC_H,
@@ -177,6 +179,7 @@ struct AppRuntime {
     assets: AssetBank,
     save_path: PathBuf,
     sync: SyncHandle,
+    audio: AudioHandle,
     fb: Framebuffer,
     scaled_bgra: Vec<u8>,
     dib: DibSurface,
@@ -195,6 +198,13 @@ struct AppRuntime {
 }
 
 impl AppRuntime {
+    fn sync_audio(&mut self) {
+        self.audio.update(self.state.audio_snapshot());
+        for ev in self.state.take_pending_sfx() {
+            self.audio.play_sfx(ev);
+        }
+    }
+
     fn sync_promenade_width(&mut self) {
         let work = work_area();
         self.state
@@ -714,6 +724,7 @@ impl AppRuntime {
             if let Some(open_new_event) = open_almanac_mode {
                 self.open_almanac(open_new_event);
             }
+            self.sync_audio();
             self.sync_adaptive_timer();
             self.render_and_present();
             self.flush_save(false);
@@ -966,6 +977,7 @@ unsafe extern "system" fn wnd_proc(
 
             let _ = app.drain_sync_events();
             app.state.tick(dt);
+            app.sync_audio();
             app.render_and_present();
             if app.almanac.is_some() {
                 app.render_and_present_almanac();
@@ -1091,6 +1103,7 @@ unsafe extern "system" fn wnd_proc(
                 app.state.locale,
                 app.state.save.settings.scale,
                 app.state.save.settings.notch_auto_hide,
+                app.state.save.settings.sound_enabled,
             );
             0
         }
@@ -1133,6 +1146,7 @@ unsafe extern "system" fn wnd_proc(
                     app.state.locale,
                     app.state.save.settings.scale,
                     app.state.save.settings.notch_auto_hide,
+                    app.state.save.settings.sound_enabled,
                 );
             } else if event == WM_LBUTTONDBLCLK || event == WM_LBUTTONUP {
                 if app.state.hidden_to_tray {
@@ -1158,6 +1172,9 @@ unsafe extern "system" fn wnd_proc(
                 IDM_TOGGLE_NOTCH => {
                     app.state.toggle_notch_auto_hide();
                 }
+                IDM_TOGGLE_AUDIO => {
+                    app.state.toggle_sound();
+                }
                 IDM_TOGGLE_HIDE => {
                     app.toggle_hide_to_tray();
                     return 0;
@@ -1173,6 +1190,7 @@ unsafe extern "system" fn wnd_proc(
                 }
                 _ => {}
             }
+            app.sync_audio();
             app.sync_adaptive_timer();
             app.render_and_present();
             app.flush_save(false);
@@ -1280,6 +1298,7 @@ pub fn run_windows_app(
         }
 
         let tray = TrayHandle::add(hwnd, assets.get("fish_carp"));
+        let audio = AudioHandle::spawn(state.audio_snapshot());
 
         let mut runtime = Box::new(AppRuntime {
             hinstance,
@@ -1288,6 +1307,7 @@ pub fn run_windows_app(
             assets,
             save_path,
             sync,
+            audio,
             fb: Framebuffer::new(init_lw, init_lh),
             scaled_bgra: Vec::new(),
             dib: DibSurface::new(),

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assets;
+mod audio;
 mod core;
 mod platform;
 mod renderer;
@@ -92,6 +93,9 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
 
     // Start preview captures from a clean deterministic state so local save.json never shifts previews
     state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
+    state.save.settings.sound_enabled = true;
+    state.save.settings.ambient_volume = 65;
+    state.save.settings.sfx_volume = 75;
     state.save.basket.clear();
     state.save.materials.clear();
     state.save.rod_level = 2;
@@ -282,7 +286,7 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_focus_2x.png"));
 
-    // 3. Expanded Tab 2 — Phase 4A/4B/4C: BAG (Fish + Gear), CRAFT (Tackle Bench), SHOP, ORDERS
+    // 3. Expanded BAG & SHOP — 5-Pillar Redesign: BAG (Fish / Gear / Craft) & SHOP (Store / Orders)
     state.save.coins = 420;
     state.save.bait_counts.insert("bait_moss".to_string(), 3);
     state.save.bait_counts.insert("bait_firefly".to_string(), 2);
@@ -296,42 +300,43 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
         state.save.daily_orders[2].progress = state.save.daily_orders[2].target;
         state.save.daily_orders[2].claimed = true; // DONE!
     }
-    state.active_tab = ActiveTab::BasketMarket;
+    state.active_tab = ActiveTab::Bag;
 
-    // 3a. Phase 4A — RPG Visual Grid Bag (FISH view with locked 3* Spirit Koi selected!)
-    state.market_sub_view = core::state::MarketSubView::Bag;
-    state.bag_filter = core::state::BagFilter::Fish;
+    // 3a. BAG -> FISH view (with locked 3* Spirit Koi selected!)
+    state.bag_sub_view = core::state::BagSubView::Fish;
     state.selected_basket_idx = 2; // Locked 3* Spirit Koi!
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_bag_2x.png"));
 
-    // 3b. Phase 4A/4C — RPG Bag (GEAR view showing Hats, Bobbers, Charms, Dock Decor + E badges)
-    state.bag_filter = core::state::BagFilter::Gear;
+    // 3b. BAG -> GEAR view (direct level-2 access to Hats, Bobbers, Charms, Dock Decor!)
+    state.bag_sub_view = core::state::BagSubView::Gear;
     state.selected_gear_idx = 2; // Bamboo Caping!
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_bag_gear_2x.png"));
-    state.bag_filter = core::state::BagFilter::Fish;
 
-    // 3c. Phase 4B — Tackle Bench Crafting UI (STYLE tab showing craftable/owned cosmetics)
-    state.market_sub_view = core::state::MarketSubView::Craft;
+    // 3c. BAG -> CRAFT view (Tackle Bench STYLE recipes)
+    state.bag_sub_view = core::state::BagSubView::Craft;
     state.craft_filter = core::crafting::CraftCategory::Style;
     state.selected_recipe_idx = 0; // Raincoat Hood (ready to craft!)
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_craft_2x.png"));
+    state.bag_sub_view = core::state::BagSubView::Fish;
 
-    // 3d. Full-width Shop sub-view (all 4 baits + Rod/Boat/Basket)
-    state.market_sub_view = core::state::MarketSubView::Shop;
+    // 3d. SHOP -> STORE view (all 4 baits + Rod/Boat/Basket)
+    state.active_tab = ActiveTab::Shop;
+    state.shop_sub_view = core::state::ShopSubView::Store;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_market_2x.png"));
 
-    // 3e. Full-width Daily Fishing Orders sub-view
-    state.market_sub_view = core::state::MarketSubView::Orders;
+    // 3e. SHOP -> ORDERS view (Daily Fishing Orders)
+    state.shop_sub_view = core::state::ShopSubView::Orders;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_orders_2x.png"));
-    state.market_sub_view = core::state::MarketSubView::Bag;
+    state.shop_sub_view = core::state::ShopSubView::Store;
 
-    // 4. Expanded Tab 3 (Fishpedia Page 1 & Page 2 + Settings with Weather)
-    state.active_tab = ActiveTab::LogSettings;
+    // 4. WORLD -> Full-Width FISHPEDIA Page 1 & Page 2 + Career Stats Strip
+    state.active_tab = ActiveTab::World;
+    state.world_sub_view = core::state::WorldSubView::Fishpedia;
     state.save.stats.frog_blessings = 2;
     state.log_page = 0;
     ui::render_app(&mut fb, assets, state, &mut hits);
@@ -341,14 +346,22 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_log_p2_2x.png"));
     state.log_page = 0;
+    state.world_sub_view = core::state::WorldSubView::Spots;
 
-    // 5. Phase 2A — Tab 4 Profile (Guest / Logged-Out)
+    // 4b. SETUP -> GENERAL (Spacious 2-Column Display & Window + Cozy Audio Studio!)
+    state.active_tab = ActiveTab::Setup;
+    state.setup_sub_view = core::state::SetupSubView::General;
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_tab_setup_general_2x.png"));
+
+    // 5. SETUP -> ACCOUNT (Guest / Logged-Out)
     state.sync_ui.mock_mode = true;
-    state.active_tab = ActiveTab::Profile;
+    state.active_tab = ActiveTab::Setup;
+    state.setup_sub_view = core::state::SetupSubView::Account;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_profile_guest_2x.png"));
 
-    // 6. Phase 2A — Seed Mock Google Connected state for Profile, Compact Agenda & Google Tasks previews
+    // 6. Seed Mock Google Connected state for SETUP -> ACCOUNT, Compact Agenda & Google Tasks previews
     let mock = sync::mock::MockGoogleBackend::new();
     let avatar_rgba = sync::profile::generate_mock_angler_avatar_24x24();
     state.sync_ui.account = Some(sync::GoogleAccountView {
@@ -366,11 +379,12 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.sync_ui.google_tasks = mock.tasks;
     state.sync_ui.selected_task_list_id = Some("mock_list_primary".to_string());
 
-    state.active_tab = ActiveTab::Profile;
+    state.active_tab = ActiveTab::Setup;
+    state.setup_sub_view = core::state::SetupSubView::Account;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_profile_connected_2x.png"));
 
-    // 7. Phase 2A — Compact Agenda inside Tab 1
+    // 7. Compact Agenda inside FOCUS tab
     state.active_tab = ActiveTab::FocusTasks;
     state.focus_sub_view = FocusSubView::Agenda;
     ui::render_app(&mut fb, assets, state, &mut hits);
@@ -626,9 +640,10 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut bmg_fb, assets, state, &mut bmg_hits);
     save_fb_png_2x(&bmg_fb, &preview_dir.join("rust_bamboo_gorge_night_2x.png"));
 
-    // 11c. Expanded WORLD Map Tab (360x240) with Bamboo Mist Gorge live diorama
+    // 11c. Expanded WORLD -> SPOTS Tab (360x240) with Bamboo Mist Gorge selected
     state.ui_mode = UiMode::Expanded;
     state.active_tab = ActiveTab::World;
+    state.world_sub_view = core::state::WorldSubView::Spots;
     state.save.settings.time_mode = "day".to_string();
     state.save.settings.weather_mode = "sunny".to_string();
     state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
@@ -637,9 +652,10 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut world_fb, assets, state, &mut bmg_hits);
     save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_2x.png"));
 
-    // 11d. Expanded LOG Tab filtered to Bamboo Mist Gorge
+    // 11d. Expanded WORLD -> Full-Width FISHPEDIA filtered to Bamboo Mist Gorge
     state.save.active_biome = core::biome::BiomeId::BambooMistGorge.id().to_string();
-    state.active_tab = ActiveTab::LogSettings;
+    state.active_tab = ActiveTab::World;
+    state.world_sub_view = core::state::WorldSubView::Fishpedia;
     state.log_biome_filter = core::biome::BiomeId::BambooMistGorge;
     state.log_page = 0;
     ui::render_app(&mut world_fb, assets, state, &mut bmg_hits);
@@ -729,9 +745,10 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut cc_fb, assets, state, &mut cc_hits);
     save_fb_png_2x(&cc_fb, &preview_dir.join("rust_coral_cove_night_2x.png"));
 
-    // 12d. Expanded WORLD Map Tab (360x240) with 3 biome cards & Coral Cove live diorama
+    // 12d. Expanded WORLD -> SPOTS Tab (360x240) with 3 biome cards & Coral Cove selected
     state.ui_mode = UiMode::Expanded;
     state.active_tab = ActiveTab::World;
+    state.world_sub_view = core::state::WorldSubView::Spots;
     state.save.settings.time_mode = "day".to_string();
     state.save.settings.weather_mode = "sunny".to_string();
     state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
@@ -739,9 +756,10 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut world_fb, assets, state, &mut cc_hits);
     save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_coral_2x.png"));
 
-    // 12e. Expanded LOG Tab filtered to Coral Cove (3 biome filter pills)
+    // 12e. Expanded WORLD -> Full-Width FISHPEDIA filtered to Coral Cove (3 biome filter pills)
     state.save.active_biome = core::biome::BiomeId::CoralCove.id().to_string();
-    state.active_tab = ActiveTab::LogSettings;
+    state.active_tab = ActiveTab::World;
+    state.world_sub_view = core::state::WorldSubView::Fishpedia;
     state.log_biome_filter = core::biome::BiomeId::CoralCove;
     state.log_page = 0;
     ui::render_app(&mut world_fb, assets, state, &mut cc_hits);
@@ -798,6 +816,95 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     blit_fb(&mut csheet, &tmp_fb, 10, 98);
 
     save_fb_png_2x(&csheet, &preview_dir.join("rust_coral_notch_2x.png"));
+
+    // 13. Feature 15: Break Session Haul Card (Expanded 360x240 + Peek 180x90)
+    state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.save.settings.dock_edge = core::dock::DockEdge::Floating;
+    state.save.settings.notch_auto_hide = false;
+    state.timer.phase = core::timer::TimerPhase::Break;
+    state.timer.running = true;
+    state.timer.remaining_secs = 295.0;
+    state.fishing.phase = core::fishing::FishingPhase::BreakCoffee;
+    state.session_haul = Some(core::state::SessionHaulSummary {
+        focus_minutes: 25,
+        fish_caught: 4,
+        new_species: 1,
+        coins_earned: 30,
+        materials_dropped: 2,
+        best_sprite_id: Some("fish_golden_carp".to_string()),
+        best_fish_name: Some("Golden Carp".to_string()),
+        best_grade: 3,
+        best_weight_g: 1420,
+        dismissed: false,
+    });
+    state.ui_mode = UiMode::Expanded;
+    state.active_tab = ActiveTab::FocusTasks;
+    ui::render_app(&mut world_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_session_haul_expanded_2x.png"));
+
+    state.ui_mode = UiMode::Minimized;
+    state.hovered = false;
+    ui::render_app(&mut cc_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&cc_fb, &preview_dir.join("rust_session_haul_peek_2x.png"));
+    state.session_haul = None;
+
+    // 14. Feature 16 — Modular Paper-Doll Wardrobe Studio & Live Try-On Outfit Boutique!
+    let prev_app = state.angler_appearance();
+    for id in [
+        "hat_cap",
+        "hat_sunhat",
+        "shirt_sailor",
+        "shirt_sage",
+        "outer_vest",
+        "outer_haori",
+        "outer_raincoat",
+        "scarf_amber",
+        "pants_cargo",
+        "pants_shorts",
+        "boots_rain",
+        "boots_sandal",
+    ] {
+        if !state.save.unlocked_gear.iter().any(|x| x == id) {
+            state.save.unlocked_gear.push(id.to_string());
+        }
+    }
+    state.save.equipped_skin = "skin_sand".to_string();
+    state.save.equipped_hair = "hair_honey".to_string();
+    state.save.equipped_hat = "hat_cap".to_string();
+    state.save.equipped_shirt = "shirt_sailor".to_string();
+    state.save.equipped_outer = "outer_vest".to_string();
+    state.save.equipped_scarf = "scarf_amber".to_string();
+    state.save.equipped_pants = "pants_cargo".to_string();
+    state.save.equipped_boots = "boots_rain".to_string();
+    state.save.coins = 250;
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    state.ui_mode = UiMode::Expanded;
+    state.active_tab = ActiveTab::Bag;
+    state.bag_sub_view = core::state::BagSubView::Gear;
+    state.wardrobe_tab = core::state::WardrobeTab::Slot(core::wardrobe::WardrobeSlot::Outer);
+    state.wardrobe_pose = 0;
+    ui::render_app(&mut world_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_wardrobe_studio_2x.png"));
+
+    // Outfit Boutique Live Try-On (previewing a summer/coastal garment!)
+    state.active_tab = ActiveTab::Shop;
+    state.shop_sub_view = core::state::ShopSubView::Outfit;
+    state.outfit_filter = core::wardrobe::OutfitFilter::All;
+    state.outfit_selected_idx = 1; // Sun Straw Hat live try-on
+    state.outfit_scroll = 0;
+    ui::render_app(&mut world_fb, assets, state, &mut cc_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_outfit_boutique_2x.png"));
+
+    state.save.equipped_skin = prev_app.skin;
+    state.save.equipped_hair = prev_app.hair;
+    state.save.equipped_hat = prev_app.hat;
+    state.save.equipped_shirt = prev_app.shirt;
+    state.save.equipped_outer = prev_app.outer;
+    state.save.equipped_scarf = prev_app.scarf;
+    state.save.equipped_pants = prev_app.pants;
+    state.save.equipped_boots = prev_app.boots;
 }
 
 #[cfg(test)]
@@ -863,6 +970,7 @@ mod tests {
         assert_eq!(timer.phase, TimerPhase::Break);
         assert!(events.contains(&TimerEvent::FocusSessionCompleted {
             bonus_coins: cfg.session_completion_bonus_coins,
+            completed_minutes: 1,
             linked_event_id: None,
         }));
 
@@ -946,8 +1054,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            122,
-            "All 122 modular sprites (62 base + 18 Phase 4 + 13 Phase 5 + 13 modular nature + 16 Coral Cove assets) must load"
+            124,
+            "All 124 modular sprites (62 base + 18 Phase 4 + 13 Phase 5 + 13 modular nature + 16 Coral Cove + 2 Wardrobe hats) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -2002,7 +2110,7 @@ mod tests {
     fn test_phase4_custom_diorama_and_rpg_ui_preserve_hard_alpha() {
         use crate::core::crafting::CraftCategory;
         use crate::core::dock::DockEdge;
-        use crate::core::state::{BagFilter, MarketSubView};
+        use crate::core::state::{BagSubView, ShopSubView};
 
         let root = resolve_resource_root();
         let bank = AssetBank::load_from_root(&root);
@@ -2043,32 +2151,37 @@ mod tests {
             assert!(chunk[3] == 0 || chunk[3] == 255);
         }
 
-        // 3. Expanded RPG Bag (Fish / Mats / Gear), Craft (Bait / Charm / Style), Shop & Orders
+        // 3. Expanded 5-Pillar BAG (Fish / Mats / Gear / Craft) & SHOP (Store / Orders)
         state.ui_mode = UiMode::Expanded;
-        state.active_tab = ActiveTab::BasketMarket;
+        state.active_tab = ActiveTab::Bag;
         for sub in [
-            MarketSubView::Bag,
-            MarketSubView::Craft,
-            MarketSubView::Shop,
-            MarketSubView::Orders,
+            BagSubView::Fish,
+            BagSubView::Mats,
+            BagSubView::Gear,
+            BagSubView::Craft,
         ] {
-            state.market_sub_view = sub;
+            state.bag_sub_view = sub;
             ui::render_app(&mut fb, &bank, &state, &mut hits);
+            assert!(!hits.is_empty());
             for chunk in fb.pixels.chunks_exact(4) {
                 assert!(chunk[3] == 0 || chunk[3] == 255);
             }
         }
-        state.market_sub_view = MarketSubView::Bag;
-        for flt in [BagFilter::Fish, BagFilter::Mats, BagFilter::Gear] {
-            state.bag_filter = flt;
-            ui::render_app(&mut fb, &bank, &state, &mut hits);
-            assert!(!hits.is_empty());
-        }
-        state.market_sub_view = MarketSubView::Craft;
+        state.bag_sub_view = BagSubView::Craft;
         for cat in [CraftCategory::Bait, CraftCategory::Charm, CraftCategory::Style] {
             state.craft_filter = cat;
             ui::render_app(&mut fb, &bank, &state, &mut hits);
             assert!(!hits.is_empty());
+        }
+
+        state.active_tab = ActiveTab::Shop;
+        for sub in [ShopSubView::Store, ShopSubView::Orders] {
+            state.shop_sub_view = sub;
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            assert!(!hits.is_empty());
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
         }
     }
 
@@ -2233,8 +2346,9 @@ mod tests {
             assert!(chunk[3] == 0 || chunk[3] == 255);
         }
 
-        // 2. LOG tab with biome filter pills -> exposes SetLogBiome & hard alpha
-        state.active_tab = ActiveTab::LogSettings;
+        // 2. WORLD -> Fishpedia sub-view with biome filter pills -> exposes SetLogBiome & hard alpha
+        state.active_tab = ActiveTab::World;
+        state.world_sub_view = core::state::WorldSubView::Fishpedia;
         state.log_biome_filter = BiomeId::BambooMistGorge;
         ui::render_app(&mut fb, &bank, &state, &mut hits);
         assert!(
@@ -2243,7 +2357,7 @@ mod tests {
                 && hits
                     .iter()
                     .any(|h| h.action == UiAction::SetLogBiome(BiomeId::BambooMistGorge)),
-            "LOG tab must expose both per-biome Fishpedia filter pills"
+            "WORLD -> Fishpedia must expose per-biome filter pills"
         );
 
         // 3. Bamboo Mist Gorge Main Diorama (Day, Night, Mid-Transition Wipe) & Smart Notch Edges
@@ -2387,8 +2501,9 @@ mod tests {
             assert!(chunk[3] == 0 || chunk[3] == 255);
         }
 
-        // 3. LOG tab exposes all 3 biome filter pills (RIVER / BAMBOO / CORAL)
-        state.active_tab = ActiveTab::LogSettings;
+        // 3. WORLD -> Fishpedia exposes all 3 biome filter pills (RIVER / BAMBOO / CORAL)
+        state.active_tab = ActiveTab::World;
+        state.world_sub_view = core::state::WorldSubView::Fishpedia;
         state.log_biome_filter = BiomeId::CoralCove;
         ui::render_app(&mut fb, &bank, &state, &mut hits);
         assert!(hits.iter().any(|h| h.action == UiAction::SetLogBiome(BiomeId::CozyRiverbank)));
@@ -2459,6 +2574,497 @@ mod tests {
             state.save.settings.dock_edge = edge;
             ui::render_app(&mut fb, &bank, &state, &mut hits);
             for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+    }
+
+    #[test]
+    fn test_procedural_audio_engine_biomes_sfx_and_stealth_mute() {
+        use crate::audio::{AudioSnapshot, CozySynth, SfxEvent};
+        use crate::core::biome::BiomeId;
+        use crate::core::state::{TimeOfDay, WeatherKind};
+
+        let mut snap = AudioSnapshot {
+            enabled: true,
+            muted_by_stealth: false,
+            biome: BiomeId::CozyRiverbank,
+            weather: WeatherKind::Sunny,
+            time_of_day: TimeOfDay::Day,
+            ambient_volume: 0.70,
+            sfx_volume: 0.80,
+            is_frenzy: false,
+        };
+        let mut synth = CozySynth::new(snap);
+        let mut buf = vec![0i16; 4096 * 2];
+
+        // 1. Verify all 3 biomes + CozyRain + Night render smooth non-silent stereo PCM without clipping
+        for (biome, weather, tod) in [
+            (BiomeId::CozyRiverbank, WeatherKind::Sunny, TimeOfDay::Day),
+            (BiomeId::CozyRiverbank, WeatherKind::CozyRain, TimeOfDay::Night),
+            (BiomeId::BambooMistGorge, WeatherKind::Misty, TimeOfDay::Morning),
+            (BiomeId::CoralCove, WeatherKind::Breezy, TimeOfDay::Evening),
+        ] {
+            snap.biome = biome;
+            snap.weather = weather;
+            snap.time_of_day = tod;
+            synth.update_snapshot(snap);
+
+            let mut energy: f64 = 0.0;
+            let mut peak: i32 = 0;
+            for _ in 0..8 {
+                synth.render_i16(&mut buf);
+                for &s in &buf {
+                    let v = (s as i32).abs();
+                    peak = peak.max(v);
+                    energy += (s as f64) * (s as f64);
+                }
+            }
+            let rms = (energy / (buf.len() as f64 * 8.0)).sqrt();
+            assert!(
+                rms > 40.0,
+                "Expected audible ambient soundscape for {:?}/{:?}, got RMS={rms:.2}",
+                biome,
+                weather
+            );
+            assert!(
+                peak <= 32_767,
+                "Soft limiter must prevent hard clipping, got peak={peak}"
+            );
+            assert!(!synth.is_effectively_silent());
+        }
+
+        // 2. Verify polyphonic SFX synthesis renders audible transients even with ambient muted (0%)
+        snap.ambient_volume = 0.0;
+        snap.sfx_volume = 0.85;
+        synth.update_snapshot(snap);
+        for _ in 0..16 {
+            synth.render_i16(&mut buf);
+        }
+        for ev in [
+            SfxEvent::Cast,
+            SfxEvent::Bite,
+            SfxEvent::Catch {
+                stars: 3,
+                is_rare: true,
+            },
+            SfxEvent::FrogRibbit,
+            SfxEvent::FocusComplete,
+            SfxEvent::BreakComplete,
+            SfxEvent::FrenzyStart,
+            SfxEvent::SailWhoosh,
+            SfxEvent::CoinClink,
+        ] {
+            synth.trigger_sfx(ev);
+            synth.render_i16(&mut buf);
+            let peak = buf.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0);
+            assert!(
+                peak > 150,
+                "Expected audible transient for SFX {:?}, got peak={peak}",
+                ev
+            );
+        }
+
+        // 3. Verify Meeting Stealth auto-mute smoothly fades to silence (0% CPU idle gate)
+        snap.ambient_volume = 0.70;
+        snap.muted_by_stealth = true;
+        synth.update_snapshot(snap);
+        for _ in 0..30 {
+            synth.render_i16(&mut buf);
+        }
+        assert!(
+            synth.is_effectively_silent(),
+            "Synth must reach silence after Meeting Stealth fade-out"
+        );
+        let tail_peak = buf.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0);
+        assert!(
+            tail_peak <= 2,
+            "Muted stealth tail must be silent, got peak={tail_peak}"
+        );
+
+        // 4. Verify manual Audio OFF also fades to silence cleanly
+        snap.muted_by_stealth = false;
+        snap.enabled = true;
+        synth.update_snapshot(snap);
+        for _ in 0..10 {
+            synth.render_i16(&mut buf);
+        }
+        assert!(!synth.is_effectively_silent());
+        snap.enabled = false;
+        synth.update_snapshot(snap);
+        for _ in 0..30 {
+            synth.render_i16(&mut buf);
+        }
+        assert!(synth.is_effectively_silent());
+    }
+
+    #[test]
+    fn test_audio_settings_backward_compat_ui_and_triggers() {
+        use crate::audio::SfxEvent;
+        use crate::core::biome::BiomeId;
+        use crate::core::state::SettingsData;
+        use crate::renderer::ui::UiAction;
+
+        // 1. Legacy save.json without ambient_volume / sfx_volume deserializes with cozy defaults (65 / 75)
+        let legacy_json = r#"{"always_on_top":true,"scale":2,"sound_enabled":false,"time_mode":"auto","focus_minutes":25,"break_minutes":5}"#;
+        let parsed: SettingsData = serde_json::from_str(legacy_json).expect("legacy settings json");
+        assert!(!parsed.sound_enabled);
+        assert_eq!(parsed.ambient_volume, 65);
+        assert_eq!(parsed.sfx_volume, 75);
+
+        // 2. State helpers, volume cycles, and SFX triggers
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let cfg = GameConfig::load(&root);
+        let bank = AssetBank::load_from_root(&root);
+        let mut state = GameState::new(cfg, crate::core::state::SaveData::default(), true, Locale::En);
+        assert!(state.save.settings.sound_enabled);
+        assert_eq!(state.save.settings.ambient_volume, 65);
+        assert_eq!(state.save.settings.sfx_volume, 75);
+
+        state.toggle_sound();
+        assert!(!state.save.settings.sound_enabled);
+        assert!(!state.audio_snapshot().enabled);
+        state.toggle_sound();
+        assert!(state.save.settings.sound_enabled);
+        assert!(state.audio_snapshot().enabled);
+
+        let before_amb = state.save.settings.ambient_volume;
+        state.cycle_ambient_volume();
+        assert_ne!(state.save.settings.ambient_volume, before_amb);
+
+        let _ = state.take_pending_sfx();
+        state.cycle_sfx_volume();
+        assert!(state.take_pending_sfx().contains(&SfxEvent::CoinClink));
+
+        state.save.unlocked_biomes.push(BiomeId::BambooMistGorge.id().to_string());
+        assert!(state.sail_to_biome(BiomeId::BambooMistGorge));
+        assert!(state.take_pending_sfx().contains(&SfxEvent::SailWhoosh));
+
+        // 3. Peek Toolbar exposes 1-click speaker button & LOG Settings exposes Audio/AMB/SFX controls with strict binary alpha
+        let mut mini_fb = Framebuffer::new(180, 90);
+        let mut hits = Vec::new();
+        state.ui_mode = UiMode::Minimized;
+        state.hovered = true;
+        ui::render_app(&mut mini_fb, &bank, &state, &mut hits);
+        assert!(
+            hits.iter().any(|h| h.action == UiAction::ToggleSound),
+            "Peek Toolbar must expose 1-click ToggleSound speaker button"
+        );
+        for chunk in mini_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        let mut exp_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::Setup;
+        state.setup_sub_view = core::state::SetupSubView::General;
+        ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::ToggleSound));
+        assert!(hits.iter().any(|h| h.action == UiAction::CycleAmbientVolume));
+        assert!(hits.iter().any(|h| h.action == UiAction::CycleSfxVolume));
+        assert!(hits.iter().any(|h| h.action == UiAction::TestAudioChime));
+        for chunk in exp_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+    }
+
+    #[test]
+    fn test_feature14_five_pillar_navigation_and_hard_alpha() {
+        use crate::audio::SfxEvent;
+        use crate::core::biome::BiomeId;
+        use crate::core::state::{
+            ActiveTab, BagSubView, FocusSubView, SetupSubView, ShopSubView, WorldSubView,
+        };
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.ui_mode = UiMode::Expanded;
+
+        let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+
+        // 1. Top bar always exposes all 5 pillars + Quick Mute Speaker + Minimize + Companion OpenBaitShop
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for tab in [
+            ActiveTab::FocusTasks,
+            ActiveTab::World,
+            ActiveTab::Bag,
+            ActiveTab::Shop,
+            ActiveTab::Setup,
+        ] {
+            assert!(
+                hits.iter().any(|h| h.action == UiAction::SelectTab(tab)),
+                "Top bar must expose 5-pillar tab {tab:?}"
+            );
+        }
+        assert!(hits.iter().any(|h| h.action == UiAction::ToggleSound));
+        assert!(hits.iter().any(|h| h.action == UiAction::ToggleExpand));
+        assert!(hits.iter().any(|h| h.action == UiAction::OpenBaitShop));
+
+        // 2. Cross-tab shortcuts: OpenBiomeDex, OpenBaitShop, OpenAccountSetup, TestAudioChime
+        apply_ui_action(&mut state, UiAction::OpenBiomeDex(BiomeId::CoralCove));
+        assert_eq!(state.active_tab, ActiveTab::World);
+        assert_eq!(state.world_sub_view, WorldSubView::Fishpedia);
+        assert_eq!(state.log_biome_filter, BiomeId::CoralCove);
+
+        apply_ui_action(&mut state, UiAction::OpenBaitShop);
+        assert_eq!(state.active_tab, ActiveTab::Shop);
+        assert_eq!(state.shop_sub_view, ShopSubView::Store);
+
+        apply_ui_action(&mut state, UiAction::OpenAccountSetup);
+        assert_eq!(state.active_tab, ActiveTab::Setup);
+        assert_eq!(state.setup_sub_view, SetupSubView::Account);
+
+        let _ = state.take_pending_sfx();
+        apply_ui_action(&mut state, UiAction::TestAudioChime);
+        assert!(
+            state
+                .take_pending_sfx()
+                .iter()
+                .any(|e| matches!(e, SfxEvent::Catch { .. })),
+            "TestAudioChime must emit an audible chime SFX when sound is enabled"
+        );
+
+        // 3. Render every single tab & sub-view and verify strict binary window alpha (0 or 255)
+        let views: Vec<(ActiveTab, Box<dyn Fn(&mut GameState)>)> = vec![
+            (ActiveTab::FocusTasks, Box::new(|s| s.focus_sub_view = FocusSubView::Tasks)),
+            (ActiveTab::FocusTasks, Box::new(|s| s.focus_sub_view = FocusSubView::Agenda)),
+            (ActiveTab::World, Box::new(|s| s.world_sub_view = WorldSubView::Spots)),
+            (ActiveTab::World, Box::new(|s| s.world_sub_view = WorldSubView::Fishpedia)),
+            (ActiveTab::Bag, Box::new(|s| s.bag_sub_view = BagSubView::Fish)),
+            (ActiveTab::Bag, Box::new(|s| s.bag_sub_view = BagSubView::Mats)),
+            (ActiveTab::Bag, Box::new(|s| s.bag_sub_view = BagSubView::Gear)),
+            (ActiveTab::Bag, Box::new(|s| s.bag_sub_view = BagSubView::Craft)),
+            (ActiveTab::Shop, Box::new(|s| s.shop_sub_view = ShopSubView::Store)),
+            (ActiveTab::Shop, Box::new(|s| s.shop_sub_view = ShopSubView::Orders)),
+            (ActiveTab::Setup, Box::new(|s| s.setup_sub_view = SetupSubView::General)),
+            (ActiveTab::Setup, Box::new(|s| s.setup_sub_view = SetupSubView::Account)),
+        ];
+        for (tab, prep) in views {
+            state.active_tab = tab;
+            prep(&mut state);
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(
+                    chunk[3] == 0 || chunk[3] == 255,
+                    "5-pillar view {tab:?} produced non-binary alpha {}",
+                    chunk[3]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_session_haul_card_break_summary_no_extra_bonus_and_hard_alpha() {
+        use crate::core::fishing::CatchOutcome;
+        use crate::core::state::{ActiveTab, BagSubView};
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let completion_bonus = cfg.session_completion_bonus_coins;
+        let mut save = SaveData::default();
+        save.coins = 100;
+        let mut state = GameState::new(cfg, save, true, Locale::Id);
+
+        // Start a Focus session (fast_demo = 60s focus -> 1m)
+        state.toggle_focus();
+        assert!(state.timer.is_actively_focusing());
+        assert!(state.active_session_haul().is_none());
+
+        // Land 2 catches during Focus (1st new species, 2nd repeat with quick-hook +5C)
+        state.handle_catch(CatchOutcome {
+            item_id: "fish_loach".to_string(),
+            sprite_id: "fish_loach".to_string(),
+            weight_g: 180,
+            rarity: "Common".to_string(),
+            used_star_bait: false,
+            grade: 1,
+            perfect_hook: false,
+            bonus_coins: 0,
+            bonus_star_bait: false,
+        });
+        state.handle_catch(CatchOutcome {
+            item_id: "fish_golden_carp".to_string(),
+            sprite_id: "fish_golden_carp".to_string(),
+            weight_g: 9999,
+            rarity: "Rare".to_string(),
+            used_star_bait: false,
+            grade: 3,
+            perfect_hook: true,
+            bonus_coins: 5,
+            bonus_star_bait: false,
+        });
+
+        let coins_before_complete = state.save.coins;
+        assert_eq!(coins_before_complete, 105);
+
+        // Complete the Focus session -> transitions to Break & spawns Session Haul Card
+        for _ in 0..125 {
+            state.tick(0.5);
+            if state.timer.is_on_break() {
+                break;
+            }
+        }
+        assert!(state.timer.is_on_break());
+
+        // Zero extra bonus coins added beyond standard session_completion_bonus_coins!
+        assert_eq!(
+            state.save.coins,
+            coins_before_complete + completion_bonus,
+            "Session Haul Card must not grant any extra bonus coins"
+        );
+
+        let haul = state
+            .active_session_haul()
+            .expect("Session Haul Card must appear automatically upon entering Break")
+            .clone();
+        assert_eq!(haul.focus_minutes, 1);
+        assert!(haul.fish_caught >= 2);
+        assert!(haul.new_species >= 2);
+        assert!(haul.coins_earned >= completion_bonus + 5);
+        assert_eq!(haul.best_sprite_id.as_deref(), Some("fish_golden_carp"));
+        assert_eq!(haul.best_grade, 3);
+
+        // Render both Expanded (360x240) and Peek (180x90) Haul Card -> verify hit buttons & hard binary alpha
+        let mut exp_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+        state.ui_mode = UiMode::Expanded;
+        ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::DismissSessionHaul));
+        assert!(hits.iter().any(|h| h.action == UiAction::OpenHaulBag));
+        for chunk in exp_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        let mut mini_fb = Framebuffer::new(180, 90);
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = core::dock::DockEdge::Floating;
+        state.save.settings.notch_auto_hide = false;
+        ui::render_app(&mut mini_fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::DismissSessionHaul));
+        for chunk in mini_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // OpenHaulBag dismisses the card and jumps straight to BAG -> FISH
+        apply_ui_action(&mut state, UiAction::OpenHaulBag);
+        assert!(state.active_session_haul().is_none());
+        assert_eq!(state.active_tab, ActiveTab::Bag);
+        assert_eq!(state.bag_sub_view, BagSubView::Fish);
+    }
+
+    #[test]
+    fn test_feature16_modular_wardrobe_boutique_craft_and_hard_alpha() {
+        use crate::core::state::{ActiveTab, BagSubView, ShopSubView, WardrobeTab};
+        use crate::core::wardrobe::{OutfitFilter, WardrobeSlot};
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+
+        // 1. Legacy SaveData without wardrobe fields deserializes cleanly to classic defaults
+        let legacy_json = r#"{"version":1,"coins":200,"rod_level":1,"basket_level":1,"boat_level":1,"equipped_bait":"none","bait_counts":{},"basket":[],"collection":{},"tasks":[],"stats":{"total_focus_minutes":0,"completed_sessions":0},"settings":{"scale":2,"sound_enabled":true,"always_on_top":true,"time_mode":"auto","focus_minutes":25,"break_minutes":5}}"#;
+        let legacy_save: SaveData =
+            serde_json::from_str(legacy_json).expect("Legacy save must deserialize with wardrobe defaults");
+        assert_eq!(legacy_save.equipped_skin, "skin_peach");
+        assert_eq!(legacy_save.equipped_hair, "hair_bark");
+        assert_eq!(legacy_save.equipped_shirt, "shirt_terracotta");
+        assert_eq!(legacy_save.equipped_outer, "outer_overalls");
+        assert_eq!(legacy_save.equipped_scarf, "scarf_terracotta");
+        assert_eq!(legacy_save.equipped_pants, "pants_denim");
+        assert_eq!(legacy_save.equipped_boots, "boots_cedar");
+
+        let mut state = GameState::new(cfg, legacy_save, true, Locale::Id);
+        let base_rod_lvl = state.save.rod_level;
+        let base_boat_lvl = state.save.boat_level;
+
+        // 2. All Skin & Hair options + bare head / no outer / no scarf are free from start
+        assert!(state.is_gear_unlocked("skin_oak"));
+        assert!(state.is_gear_unlocked("hair_silver"));
+        assert!(state.is_gear_unlocked("hat_none"));
+        assert!(state.is_gear_unlocked("outer_none"));
+        assert!(state.is_gear_unlocked("scarf_none"));
+
+        assert!(state.equip_or_toggle_gear("skin_oak"));
+        assert!(state.equip_or_toggle_gear("hair_silver"));
+        assert!(state.equip_or_toggle_gear("hat_none"));
+        assert_eq!(state.save.equipped_skin, "skin_oak");
+        assert_eq!(state.save.equipped_hair, "hair_silver");
+        assert_eq!(state.save.equipped_hat, "hat_none");
+
+        // 3. Boutique purchase deducts exact coins, unlocks & equips live, zero stat mutation!
+        assert!(!state.is_gear_unlocked("outer_vest"));
+        let coins_before = state.save.coins;
+        assert!(state.buy_wardrobe_item("outer_vest")); // 120C
+        assert_eq!(state.save.coins, coins_before - 120);
+        assert!(state.is_gear_unlocked("outer_vest"));
+        assert_eq!(state.save.equipped_outer, "outer_vest");
+        // Pure cosmetic guarantee: rod/boat/luck untouched
+        assert_eq!(state.save.rod_level, base_rod_lvl);
+        assert_eq!(state.save.boat_level, base_boat_lvl);
+
+        // Insufficient coins guard (80C left, cardigan costs 145C)
+        assert!(!state.buy_wardrobe_item("outer_cardigan"));
+        assert!(!state.is_gear_unlocked("outer_cardigan"));
+        assert_eq!(state.save.coins, 80);
+
+        // 4. Crafting a wardrobe garment (`rcp_outer_raincoat`) unlocks & auto-equips!
+        state.add_material("mat_river_moss", 2);
+        state.add_material("mat_glow_pebble", 2);
+        assert!(state.craft_recipe("rcp_outer_raincoat"));
+        assert!(state.is_gear_unlocked("outer_raincoat"));
+        assert_eq!(state.save.equipped_outer, "outer_raincoat");
+
+        // 5. Randomize keeps Skin & Hair identity untouched while only picking owned clothes
+        state.randomize_wardrobe();
+        assert_eq!(state.save.equipped_skin, "skin_oak");
+        assert_eq!(state.save.equipped_hair, "hair_silver");
+        assert!(state.is_gear_unlocked(&state.save.equipped_outer));
+        assert!(state.is_gear_unlocked(&state.save.equipped_pants));
+
+        // 6. Render Wardrobe Studio (`BAG -> GEAR`), Boutique Try-On (`SHOP -> OUTFIT`), and Peek Diorama -> strict binary alpha!
+        let mut exp_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::Bag;
+        state.bag_sub_view = BagSubView::Gear;
+        for tab in [
+            WardrobeTab::Slot(WardrobeSlot::Hat),
+            WardrobeTab::Slot(WardrobeSlot::Shirt),
+            WardrobeTab::Slot(WardrobeSlot::Outer),
+            WardrobeTab::Slot(WardrobeSlot::Scarf),
+            WardrobeTab::Slot(WardrobeSlot::Pants),
+            WardrobeTab::Slot(WardrobeSlot::Boots),
+            WardrobeTab::Slot(WardrobeSlot::Skin),
+            WardrobeTab::Slot(WardrobeSlot::Hair),
+            WardrobeTab::Gear,
+        ] {
+            apply_ui_action(&mut state, UiAction::SetWardrobeTab(tab));
+            ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+            for chunk in exp_fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+
+        // Open Outfit Boutique via shortcut action & render all 4 filters
+        apply_ui_action(&mut state, UiAction::OpenOutfitBoutique);
+        assert_eq!(state.active_tab, ActiveTab::Shop);
+        assert_eq!(state.shop_sub_view, ShopSubView::Outfit);
+        for flt in [
+            OutfitFilter::All,
+            OutfitFilter::Hat,
+            OutfitFilter::Top,
+            OutfitFilter::Bottom,
+        ] {
+            apply_ui_action(&mut state, UiAction::SetOutfitFilter(flt));
+            ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+            for chunk in exp_fb.pixels.chunks_exact(4) {
                 assert!(chunk[3] == 0 || chunk[3] == 255);
             }
         }

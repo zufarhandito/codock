@@ -17,6 +17,7 @@ pub enum TimerPhase {
 pub enum TimerEvent {
     FocusSessionCompleted {
         bonus_coins: u32,
+        completed_minutes: u32,
         linked_event_id: Option<String>,
     },
     BreakCompleted,
@@ -208,6 +209,7 @@ impl FocusTimer {
                     match self.phase {
                         TimerPhase::Focus => {
                             let finished_event_id = self.linked_event_id.take();
+                            let completed_minutes = ((self.session_focus_secs / 60.0).round() as u32).max(1);
                             self.linked_event_title = None;
                             self.custom_duration_secs = None;
                             self.phase = TimerPhase::Break;
@@ -215,6 +217,7 @@ impl FocusTimer {
                             self.reset_phase_duration(cfg);
                             events.push(TimerEvent::FocusSessionCompleted {
                                 bonus_coins: cfg.session_completion_bonus_coins,
+                                completed_minutes,
                                 linked_event_id: finished_event_id,
                             });
                         }

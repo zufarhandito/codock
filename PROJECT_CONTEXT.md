@@ -1,8 +1,8 @@
 # Codock — Complete Project Context & AI Agent Handoff Document
 
-> **Last Updated:** 2026-11-26  
+> **Last Updated:** 2026-11-27  
 > **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
-> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, **Feature 10: Phase 4 (RPG Grid Bag + Lock, Tackle Bench Crafting, Live Custom Diorama Cosmetics)**, and **Feature 11: Phase 5 (Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge)**, and **Feature 12: Phase 6 (Biome 3: Coral Cove / *Teluk Karang*)** are all **complete, tested (33/33 pass, 0 warnings), and visually QA'd**.
+> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, **Feature 10: Phase 4 (RPG Grid Bag + Lock, Tackle Bench Crafting, Live Custom Diorama Cosmetics)**, **Feature 11: Phase 5 (Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge)**, **Feature 12: Phase 6 (Biome 3: Coral Cove / *Teluk Karang*)**, **Feature 13: Pure-Rust Procedural Cozy Audio Engine**, **Feature 14: Menu UX Overhaul & 5-Pillar Re-Categorization (`FOCUS | WORLD | BAG | SHOP | SETUP`)**, **Feature 15: Cozy Break Session Haul Card**, and **Feature 16: Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique** are all **complete, tested (38/38 pass, 0 warnings), and visually QA'd**.
 
 ---
 
@@ -11,11 +11,11 @@
 **Codock** is an ultra-lightweight, **16-bit cozy pixel-art desktop taskbar idle fishing & productivity companion** built in pure **Rust** (Windows-first).
 
 - Docks magnetically to **any screen edge** (**Top Lush Organic Biome Strip**, **Bottom Full-Taskbar Transparent Promenade** with autonomous hopping Si Kodock + overgrown Mini-Dock Grove, **Left / Right Slim Living Bookmark Tabs**) or floats freely anywhere on screen. Hovering the docked Notch (or Mini-Dock Grove on Bottom) smoothly reveals (`64 FPS` zero-realloc stage) the organic `180×90` multi-biome diorama (`Peek Mode`, default 2x = `360×180` screen px) with **pixel-accurate click-through** over transparent sky pixels, while live **Catch Toasts** and clickable **`!`** Quick-Hook bite alerts animate right on the collapsed edge.
-- Expands on click into a compact wooden 9-slice companion dashboard (`Expanded Mode`: `360×240` logical px) with 5 tabs (`FOCUS`, `WORLD`, `MARKET`, `LOG`, `USER`): Pomodoro focus timer, local + Google Tasks, Google Calendar Agenda, Multi-Biome World Map (`Cozy Riverbank`, `Bamboo Mist Gorge`, and `Coral Cove`), RPG `6×3` Grid Bag (Fish/Materials/Gear + Trophy Lock), Tackle Bench Crafting, Full-Width Shop & Daily Orders, Per-Biome Fishpedia, Settings, Profile/Cloud Sync, and an optional standalone **Angler's Almanac** compact calendar window (`460×340` logical px).
+- Expands on click into a compact wooden 9-slice companion dashboard (`Expanded Mode`: `360×240` logical px) with 5 flat 2-level pillars (`FOCUS`, `WORLD`, `BAG`, `SHOP`, `SETUP`) + top-bar 1-click Quick-Mute Speaker: Pomodoro focus timer + Break Session Haul Card, local + Google Tasks, Google Calendar Agenda, Multi-Biome World Map (`Cozy Riverbank`, `Bamboo Mist Gorge`, `Coral Cove`) + full-width `2×3` Fishpedia, flat RPG `6×3` Grid Bag (`FISH | MATS | GEAR (Paper-Doll Wardrobe Studio) | CRAFT` + Trophy Lock), dedicated Shop & Boutique (`STORE | OUTFIT | ORDERS` with live Try-On), unified `SETUP` (`GENERAL` 2-col Display & Cozy Audio Studio + `ACCOUNT` Google Sync), and an optional standalone **Angler's Almanac** compact calendar window (`460×340` logical px).
 - **Design Philosophy ("Stress-Free Cozy Productivity"):**
-  - Fishing progresses automatically while focusing; **no punish mechanics, no fish escaping on missed clicks, no item durability, no stressful grinding, 0% Pay-to-Win across biomes**.
+  - Fishing progresses automatically while focusing; **no punish mechanics, no fish escaping on missed clicks, no item durability, no stressful grinding, 0% Pay-to-Win across biomes & 100% stat-free cosmetics**.
   - Active interactions (Quick-Hook `!`, Clickable Si Kodock frog, Manual Break Cast) are **100% optional bonuses**.
-  - **Meeting Stealth Auto-Pause:** Pauses active timers cleanly during live calendar meetings when enabled.
+  - **Meeting Stealth Auto-Pause & Auto-Mute:** Pauses active timers and smoothly mutes procedural audio cleanly during live calendar meetings when enabled.
 
 ### Measured Production Footprint (`target/release/codock.exe`)
 | Metric | Current Value | Target Ceiling |
@@ -23,8 +23,8 @@
 | Release Binary Size | **~3.3 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
 | Live Private Memory | **~3.6 MB** | `< 40 MB` |
 | Live Working Set RAM | **~15 MB** | `< 40 MB` |
-| Unit Tests | **33 passed, 0 failed** (`0.31s`) | 100% pass, 0 warnings |
-| Pixel Art Assets | **122 / 122 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
+| Unit Tests | **38 passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
+| Pixel Art Assets | **124 / 124 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
 
 ---
 
@@ -38,7 +38,7 @@ Any AI agent continuing work on Codock **MUST** uphold these rules unless the us
 3. **Hard Binary Window Alpha (`0` or `255` ONLY):** Every pixel in the final window framebuffer MUST have alpha `0` (click-through sky/outside) or `255` (solid interactive pixel). Translucent effects inside the diorama (like the 4-plane mist) are blended strictly onto opaque pixels (`dst_alpha == 255`) so window alpha stays strictly binary.
 4. **Zero Compiler Warnings:** Keep `cargo test` and `cargo build --release` warning-free.
 5. **Backward-Compatible Saves:** New fields in `SaveData`, `SettingsData`, or `GameConfig` MUST use `#[serde(default)]` so existing user saves load seamlessly without data loss.
-6. **Audio Currently Disabled (MVP):** `sound_enabled` defaults to `false` (`Audio: OFF (MVP)` in Settings). Do not add audio dependencies unless requested.
+6. **Zero-Crate Procedural Audio (`src/audio/`):** Pure-Rust stereo 44.1 kHz DSP synthesis (`synth.rs`) + native `winmm.dll` (`waveOut*`, `mod.rs`) with zero third-party audio files and zero extra Cargo crates; closes audio device at **0% CPU** when `Audio = OFF` or Meeting Stealth is active.
 7. **Never Modify `D:\projects\bpdf`:** The local Rust + MSVC toolchain resides in `D:\projects\bpdf\.tools` — treat that directory as strictly **READ-ONLY**.
 
 ### Art Direction Constraints
@@ -112,27 +112,31 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 
 | File | Lines | Responsibility |
 |---|---:|---|
-| `src/main.rs` | 1,820 | Entry point, CLI flags, `dump_rust_ui_previews` headless PNG exporter, and all **28 automated unit tests** |
+| `src/main.rs` | 3,073 | Entry point, CLI flags, `dump_rust_ui_previews` headless PNG exporter, and all **38 automated unit tests** |
 | `src/assets/mod.rs` | 134 | `AssetBank` manifest loader with fallback handling |
 | `src/assets/sprite.rs` | 115 | Lossless PNG RGBA decoder (`SpriteSheet`) and frame pixel accessors |
+| `src/audio/mod.rs` | 343 | Zero-dependency Windows `winmm.dll` triple-buffered background audio streamer (`AudioHandle`, 0% CPU idle sleep when muted/stealth) |
+| `src/audio/synth.rs` | 1,111 | Pure-Rust stereo 44.1 kHz procedural DSP cozy soundscape & 24-voice polyphonic SFX synthesizer (`CozySynth`, `AudioSnapshot`, `SfxEvent`) |
 | `src/core/config.rs` | 238 | Deserialization of `data/game_config.json` (`FishItemDef`, `RodUpgradeDef`, `BoatUpgradeDef`, `BasketUpgradeDef`, 4 bait configs) + lookup helpers |
-| `src/core/crafting.rs` | 624 | Phase 4B+4C catalog: 5 passive additive materials, 14 Gear items (3 passive Charms, 4 Hats, 4 Bobbers, 3 Dock Decor), 15 one-click Tackle Bench recipes, and catch/focus material drop rolls |
+| `src/core/crafting.rs` | 730 | Phase 4B+4C + Feature 16 catalog: 5 passive additive materials, Gear items (3 passive Charms, Hats, Bobbers, Dock Decor), 21 one-click Tackle Bench recipes (incl. 6 craftable `Style` outfits), and catch/focus material drop rolls |
+| `src/core/wardrobe.rs` | 310 | Feature 16 modular Angler wardrobe catalog: 8 slots (`Skin`, `Hair`, `Hat`, `Shirt`, `Outer`, `Scarf`, `Pants`, `Boots`), 44 stat-free cosmetic items (`Starter`, `Shop`, `Craft`), `AnglerAppearance` with live Boutique `with_preview` |
 | `src/core/dock.rs` | 640 | Magnetic Multi-Edge Smart Notch & Dock engine (`DockEdge`, `WorkArea`, `SnapSlide`, `NotchCatchToast`, `TaskbarFrogState` parabolic full-width taskbar frog AI, `DockState`, Deck-only hover rect, hover intent/leave grace, live morph, Top-Right caption safety margin) |
 | `src/core/fishing.rs` | 458 | `FishingMachine` state machine (`BreakCoffee` / `Casting` / `Waiting` / `Reeling` / `Caught`), `WeatherKind` (`Sunny`, `Breezy`, `CozyRain`, `Misty`), Trophy Grade (`1★`/`2★`/`3★`), weighted species RNG by TimeOfDay + Weather + Bait + Luck, Quick-Hook & Manual Break Cast |
 | `src/core/economy.rs` | 325 | Deterministic daily featured fish (+30% price), Trophy grade sell multipliers (`1.0x`/`1.25x`/`1.60x`), deterministic **3 Daily Fishing Orders** generator/tracker/claimer, lock-safe basket selling & gear purchase logic |
 | `src/core/timer.rs` | 233 | Focus timer (`Pomodoro 25/5`, `Deep Work 50/10`, `Custom`), pause/resume, completion rewards |
-| `src/core/state.rs` | 2,055 | Central `GameState`, `SaveData` schema (incl. Phase 4 `materials`, `unlocked_gear`, equipped Charm/Hat/Bobber/Decor, `BasketItem::locked`), `SettingsData`, `DockState`, `WildlifeState`, `River Frenzy`, crafting/equip/lock logic, charm passives |
-| `src/core/i18n.rs` | 360 | Bilingual localization (`Locale::En` & `Locale::Id`, auto-detected from OS) |
+| `src/core/state.rs` | 2,360 | Central `GameState`, `SaveData` schema (incl. Phase 4 `materials`, `unlocked_gear`, Feature 16 `equipped_skin`..`equipped_boots`), `SettingsData`, `DockState`, `WildlifeState`, `River Frenzy`, crafting/wardrobe/boutique/equip/lock logic, charm passives |
+| `src/core/i18n.rs` | 420 | Bilingual localization (`Locale::En` & `Locale::Id`, auto-detected from OS) |
 | `src/core/sync_trait.rs` | 87 | Sync command/event bridge types shared between UI thread and background sync worker |
 | `src/storage/mod.rs` | 61 | Atomic JSON save/load (`save.json`) with `.tmp` rename and path resolution |
 | `src/renderer/mod.rs` | 470 | CPU `Framebuffer`, `blit_sprite`, `blit_sprite_2x`, `blit_sprite_flipped`, `blit_9slice`, `TimeOfDay` palette LUT, **`blit_sprite_aerial_haze`**, **`blit_mist_translucent`** (4-tier SNES color-math fog preserving hard binary alpha), nearest-neighbor BGRA premultiplied scaler |
 | `src/renderer/palette.rs` | 33 | Exact 24 `Cozy Riverbank 24` RGBA constants |
 | `src/renderer/font.rs` | 162 | Crisp custom 5×7 bitmap pixel font renderer with clipping & outlines |
+| `src/renderer/wardrobe.rs` | 680 | Pure-Rust stack-allocated (`0` heap allocs) `32×32` Paper-Doll Angler compositor (`render_angler_paperdoll`: 8 slots, 5 phases × 4 frames, 7 arm sleeve poses, bare-head hair, shorts/sandals skin, 1px `Ink Plum` outline, `TimeOfDay` tint, `1×`/`2×`/`3×` scaling) + `draw_wardrobe_icon` (`16×16` & `2×` crisp garment icons) |
 | `src/renderer/coral_cove.rs` | 530 | Modular Biome 3 Coral Cove renderer: sunlit turquoise-to-navy ocean depth canyon, receding foggy reef walls, animated Manta Ray, multi-layer left & right coral reefs, swaying kelp, swimming reef fish, pulsing bioluminescent Reef Squid, scuttling Red Reef Crab, pearl clam, bubbles, cliffside palm & Night bioluminescent/lantern glow |
-| `src/renderer/notch_ui.rs` | 1,260 | Multi-biome 3-side Smart Notch renderer (`cozy_riverbank`, `bamboo_mist_gorge`, `coral_cove` themes; Top Lush Organic Overhanging Biome Strip, Left/Right Slim `18×60` Living Tabs, Bottom Full-Taskbar Transparent Lush Promenade with hopping Si Kodock, live custom Hat/Bobber/Dock Decor, and overgrown Mini-Dock Grove) |
-| `src/renderer/scene.rs` | 1,240 | Modular `180×90` multi-biome diorama renderer (Cozy Riverbank, Bamboo Mist Gorge V3, Coral Cove seated-on-cliff reef diorama): Sky/Celestials, Layer 1 Mountains/Islet (+ Aerial Haze), 4-Plane Parallax Depth Mist, Boats Lv.1–3 (or cliff perch in Coral Cove), Angler + Live Custom Hat Overlay + Separated Rods Lv.1–5, Line/Custom Bobber/Splash, Dock/Cliff Decor + Lantern, Clickable Si Kodock, Trophy Catch Toast, Peek Toolbar |
-| `src/renderer/ui.rs` | 2,900 | Full `360×240` Expanded Dashboard UI: Top nav tabs (`FOCUS`, `WORLD`, `MARKET`, `LOG`, `USER`), 3-biome `WORLD` map postcards, 4 full-width Market sub-tabs (`BAG`, `CRAFT`, `SHOP`, `ORDERS`), 3-pill per-biome `LOG` Fishpedia (`RIVER`/`BAMBOO`/`CORAL`) + Settings + Stats, Companion Card |
-| `src/renderer/account_ui.rs` | 284 | Tab 4 (`USER`) Profile & Google Account connection, pixelated 24×24 avatar, scope toggles, sync status, Manual Sync, Open Almanac button |
+| `src/renderer/notch_ui.rs` | 1,260 | Multi-biome 3-side Smart Notch renderer (`cozy_riverbank`, `bamboo_mist_gorge`, `coral_cove` themes; Top Lush Organic Overhanging Biome Strip, Left/Right Slim `18×60` Living Tabs, Bottom Full-Taskbar Transparent Lush Promenade with hopping Si Kodock, live custom Paper-Doll Angler/Bobber/Dock Decor, and overgrown Mini-Dock Grove) |
+| `src/renderer/scene.rs` | 1,220 | Modular `180×90` multi-biome diorama renderer (Cozy Riverbank, Bamboo Mist Gorge V3, Coral Cove seated-on-cliff reef diorama): Sky/Celestials, Layer 1 Mountains/Islet (+ Aerial Haze), 4-Plane Parallax Depth Mist, Boats Lv.1–3 (or cliff perch in Coral Cove), Live Paper-Doll Angler + Separated Rods Lv.1–5, Line/Custom Bobber/Splash, Dock/Cliff Decor + Lantern, Clickable Si Kodock, Trophy Catch Toast, Peek Toolbar |
+| `src/renderer/ui.rs` | 3,550 | Full `360×240` Expanded Dashboard UI: Top nav tabs (`FOCUS`, `WORLD`, `BAG`, `SHOP`, `SETUP`), 3-biome `WORLD` map + `2×3` Fishpedia, `BAG` (`FISH`, `MATS`, `GEAR` Paper-Doll Wardrobe Studio, `CRAFT`), `SHOP` (`STORE`, `OUTFIT` Boutique + live Try-On, `ORDERS`), unified `SETUP`, Companion Card |
+| `src/renderer/account_ui.rs` | 284 | Profile & Google Account connection (`SETUP -> ACCOUNT`), pixelated 24×24 avatar, scope toggles, sync status, Manual Sync, Open Almanac button |
 | `src/renderer/almanac_ui.rs` | 2,269 | Standalone `460×340` **Angler's Almanac** compact calendar UI: Month grid, 5-day Week timeline, Day inspector, inline Event Editor, recurring confirmation dialog, calendar visibility toggles |
 | `src/platform/windows.rs` | 1,300 | Win32 layered transparent main window + secondary `AlmanacWindow`, `DibSurface`, pixel-accurate click-through (`WM_NCHITTEST`), full-width Bottom Promenade window sync + Deck-only reveal zone, multi-edge magnetic drag-to-snap + smooth `SnapSlide`, adaptive 64/60/30/15 FPS render loop |
 | `src/platform/tray.rs` | 195 | Windows system tray icon & context menu (Show/Hide, Peek/Expand, Notch Auto-Hide, Open Almanac, Quit) |
@@ -152,10 +156,10 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 - `scripts/art_scenery.py` — 3 boats (`boat_starter_bob`, `boat_cedar_bob`, `boat_lantern_bob`), mountains, riverbank, animated water, wooden dock.
 - `scripts/art_foliage.py` — Animated trees, pines, bushes, bamboo, reeds, mossy rock, sky celestials, clouds, jumping fish, Si Kodock frog, plus **5 reusable mini-biome Notch sprites** (`scenery_mini_pine`, `scenery_hanging_vines`, `prop_mini_rock`, `prop_mini_tuft`, `prop_mini_dock`).
 - `scripts/art_fish_props.py` — 12 Riverbank fish species, 4 baits, bobber, dock lantern, loot bottle, VFX, UI kit (incl. 2-state pixel Pin icons), and **3 reusable atmospheric mist sheets**.
-- `scripts/art_crafting.py` — **18 Phase 4 sprites**: 5 crafting materials, 3 passive Charms, 4 Angler Hats, 3 animated Custom Bobbers, and 3 animated Dock Decor props.
+- `scripts/art_crafting.py` — **20 Phase 4 + Feature 16 sprites**: 5 crafting materials, 3 passive Charms, 6 Angler Hats (`hat_straw`, `hat_frog_hood`, `hat_lotus_crown`, `hat_bamboo_kasa`, `hat_cap`, `hat_sunhat`), 3 animated Custom Bobbers, and 3 animated Dock Decor props.
 - `scripts/art_bamboo_gorge.py` & `scripts/art_nature_modular.py` — **26 Phase 5 sprites**: 8 Bamboo Mist Gorge native species + 18 modular bamboo/karst/grass/stone/waterfall scenery & notch props.
 - `scripts/art_coral_cove.py` — **16 Phase 6 sprites**: 8 Coral Cove marine species (`fish_clownfish`, `fish_blue_tang`, `fish_reef_crab`, `fish_butterflyfish`, `fish_reef_squid`, `fish_seahorse`, `fish_lionfish`, `fish_pearl_manta`) + 8 coastal/reef scenery & notch props (`scenery_coral_islet`, `scenery_coral_bg`, `scenery_palm_tree`, `scenery_mini_palm`, `scenery_coral_bush`, `scenery_coral_cluster`, `prop_beach_lantern`, `prop_coral_mini_dock`).
-- `scripts/generate_assets.py` & `scripts/verify_assets.py` — Batch generator and strict QA validator (**122/122 sprites**).
+- `scripts/generate_assets.py` & `scripts/verify_assets.py` — Batch generator and strict QA validator (**124/124 sprites**).
 
 ---
 
@@ -212,17 +216,45 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 - **Dedicated `WORLD` (`DUNIA`) Tab (`FOCUS | WORLD | MARKET | LOG | USER`):** Scenic biome postcards, `1.0× Coin Parity (0% P2W)` badge, right-hand inspector with 8 native species preview slots, and 1-click `[SAIL HERE]` with `0.55s` misty wipe that **preserves active Pomodoro/Focus timers**.
 - **Biome 2: Bamboo Mist Gorge V3 (`scripts/art_bamboo_gorge.py` + `scripts/art_nature_modular.py` — 25 new sprites, `105/105` total):** 8 native gorge species (*Bamboo Minnow*, *Jade Goby*, *Mist Loach*, *Emerald Perch*, *Gorge Crab*, *Bamboo Eel*, *Cloud Koi*, *Mist Dragonfish*) + **12 reusable modular nature assets** (4f cliff waterfall, deep bamboo thicket, 4f tall swaying bamboo, foreground framing bamboo, 4f diagonal jade whitewater stream, dockless mossy rock headland & left boulder bank, swaying ferns, dense *rimbun* grass & wildflowers, bobbing lily pads, bamboo shoots, 3f Mossy Stone Toro pagoda lantern). Features a **6-layer multi-depth stack with 4-plane depth mist weaving**, emerald-jade spring water glaze, volumetric diagonal god-rays / night silver moonbeams + Stone Toro warm radial glow (`Framebuffer::blend_opaque_pixel` preserving strict binary alpha `0`/`255`), live-themed across `180×90` Main Diorama AND all 3 Smart Notch edges (`BiomeNotchTheme::bamboo_mist_gorge(tod)`), plus per-biome Fishpedia filters (`[RIVER x/12]` | `[BAMBOO x/8]`) in `LOG`.
 
+### Feature 12 — Phase 6: Biome 3 — Coral Cove (*Teluk Karang*)
+- **Underwater Reef Diorama (`src/renderer/coral_cove.rs`):** Sunlit turquoise-to-navy ocean depth canyon with sunlit surface waves, cliffside palm perch, swaying kelp, animated Manta Ray, pulsing bioluminescent Reef Squid, scuttling Red Reef Crab, pearl clam, rising bubbles, strict above-waterline `Misty` sea-fog (`y <= 43`), and Coral Cove Smart Notch theming across all 4 edges (`Top`/`Left`/`Right`/`Bottom Promenade`).
+- **8 Native Marine Species (`122/122` assets):** *Coral Clownfish*, *Reef Blue Tang*, *Red Reef Crab*, *Sunburst Butterflyfish*, *Lantern Reef Squid*, *Golden Seahorse*, *Crown Lionfish*, and *Pearl Manta* with strict `1.0×` anti-P2W economy parity and dedicated `[CORAL]` Fishpedia pill.
+
+### Feature 13 — Pure-Rust Procedural Cozy Audio Engine
+- **Zero-Crate, Zero-Asset Procedural DSP (`src/audio/synth.rs` + `src/audio/mod.rs`):** 100% original stereo 44.1 kHz math-synthesized audio streamed via native Windows `winmm.dll` (`waveOut*` triple-buffered ring). Closes the audio device and parks at **0.00% CPU** whenever `Audio = OFF` or **Meeting Stealth** is active.
+- **Adaptive Soundscapes & Polyphonic Cozy SFX:** Smooth crossfades between *Cozy Riverbank* (babbling stream, droplets, daytime birds, night crickets), *Bamboo Mist Gorge* (cliff waterfall, bamboo wind, zen *shishi-odoshi* knocks), and *Coral Cove* (ocean surf waves, foam, reef bubbles), layered with `CozyRain` / `Breezy` / `Misty` weather and a 24-voice SFX pool (`Cast`, `Bite`, 1–3★ `Catch` kalimba chimes, `FrogRibbit`, `FocusComplete`/`BreakComplete`, `FrenzyStart`, `SailWhoosh`, `CoinClink`) through a soft `tanh` limiter.
+- **1-Click Controls Everywhere:** Plays continuously across Notch, Peek, and Expanded modes when `Audio = ON`, with 1-click Mute/Unmute on **Peek Toolbar** (pixel speaker icon + 150ms tooltip), **Expanded Top Bar** (Quick-Mute Speaker), **`SETUP -> GENERAL` Cozy Audio Studio** (`Sound` + 4-seg `Ambient`/`Effects` meters + `[TEST CHIME]`), and **System Tray** (`Cozy Audio`).
+
+### Feature 14 — Menu UX Overhaul & 5-Pillar Re-Categorization
+- **Flat 5-Pillar Top Navigation (`FOCUS | WORLD | BAG | SHOP | SETUP`) + Quick-Mute Speaker:** Eliminates 3-level nested sub-tabs, adds amber craft/order notification dots + live Google Sync LED on `SETUP`, and places 1-click Mute/Unmute right beside the coin counter.
+- **Cleaner Pillar Architecture:**
+  - `FOCUS`: Zero duplicate clock, Session Summary Pill (`Sess:N  Xm`), bordered cozy empty-task card, tighter dynamic Agenda spacing.
+  - `WORLD`: `SPOTS` (3 biomes + clickable `[DEX >]` & `Dex: X/Y | 3 Spots >`) + full-width `2×3` `FISHPEDIA` (zero fish name truncation) + bottom Career Stats strip.
+  - `BAG`: Flat 2-level `FISH (N) | MATS | GEAR (x/14) | CRAFT *`, clean `Catch Bag` header, untruncated `HOT +30%:` banner.
+  - `SHOP`: Dedicated `STORE | ORDERS (N)` with `Rod X | Boat Y` summary pill.
+  - `SETUP`: Unified `GENERAL` (2-col `DISPLAY & WINDOW` with human-readable `Notch` + `COZY AUDIO` studio with 4-seg meters & `[TEST CHIME]`) + `ACCOUNT` (Google Sync & Cloud Save).
+- **Companion Card Polish:** Readable `Rod X | Boat Y | +Z%` line + clickable Bait row jumping straight to `SHOP -> STORE`.
+
+### Feature 15 — Cozy Break Session Haul Card
+- **Pure Focus Recap on Break (Zero Extra Bonus):** Tracks catches, new species discoveries, best catch `(grade, weight_g)`, materials dropped, and session coins via `SessionHaulTracker` -> automatically surfaces a cozy summary card upon entering `Break` (*e.g.*, `"25m Focus Complete! — 4 Fish, 1 New Species, +30C"` / `"25m Fokus Selesai! — 4 Ikan, 1 Spesies Baru, +30C"`).
+- **Cross-Mode Presentation:** Displays cleanly inside Expanded (`360×240`) with 2× best-catch showcase + `[NICE!]` + `[OPEN BAG]`, as a compact overlay in Peek (`180×90`), and as a live toast on collapsed Smart Notches; dismissible in 1 click or auto-cleared on Break end / new Focus.
+
+### Feature 16 — Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique
+- **8 Independent Pure-Cosmetic Slots (44 Items, 0 Stats):** `Skin` (5 free), `Hair` (5 free), `Hat` (7 incl. removable bare-head hair), `Shirt` (6), `Outer / Vest` (6), `Scarf` (5), `Pants` (5 incl. shorts), and `Boots` (5 incl. sandals) — zero stats, zero P2W, 100% free mix-and-match.
+- **Zero-Allocation Pure-Rust `32×32` Paper-Doll Compositor (`src/renderer/wardrobe.rs`):** Stack-allocated `4 KB` buffer supporting all 5 `FishingPhase` × 4 animation frames, 7 arm sleeve poses, custom hair crowns, skin-showing shorts/sandals, 1px `Ink Plum` outlines, `TimeOfDay` LUT, and live rendering across all 3 Main Diorama biomes, the Bottom Taskbar Promenade, `BAG -> GEAR` Wardrobe Studio (`[POSE]` + `[RND/ACAK]`), and `SHOP -> OUTFIT` Boutique (live `2×` Try-On preview + `ALL | HAT | TOP | BTM` filters).
+- **Mixed Cozy Acquisition:** Free starter defaults, Coin purchases in `SHOP -> OUTFIT` (16 boutique garments), and 6 new Material-craftable garments under `BAG -> CRAFT -> [STYLE]`, backed by 7 `#[serde(default)]` `SaveData` fields for 100% save compatibility.
+
 ---
 
-## 6. Automated Test Suite (31/31 Passing in `src/main.rs`)
+## 6. Automated Test Suite (38/38 Passing in `src/main.rs`)
 
-All 31 unit tests run in `< 0.3s` via `cargo test`:
+All 38 unit tests run in `< 0.7s` via `cargo test`:
 1. `test_focus_timer_transition_and_bonus_coins`
 2. `test_weighted_fishing_rng_and_luck_distribution`
 3. `test_daily_market_deterministic_and_30_percent_bonus`
 4. `test_task_reward_once_and_no_double_farming`
 5. `test_json_save_load_roundtrip`
-6. `test_asset_manifest_and_hard_alpha_hit_test` *(validates 105 sprites, 0 fallbacks, click-through, AND strict binary alpha during 4-plane Misty rendering)*
+6. `test_asset_manifest_and_hard_alpha_hit_test` *(validates 124 sprites, 0 fallbacks, click-through, AND strict binary alpha during 4-plane Misty rendering)*
 7. `test_pkce_s256_vector_and_oauth_state_validation`
 8. `test_granular_consent_scope_parser`
 9. `test_sqlite_outbox_enqueue_flush_and_conflict_handling`
@@ -248,6 +280,13 @@ All 31 unit tests run in `< 0.3s` via `cargo test`:
 29. `test_phase5_biome_economy_parity_and_native_isolation`
 30. `test_phase5_sailing_preserves_focus_timer_and_pluggable_access`
 31. `test_phase5_bamboo_gorge_world_tab_and_notch_hard_alpha`
+32. `test_phase6_coral_cove_economy_parity_and_isolation`
+33. `test_phase6_coral_cove_world_log_and_notch_hard_alpha`
+34. `test_procedural_audio_engine_biomes_sfx_and_stealth_mute`
+35. `test_audio_settings_backward_compat_ui_and_triggers`
+36. `test_feature14_five_pillar_navigation_and_hard_alpha`
+37. `test_session_haul_card_break_summary_no_extra_bonus_and_hard_alpha`
+38. `test_feature16_modular_wardrobe_boutique_craft_and_hard_alpha`
 
 ---
 
@@ -265,7 +304,11 @@ All 31 unit tests run in `< 0.3s` via `cargo test`:
 | `9d4f08c` | Feature 09 (64 FPS & UX) | True 64 FPS zero-realloc slide stage, 2-state pixel Pin icon, and 150ms localized hover tooltips |
 | `35033c3` | Feature 09 (3-Side Redesign) | 3-Side Lush Biome Redesign V2 (`BiomeNotchTheme`, 5 new reusable mini-biome sprites `62/62`, Top Organic Strip, Slim `18×60` Side Tabs, Bottom Full-Taskbar Transparent Promenade + autonomous hopping Si Kodock) |
 | `7f61109` | Feature 10 (Phase 4A+4B+4C) | RPG `6×3` Visual Grid Bag + Trophy Lock, Tackle Bench Crafting (5 passive materials, 15 recipes, 3 Charms), Live Custom Diorama Cosmetics (4 Hats, 4 Bobbers, 3 Dock Decor in Main Diorama & Bottom Promenade), 18 new sprites (`80/80`), 28/28 tests |
-| *(current)* | Feature 11 (Phase 5A+5B) | Multi-Biome Foundation (`BiomeAccess` pluggable policy, 1.0× Anti-P2W Economy Parity), `WORLD` Tab, Per-Biome Fishpedia, Biome 2: **Bamboo Mist Gorge** (8 native fish + karst cliffs/gorge/lashed bamboo dock across Diorama & all 3 Notch edges), 13 new sprites (`93/93`), 31/31 tests |
+| `bcb312f` | Feature 11 & 12 (Phase 5 & 6) | Multi-Biome Anti-P2W Foundation, `WORLD` Tab, Bamboo Mist Gorge V3, and Biome 3: **Coral Cove** (underwater reef diorama, above-waterline mist, 8 marine species, Coral Notch across all 4 edges, `122/122` sprites, 33/33 tests) |
+| *(current)* | Feature 13 (Audio Engine) | Pure-Rust procedural stereo DSP cozy soundscapes + 24-voice SFX + native `winmm.dll` 0%-idle streamer, Peek Toolbar speaker button, Cozy Audio Studio, System Tray `Cozy Audio`, Meeting Stealth auto-mute, 35/35 tests |
+| *(current)* | Feature 14 (5-Pillar Menu UX) | Expanded `360×240` 5-pillar redesign (`FOCUS \| WORLD \| BAG \| SHOP \| SETUP`), top-bar Quick-Mute Speaker, full-width `2×3` Fishpedia in `WORLD`, flattened 2-level `BAG`, dedicated `SHOP`, unified 2-col `SETUP` (`GENERAL` Cozy Audio Studio + `ACCOUNT`), polished Companion Card, 36/36 tests |
+| *(current)* | Feature 15 (Break Haul Card) | Cozy Break Session Haul Card (pure focus recap with zero extra bonus) across Expanded (`360×240`), Peek (`180×90`), and collapsed Smart Notch toast, EN/ID localized, 37/37 tests |
+| *(current)* | Feature 16 (Modular Wardrobe) | Modular 8-slot Paper-Doll Angler compositor (`Skin`, `Hair`, `Hat`, `Shirt`, `Outer`, `Scarf`, `Pants`, `Boots`, 44 stat-free items), `BAG -> GEAR` Wardrobe Studio, `SHOP -> OUTFIT` Boutique with live Try-On, 6 craftable `Style` outfits, 2 new hat sprites (`124/124`), 38/38 tests |
 
 ---
 
@@ -280,12 +323,16 @@ All 31 unit tests run in `< 0.3s` via `cargo test`:
 - [x] Atmospheric VFX Polish — Reusable 4-plane smooth translucent depth mist & aerial haze
 - [x] Feature 09 — Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign (64 FPS zero-realloc stage, pixel Pin + 150ms tooltips, `BiomeNotchTheme`, Top Organic Overhanging Strip, Slim `18×60` Living Side Tabs, Bottom Full-Taskbar Transparent Promenade + autonomous hopping Si Kodock)
 - [x] Feature 10 — Phase 4 (4A RPG Grid Bag + Lock, 4B Tackle Bench Crafting + 5 Passive Materials + 3 Charms, 4C Live Custom Hats / Bobbers / Dock Decor in Diorama & Promenade)
-- [x] **Feature 11 — Phase 5 (5A Multi-Biome Anti-P2W Foundation + Pluggable `BiomeAccess` + `WORLD` Tab + Per-Biome Fishpedia, 5B Biome 2: Bamboo Mist Gorge across Main Diorama & all 3 Smart Notch Edges)**
+- [x] Feature 11 — Phase 5 (5A Multi-Biome Anti-P2W Foundation + Pluggable `BiomeAccess` + `WORLD` Tab + Per-Biome Fishpedia, 5B Biome 2: Bamboo Mist Gorge across Main Diorama & all 3 Smart Notch Edges)
+- [x] Feature 12 — Phase 6 (Biome 3: Coral Cove underwater reef diorama, above-waterline mist, 8 marine species, Coral Notch across all 4 edges)
+- [x] Feature 13 — Pure-Rust Procedural Cozy Audio Engine (Adaptive per-biome & weather DSP soundscapes, 24-voice polyphonic SFX, zero-crate `winmm.dll` streamer, Meeting Stealth auto-mute, Peek/TopBar/SETUP/Tray 1-click controls)
+- [x] Feature 14 — Menu UX Overhaul & 5-Pillar Re-Categorization (`FOCUS | WORLD | BAG | SHOP | SETUP`, Top-Bar Quick-Mute Speaker, Full-Width `2×3` Fishpedia, Flattened 2-Level `BAG`, Dedicated `SHOP`, Unified 2-Col `SETUP` with Cozy Audio Studio & `ACCOUNT`, Polished Companion Card)
+- [x] Feature 15 — Cozy Break Session Haul Card (Automatic focus recap upon entering Break across Expanded, Peek, and Smart Notch, zero extra bonus, EN/ID localized)
+- [x] **Feature 16 — Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique (8 pure-cosmetic slots, 44 items, 0-alloc `32×32` Paper-Doll renderer live across Diorama & Bottom Promenade, `BAG -> GEAR` Studio, `SHOP -> OUTFIT` Boutique with live Try-On, 6 craftable `Style` outfits, `124/124` sprites, 38/38 tests)**
 
 ### Backlog / Saved Future Ideas
-- [ ] **Biome 3+ Expansion & Quests (Pending Evaluation of Bamboo Mist Gorge):** Add future cozy spots (*Autumn Maple Pond*, *Moonlit Lotus Lake*, or Steam Scenery DLC packs using `BiomeAccess::DlcEntitlement`) and optional Cozy Exploration Quests (explicitly deferred from Phase 5).
+- [ ] **Biome 4+ Expansion & Quests:** Add future cozy spots (*Autumn Maple Pond*, *Moonlit Lotus Lake*, or Steam Scenery DLC packs using `BiomeAccess::DlcEntitlement`) and optional Cozy Exploration Quests.
 - [ ] **CPU "Shader-Style" Cozy Lighting Polish:** Soft radial warm glow around the night dock lantern & Lv.3 boat bow lantern, gentle animated water reflection waves, richer rain splash ripples (all achievable on CPU `< 0.5 ms/frame`, `0 MB` extra RAM, preserving hard binary outer alpha).
-- [ ] **Cozy Optional Audio / Ambient SFX:** Currently `OFF (MVP)`. Future lightweight pure-Rust option (river ambience, rain loop during `Cozy Rain`, bobber *plop!*, subtle Si Kodock *ribbit*, gentle Pomodoro completion chime) gated behind the existing `sound_enabled` toggle.
 - [ ] **Living Taskbar Micro-Behaviors & Focus Streak:**
   - Si Kodock taskbar micro-events (occasionally finding a *Message Bottle* / bonus material while hopping, sleeping `zZz` on a rock late at night, celebratory jumps when a Pomodoro completes).
   - Focus Streak & Weekly Cozy Stats summary card in Tab 3 (`LOG`).

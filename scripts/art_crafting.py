@@ -373,6 +373,67 @@ def make_hat_beanie() -> Canvas:
     return c
 
 
+def make_hat_cap() -> Canvas:
+    """Cozy pine-and-sage angler baseball cap facing left with forward visor bill."""
+    c = Canvas(16, 16)
+    grid = [
+        "....SSSSPP....",
+        "...SSPPPPPp...",
+        "..SSPCCPPPPp..",
+        "..SSPPPPPPpp..",
+        "LLLLPPPPPPpp..",
+        ".GGGppppppp...",
+    ]
+    cmap = {
+        "S": "sage_leaf",
+        "L": "sprout_tip",
+        "P": "pine_base",
+        "p": "moss_shadow",
+        "G": "moss_shadow",
+        "C": "cream_paper",
+    }
+    for dy, row in enumerate(grid):
+        for dx, ch in enumerate(row):
+            if ch != ".":
+                c.put(1 + dx, 6 + dy, cmap[ch])
+    # Extra crisp forward bill tip on left
+    c.put(0, 10, "sage_leaf")
+    c.put(1, 11, "pine_base")
+    c.outline("ink_plum")
+    return c
+
+
+def make_hat_sunhat() -> Canvas:
+    """Wide sunlit coastal straw sun hat with cheerful coral-fish ribbon."""
+    c = Canvas(16, 16)
+    grid = [
+        "....NNNNNN....",
+        "...NNNOOOON...",
+        "...NNOOOOOO...",
+        "...CCCCCCCC...",
+        "NNNOOOOOOOOOCC",
+        ".CCOOOOOOOOCC.",
+    ]
+    cmap = {
+        "N": "sand_highlight",
+        "O": "oak_warm",
+        "C": "coral_fish",
+    }
+    for dy, row in enumerate(grid):
+        for dx, ch in enumerate(row):
+            if ch != ".":
+                col = "cedar_base" if (ch == "C" and dy >= 4) else (
+                    "terracotta" if (ch == "C" and dy == 3 and dx >= 9) else cmap[ch]
+                )
+                c.put(1 + dx, 6 + dy, col)
+    # Wide sun brim tips left & right
+    c.put(0, 10, "sand_highlight")
+    c.put(15, 10, "cedar_base")
+    c.outline("ink_plum")
+    return c
+
+
+
 # =============================================================================
 # 4. THREE CUSTOM BOBBERS (12x12, 2 frames = 24x12)
 # =============================================================================

@@ -116,6 +116,8 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/props/hat_rainhood_16x16.png": (16, 16),
     "sprites/props/hat_bamboo_16x16.png": (16, 16),
     "sprites/props/hat_beanie_16x16.png": (16, 16),
+    "sprites/props/hat_cap_16x16.png": (16, 16),
+    "sprites/props/hat_sunhat_16x16.png": (16, 16),
     "sprites/props/bobber_duck_12x12.png": (24, 12),
     "sprites/props/bobber_lotus_12x12.png": (24, 12),
     "sprites/props/bobber_lantern_12x12.png": (24, 12),
@@ -134,7 +136,7 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/vfx/fx_mist_bank_low_88x20.png": (176, 20),
     "sprites/vfx/fx_mist_wisp_near_52x14.png": (104, 14),
     "ui/ui_panel_9slice_24x24.png": (24, 24),
-    "ui/ui_icons_12x12.png": (132, 12),
+    "ui/ui_icons_12x12.png": (156, 12),
 }
 
 
