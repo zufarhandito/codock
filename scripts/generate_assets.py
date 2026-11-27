@@ -151,6 +151,7 @@ from art_coral_cove import (
     make_prop_beach_lantern,
     make_prop_coral_mini_dock,
 )
+from art_world_map import make_scenery_world_map
 
 
 ASSET_BUILDERS = {
@@ -236,6 +237,7 @@ ASSET_BUILDERS = {
     "sprites/scenery/scenery_mini_pine_16x22.png": make_scenery_mini_pine,
     "sprites/scenery/scenery_mini_bamboo_16x22.png": make_scenery_mini_bamboo,
     "sprites/scenery/scenery_hanging_vines_24x10.png": make_scenery_hanging_vines,
+    "sprites/scenery/scenery_world_map_340x99.png": make_scenery_world_map,
     # E. Props & Bait
     "sprites/props/prop_bobber_8x8.png": make_prop_bobber,
     "sprites/props/prop_lantern_16x16.png": make_prop_lantern,

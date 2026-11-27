@@ -1,5 +1,5 @@
 use crate::assets::AssetBank;
-use crate::core::biome::{self, BiomeAccess, BiomeId};
+use crate::core::biome::{self, BiomeId};
 use crate::core::crafting::{self, CraftCategory, CraftOutput, GearCategory};
 use crate::core::economy;
 use crate::core::fishing::FishingPhase;
@@ -114,6 +114,8 @@ pub enum UiAction {
     ClickFrog,
     CycleLogPage(i32),
     SelectWorldBiome(BiomeId),
+    CloseWorldSpotCard,
+    WorldFrontierHint,
     SailBiome(BiomeId),
     UnlockBiome(BiomeId),
     SetLogBiome(BiomeId),
@@ -515,303 +517,7 @@ fn render_world_spots_pane(
     s: &'static i18n::Strings,
     hits: &mut Vec<HitRect>,
 ) {
-    let active_biome = state.active_biome();
-    let selected_biome = state.world_selected_biome;
-
-    // Left column (x=10..172): 3 Biome Postcards + Cozy Species Progress footer
-    for (idx, b) in biome::BIOMES.iter().enumerate() {
-        let cy = 42 + (idx as i32) * 29;
-        let is_sel = selected_biome == b.id;
-        let is_here = active_biome == b.id;
-        let unlocked = state.is_biome_unlocked(b.id);
-
-        let card_bg = if is_sel {
-            palette::SAND_HIGHLIGHT
-        } else {
-            palette::PARCHMENT_MID
-        };
-        let border = if is_sel {
-            palette::INK_PLUM
-        } else {
-            palette::CEDAR_BASE
-        };
-        fb.fill_rect(10, cy, 162, 27, card_bg);
-        fb.stroke_rect(10, cy, 162, 27, border);
-
-        // Mini biome emblem thumbnail (21x21)
-        let (thumb_sky, thumb_water) = match b.id {
-            BiomeId::CozyRiverbank => (palette::RIVER_SHALLOW, palette::RIVER_MID),
-            BiomeId::BambooMistGorge => (palette::WATER_FOAM, palette::PINE_BASE),
-            BiomeId::CoralCove => (palette::WATER_FOAM, palette::RIVER_SHALLOW),
-        };
-        fb.fill_rect(13, cy + 3, 21, 21, thumb_sky);
-        fb.fill_rect(13, cy + 18, 21, 6, thumb_water);
-        let emb = assets.get(b.emblem_sprite);
-        let ex = 13 + (21 - emb.frame_width as i32) / 2;
-        let ey = cy + 3 + (21 - emb.frame_height as i32).max(0);
-        fb.blit_sprite(emb, 0, ex, ey, None);
-        fb.stroke_rect(13, cy + 3, 21, 21, palette::INK_PLUM);
-
-        // Status pill top-right of card
-        let (pill_lbl, pill_bg, pill_fg) = if is_here {
-            ("HERE", palette::SAGE_LEAF, palette::INK_PLUM)
-        } else if unlocked {
-            ("OPEN", palette::DENIM_COZY, palette::CREAM_PAPER)
-        } else if matches!(b.access, BiomeAccess::DlcEntitlement { .. }) {
-            ("DLC", palette::AMBER_GOLD, palette::INK_PLUM)
-        } else {
-            ("LOCK", palette::MUTED_STONE, palette::CREAM_PAPER)
-        };
-        let pw = (font::measure_text(pill_lbl) + 6).max(28);
-        let px = 169 - pw;
-        fb.fill_rect(px, cy + 3, pw, 10, pill_bg);
-        fb.stroke_rect(px, cy + 3, pw, 10, palette::INK_PLUM);
-        let ptw = font::measure_text(pill_lbl);
-        font::draw_text(fb, px + ((pw - ptw) / 2).max(2), cy + 5, pill_lbl, pill_fg);
-
-        // Biome title & vibe + discovered species count
-        font::draw_text_clipped(
-            fb,
-            38,
-            cy + 4,
-            (px - 40).max(40),
-            b.name(state.locale),
-            palette::INK_PLUM,
-        );
-        let disc = state.discovered_fish_in_biome(b.id);
-        let tot = state.total_fish_in_biome(b.id);
-        let sub = format!("{} ({}/{})", b.vibe_tag(state.locale), disc, tot);
-        font::draw_text_clipped(fb, 38, cy + 15, 130, &sub, palette::BARK_DARK);
-
-        hits.push(HitRect::new(
-            10,
-            cy,
-            162,
-            27,
-            UiAction::SelectWorldBiome(b.id),
-        ));
-    }
-
-    // Cozy discovery progress footer on left column (y=129..141)
-    let disc_all = state.discovered_fish_species_count();
-    let tot_all = state.total_fish_species_count();
-    fb.fill_rect(10, 129, 162, 12, palette::PARCHMENT_MID);
-    fb.stroke_rect(10, 129, 162, 12, palette::CEDAR_BASE);
-    let foot = format!("Dex: {}/{} | 3 Spots >", disc_all, tot_all);
-    font::draw_text_clipped(fb, 15, 132, 152, &foot, palette::PINE_BASE);
-    hits.push(HitRect::new(
-        10,
-        129,
-        162,
-        12,
-        UiAction::SetWorldSubView(WorldSubView::Fishpedia),
-    ));
-
-    // Center divider
-    fb.fill_rect(176, 42, 1, 99, palette::CEDAR_BASE);
-
-    // Right column (x=181..350, y=42..141): Selected Biome Inspector Card
-    let b = selected_biome.def();
-    let is_here = active_biome == selected_biome;
-    let unlocked = state.is_biome_unlocked(selected_biome);
-
-    fb.fill_rect(181, 42, 169, 99, palette::PARCHMENT_MID);
-    fb.stroke_rect(181, 42, 169, 99, palette::CEDAR_BASE);
-
-    // Header: Biome Name + Access Badge pill
-    let badge = b.access_badge(state.locale);
-    let bw = (font::measure_text(badge) + 6).min(56);
-    let bx = 346 - bw;
-    font::draw_text_clipped(fb, 186, 46, bx - 189, b.name(state.locale), palette::INK_PLUM);
-    fb.fill_rect(
-        bx,
-        45,
-        bw,
-        11,
-        if is_here {
-            palette::SAGE_LEAF
-        } else {
-            palette::SAND_HIGHLIGHT
-        },
-    );
-    fb.stroke_rect(bx, 45, bw, 11, palette::INK_PLUM);
-    let btw = font::measure_text(badge);
-    font::draw_text_clipped(
-        fb,
-        bx + ((bw - btw) / 2).max(2),
-        47,
-        bw - 4,
-        badge,
-        palette::INK_PLUM,
-    );
-
-    // Wrapped description (strictly 2 lines so it stays above Native Catches)
-    draw_text_wrapped_nlines(fb, 186, 58, 159, b.desc(state.locale), palette::BARK_DARK, 2);
-
-    // Native Catches header + clickable [DEX >] button
-    let native_fish = state.cfg.fish_for_biome(selected_biome.id());
-    let disc = state.discovered_fish_in_biome(selected_biome);
-    let tot = native_fish.len();
-    let fish_hdr = format!("{} ({}/{})", s.native_fish_lbl, disc, tot);
-    font::draw_text_clipped(fb, 186, 79, 114, &fish_hdr, palette::CEDAR_BASE);
-    draw_button(
-        fb,
-        304,
-        77,
-        42,
-        11,
-        s.view_dex_btn,
-        palette::DENIM_COZY,
-        palette::CREAM_PAPER,
-        hits,
-        UiAction::OpenBiomeDex(selected_biome),
-    );
-
-    // Native Catches preview row (8 slots, 18x18 each -> clicking opens that biome's Fishpedia!)
-    let max_slots = 8usize;
-    let has_overflow = tot > max_slots;
-    let fish_to_draw = if has_overflow {
-        max_slots - 1
-    } else {
-        tot.min(max_slots)
-    };
-
-    for slot in 0..max_slots {
-        let sx = 186 + (slot as i32) * 20;
-        let sy = 90;
-        if slot < fish_to_draw {
-            let item = native_fish[slot];
-            let entry = state.save.collection.get(&item.id);
-            let caught = entry.map(|e| e.caught_count > 0).unwrap_or(false);
-            let best_g = entry.map(|e| e.best_grade).unwrap_or(0);
-            let sbg = if caught && best_g >= 3 {
-                palette::SAND_HIGHLIGHT
-            } else {
-                palette::CREAM_PAPER
-            };
-            fb.fill_rect(sx, sy, 18, 18, sbg);
-            fb.stroke_rect(sx, sy, 18, 18, palette::CEDAR_BASE);
-            let sheet = assets.get(&item.sprite_id);
-            if caught {
-                fb.blit_sprite(sheet, 0, sx + 1, sy + 1, None);
-            } else {
-                fb.blit_sprite_silhouette(sheet, 0, sx + 1, sy + 1, palette::DEEP_SLATE);
-            }
-            hits.push(HitRect::new(
-                sx,
-                sy,
-                18,
-                18,
-                UiAction::OpenBiomeDex(selected_biome),
-            ));
-        } else if has_overflow && slot == max_slots - 1 {
-            let extra = tot - fish_to_draw;
-            fb.fill_rect(sx, sy, 18, 18, palette::SAND_HIGHLIGHT);
-            fb.stroke_rect(sx, sy, 18, 18, palette::INK_PLUM);
-            let lbl = format!("+{}", extra);
-            let lw = font::measure_text(&lbl);
-            font::draw_text(
-                fb,
-                sx + ((18 - lw) / 2).max(1),
-                sy + 6,
-                &lbl,
-                palette::INK_PLUM,
-            );
-            hits.push(HitRect::new(
-                sx,
-                sy,
-                18,
-                18,
-                UiAction::OpenBiomeDex(selected_biome),
-            ));
-        }
-    }
-
-    // Status / Requirement line above CTA (y=111)
-    let info_line = match b.access {
-        BiomeAccess::Unlockable {
-            min_boat_level,
-            min_unique_fish,
-            coin_cost,
-        } if !unlocked => format!(
-            "Req: Boat Lv.{} | {}sp | {}C",
-            min_boat_level, min_unique_fish, coin_cost
-        ),
-        BiomeAccess::DlcEntitlement { .. } if !unlocked => "Cosmetic Scenery Expansion".to_string(),
-        _ => format!("Vibe: {}", b.vibe_tag(state.locale)),
-    };
-    font::draw_text_clipped(fb, 186, 111, 159, &info_line, palette::BARK_DARK);
-
-    // Bottom CTA Button (x=186..345, y=121..137)
-    if is_here {
-        fb.fill_rect(186, 121, 159, 16, palette::SAND_HIGHLIGHT);
-        fb.stroke_rect(186, 121, 159, 16, palette::CEDAR_BASE);
-        let tw = font::measure_text(s.current_spot_lbl);
-        font::draw_text_clipped(
-            fb,
-            186 + ((159 - tw) / 2).max(2),
-            126,
-            155,
-            s.current_spot_lbl,
-            palette::PINE_BASE,
-        );
-    } else if unlocked {
-        draw_button(
-            fb,
-            186,
-            121,
-            159,
-            16,
-            s.sail_btn,
-            palette::SAGE_LEAF,
-            palette::INK_PLUM,
-            hits,
-            UiAction::SailBiome(selected_biome),
-        );
-    } else if let BiomeAccess::Unlockable { coin_cost, .. } = b.access {
-        let can = b.can_unlock(
-            state.save.boat_level,
-            state.discovered_species_count(),
-            state.save.coins,
-        );
-        let lbl = if coin_cost > 0 {
-            format!("{} ({}C)", s.unlock_btn, coin_cost)
-        } else {
-            s.unlock_btn.to_string()
-        };
-        draw_button(
-            fb,
-            186,
-            121,
-            159,
-            16,
-            &lbl,
-            if can {
-                palette::AMBER_GOLD
-            } else {
-                palette::MUTED_STONE
-            },
-            if can {
-                palette::INK_PLUM
-            } else {
-                palette::CREAM_PAPER
-            },
-            hits,
-            UiAction::UnlockBiome(selected_biome),
-        );
-    } else {
-        fb.fill_rect(186, 121, 159, 16, palette::MUTED_STONE);
-        fb.stroke_rect(186, 121, 159, 16, palette::INK_PLUM);
-        let tw = font::measure_text(s.locked_lbl);
-        font::draw_text_clipped(
-            fb,
-            186 + ((159 - tw) / 2).max(2),
-            126,
-            155,
-            s.locked_lbl,
-            palette::CREAM_PAPER,
-        );
-    }
+    crate::renderer::world_map::render_world_spots_map(fb, assets, state, s, hits);
 }
 
 fn render_world_fishpedia_pane(
@@ -1580,7 +1286,7 @@ fn draw_mini_padlock(fb: &mut Framebuffer, x: i32, y: i32) {
     fb.put_pixel(x + 2, y + 3, palette::HONEY_GLOW);
 }
 
-fn draw_text_wrapped_nlines(
+pub(crate) fn draw_text_wrapped_nlines(
     fb: &mut Framebuffer,
     x: i32,
     y: i32,
@@ -4695,7 +4401,14 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
             state.cycle_log_page(delta);
         }
         UiAction::SelectWorldBiome(biome) => {
-            state.world_selected_biome = biome;
+            state.select_world_biome(biome);
+        }
+        UiAction::CloseWorldSpotCard => {
+            state.close_world_spot_card();
+        }
+        UiAction::WorldFrontierHint => {
+            let msg = i18n::strings(state.locale).world_frontier_toast;
+            state.set_toast(msg);
         }
         UiAction::SailBiome(biome) => {
             state.sail_to_biome(biome);

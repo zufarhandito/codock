@@ -982,6 +982,14 @@
       "fps": 0,
       "category": "prop"
     },
+    "scenery_world_map": {
+      "path": "sprites/scenery/scenery_world_map_340x99.png",
+      "frame_width": 340,
+      "frame_height": 99,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
     "ui_panel_9slice": {
       "path": "ui/ui_panel_9slice_24x24.png",
       "frame_width": 24,

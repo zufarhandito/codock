@@ -640,17 +640,25 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut bmg_fb, assets, state, &mut bmg_hits);
     save_fb_png_2x(&bmg_fb, &preview_dir.join("rust_bamboo_gorge_night_2x.png"));
 
-    // 11c. Expanded WORLD -> SPOTS Tab (360x240) with Bamboo Mist Gorge selected
+    // 11c. Expanded WORLD -> SPOTS Tab (360x240): Full-Width Global Archipelago World Map Overview
     state.ui_mode = UiMode::Expanded;
     state.active_tab = ActiveTab::World;
     state.world_sub_view = core::state::WorldSubView::Spots;
     state.save.settings.time_mode = "day".to_string();
     state.save.settings.weather_mode = "sunny".to_string();
     state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
-    state.world_selected_biome = core::biome::BiomeId::BambooMistGorge;
+    state.anim_time = 0.0;
+    state.close_world_spot_card();
+    state.snap_world_map_pan();
     let mut world_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
     ui::render_app(&mut world_fb, assets, state, &mut bmg_hits);
     save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_2x.png"));
+
+    // 11c2. Expanded WORLD -> SPOTS Tab with Bamboo Mist Gorge Pin Clicked (Auto-Pan + Floating Drawer)
+    state.select_world_biome(core::biome::BiomeId::BambooMistGorge);
+    state.snap_world_map_pan();
+    ui::render_app(&mut world_fb, assets, state, &mut bmg_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_selected_2x.png"));
 
     // 11d. Expanded WORLD -> Full-Width FISHPEDIA filtered to Bamboo Mist Gorge
     state.save.active_biome = core::biome::BiomeId::BambooMistGorge.id().to_string();
@@ -745,14 +753,16 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut cc_fb, assets, state, &mut cc_hits);
     save_fb_png_2x(&cc_fb, &preview_dir.join("rust_coral_cove_night_2x.png"));
 
-    // 12d. Expanded WORLD -> SPOTS Tab (360x240) with 3 biome cards & Coral Cove selected
+    // 12d. Expanded WORLD -> SPOTS Tab (360x240) with Coral Cove Pin Clicked (Auto-Pan + Drawer)
     state.ui_mode = UiMode::Expanded;
     state.active_tab = ActiveTab::World;
     state.world_sub_view = core::state::WorldSubView::Spots;
     state.save.settings.time_mode = "day".to_string();
     state.save.settings.weather_mode = "sunny".to_string();
     state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
-    state.world_selected_biome = core::biome::BiomeId::CoralCove;
+    state.anim_time = 0.0;
+    state.select_world_biome(core::biome::BiomeId::CoralCove);
+    state.snap_world_map_pan();
     ui::render_app(&mut world_fb, assets, state, &mut cc_hits);
     save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_coral_2x.png"));
 
@@ -1054,8 +1064,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            124,
-            "All 124 modular sprites (62 base + 18 Phase 4 + 13 Phase 5 + 13 modular nature + 16 Coral Cove + 2 Wardrobe hats) must load"
+            125,
+            "All 125 modular sprites (62 base + 18 Phase 4 + 13 Phase 5 + 13 modular nature + 16 Coral Cove + 2 Wardrobe hats + 1 Global World Map) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -1395,6 +1405,16 @@ mod tests {
         ));
 
         // Open recurring event (mock_ev_2) and click Save -> must prompt RecurringConfirm first!
+        // Pin event time to a daytime slot so the test never flakes near local midnight.
+        if let Some(ev) = state
+            .sync_ui
+            .events
+            .iter_mut()
+            .find(|e| e.local_id == "gcal:work@codock.dev:mock_ev_2")
+        {
+            ev.start_iso = "2026-11-27T10:00:00+07:00".to_string();
+            ev.end_iso = "2026-11-27T10:30:00+07:00".to_string();
+        }
         almanac.open_edit_event(&state, "gcal:work@codock.dev:mock_ev_2");
         let save_out = apply_almanac_action(&mut state, &mut almanac, AlmanacAction::ModalSave);
         assert!(save_out.commands.is_empty());
@@ -2335,7 +2355,8 @@ mod tests {
         // 1. WORLD tab with Bamboo Mist Gorge selected -> exposes SailBiome action & hard alpha
         state.ui_mode = UiMode::Expanded;
         state.active_tab = ActiveTab::World;
-        state.world_selected_biome = BiomeId::BambooMistGorge;
+        state.select_world_biome(BiomeId::BambooMistGorge);
+        state.snap_world_map_pan();
         ui::render_app(&mut fb, &bank, &state, &mut hits);
         assert!(
             hits.iter()
@@ -2491,7 +2512,8 @@ mod tests {
         state.save.active_biome = BiomeId::CozyRiverbank.id().to_string();
         state.ui_mode = UiMode::Expanded;
         state.active_tab = ActiveTab::World;
-        state.world_selected_biome = BiomeId::CoralCove;
+        state.select_world_biome(BiomeId::CoralCove);
+        state.snap_world_map_pan();
         ui::render_app(&mut fb, &bank, &state, &mut hits);
         assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CozyRiverbank)));
         assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::BambooMistGorge)));
@@ -3067,6 +3089,89 @@ mod tests {
             for chunk in exp_fb.pixels.chunks_exact(4) {
                 assert!(chunk[3] == 0 || chunk[3] == 255);
             }
+        }
+    }
+
+    #[test]
+    fn test_feature17_global_world_map_overview_drawer_and_hard_alpha() {
+        use crate::core::biome::BiomeId;
+        use crate::core::state::{ActiveTab, UiMode, WorldSubView};
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+        use crate::renderer::world_map;
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+
+        let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+
+        // 1. Default WORLD -> SPOTS opens in Full-Width Archipelago Overview (no drawer blocking east frontier)
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::World;
+        state.world_sub_view = WorldSubView::Spots;
+        assert!(!state.world_map_card_open);
+        assert_eq!(state.world_map_pan_x, 0.0);
+
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CozyRiverbank)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::BambooMistGorge)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CoralCove)));
+        assert!(
+            hits.iter().any(|h| h.action == UiAction::WorldFrontierHint),
+            "Overview map must expose clickable Eastern Frontier '???' waypoint"
+        );
+        assert!(
+            !hits.iter().any(|h| h.action == UiAction::CloseWorldSpotCard),
+            "Overview map must not render spot drawer close button before a pin is clicked"
+        );
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(
+                chunk[3] == 0 || chunk[3] == 255,
+                "Translucent world map clouds must strictly preserve hard binary window alpha"
+            );
+        }
+
+        // 2. Clicking '???' frontier shows localized toast without opening a broken biome card
+        apply_ui_action(&mut state, UiAction::WorldFrontierHint);
+        assert!(state.toast_text.is_some());
+        assert!(!state.world_map_card_open);
+
+        // 3. Clicking a fishing spot pin opens the floating Spot Detail Drawer & smoothly pans camera left
+        apply_ui_action(&mut state, UiAction::SelectWorldBiome(BiomeId::BambooMistGorge));
+        assert!(state.world_map_card_open);
+        assert_eq!(state.world_selected_biome, BiomeId::BambooMistGorge);
+        for _ in 0..30 {
+            state.tick(0.05);
+        }
+        assert!(
+            (state.world_map_pan_x - world_map::PAN_WHEN_DRAWER_OPEN).abs() < 0.5,
+            "Map camera must smoothly ease to PAN_WHEN_DRAWER_OPEN when drawer opens"
+        );
+
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CozyRiverbank)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::BambooMistGorge)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CoralCove)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SailBiome(BiomeId::BambooMistGorge)));
+        assert!(hits.iter().any(|h| h.action == UiAction::CloseWorldSpotCard));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 4. Closing the Spot Detail Drawer returns smoothly to Full-Width Overview & works in Indonesian locale
+        apply_ui_action(&mut state, UiAction::CloseWorldSpotCard);
+        assert!(!state.world_map_card_open);
+        for _ in 0..30 {
+            state.tick(0.05);
+        }
+        assert!(state.world_map_pan_x.abs() < 0.5);
+
+        state.locale = Locale::Id;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
         }
     }
 }

@@ -87,6 +87,7 @@ pub struct BiomeDef {
     pub vibe_id: &'static str,
     pub desc_en: &'static str,
     pub desc_id: &'static str,
+    #[allow(dead_code)]
     pub emblem_sprite: &'static str,
     pub mountains_sprite: &'static str,
     pub bg_sprite: &'static str,

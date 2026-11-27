@@ -162,7 +162,6 @@ struct AlmanacWindow {
     hwnd: HWND,
     ui_state: AlmanacState,
     fb: Framebuffer,
-    scaled_bgra: Vec<u8>,
     dib: DibSurface,
     hits: Vec<AlmanacHitRect>,
     pos_x: i32,
@@ -181,7 +180,6 @@ struct AppRuntime {
     sync: SyncHandle,
     audio: AudioHandle,
     fb: Framebuffer,
-    scaled_bgra: Vec<u8>,
     dib: DibSurface,
     hits: Vec<HitRect>,
     almanac: Option<AlmanacWindow>,
@@ -375,8 +373,10 @@ impl AppRuntime {
             return;
         }
         ui::render_app(&mut self.fb, &self.assets, &self.state, &mut self.hits);
+        if self.hits.capacity() > 256 && self.hits.len() < 32 {
+            self.hits.shrink_to_fit();
+        }
         let scale = self.state.save.settings.scale.clamp(1, 3);
-        self.fb.scale_to_bgra_premul(scale, &mut self.scaled_bgra);
 
         let (wx, wy, ww, wh) = self.window_rect();
         self.dib.ensure_size(ww, wh);
@@ -386,9 +386,8 @@ impl AppRuntime {
 
         unsafe {
             let len = (ww * wh * 4) as usize;
-            if self.scaled_bgra.len() == len {
-                ptr::copy_nonoverlapping(self.scaled_bgra.as_ptr(), self.dib.bits, len);
-            }
+            let dib_slice = std::slice::from_raw_parts_mut(self.dib.bits, len);
+            self.fb.scale_to_bgra_premul(scale, dib_slice);
             let screen_dc = GetDC(ptr::null_mut());
             let pt_dst = POINT { x: wx, y: wy };
             let sz = SIZE { cx: ww, cy: wh };
@@ -538,7 +537,6 @@ impl AppRuntime {
             hwnd,
             ui_state,
             fb: Framebuffer::new(ALMANAC_W, ALMANAC_H),
-            scaled_bgra: Vec::new(),
             dib: DibSurface::new(),
             hits: Vec::with_capacity(128),
             pos_x,
@@ -582,7 +580,6 @@ impl AppRuntime {
             &mut win.hits,
         );
         let scale = win.ui_state.scale.clamp(1, 2);
-        win.fb.scale_to_bgra_premul(scale, &mut win.scaled_bgra);
 
         let ww = (ALMANAC_W * scale) as i32;
         let wh = (ALMANAC_H * scale) as i32;
@@ -593,9 +590,8 @@ impl AppRuntime {
 
         unsafe {
             let len = (ww * wh * 4) as usize;
-            if win.scaled_bgra.len() == len {
-                ptr::copy_nonoverlapping(win.scaled_bgra.as_ptr(), win.dib.bits, len);
-            }
+            let dib_slice = std::slice::from_raw_parts_mut(win.dib.bits, len);
+            win.fb.scale_to_bgra_premul(scale, dib_slice);
             let screen_dc = GetDC(ptr::null_mut());
             let pt_dst = POINT {
                 x: win.pos_x,
@@ -1309,7 +1305,6 @@ pub fn run_windows_app(
             sync,
             audio,
             fb: Framebuffer::new(init_lw, init_lh),
-            scaled_bgra: Vec::new(),
             dib: DibSurface::new(),
             hits: Vec::with_capacity(64),
             almanac: None,

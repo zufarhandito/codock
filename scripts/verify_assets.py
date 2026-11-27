@@ -90,6 +90,7 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/scenery/scenery_mini_pine_16x22.png": (32, 22),
     "sprites/scenery/scenery_mini_bamboo_16x22.png": (32, 22),
     "sprites/scenery/scenery_hanging_vines_24x10.png": (48, 10),
+    "sprites/scenery/scenery_world_map_340x99.png": (340, 99),
     "sprites/props/prop_bobber_8x8.png": (16, 8),
     "sprites/props/prop_lantern_16x16.png": (48, 16),
     "sprites/props/prop_stone_toro_16x22.png": (48, 22),

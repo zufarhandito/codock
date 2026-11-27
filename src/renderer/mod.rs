@@ -7,6 +7,7 @@ pub mod palette;
 pub mod scene;
 pub mod ui;
 pub mod wardrobe;
+pub mod world_map;
 
 use crate::assets::sprite::{apply_time_tint, SpriteSheet};
 use crate::core::state::TimeOfDay;
@@ -32,7 +33,13 @@ impl Framebuffer {
         if self.width != width || self.height != height {
             self.width = width;
             self.height = height;
-            self.pixels.resize((width * height * 4) as usize, 0);
+            let needed = (width * height * 4) as usize;
+            self.pixels.resize(needed, 0);
+            // Release peak Expanded capacity when shrinking back to Peek / Smart Notch
+            if self.pixels.capacity() > needed.saturating_mul(2) && self.pixels.capacity() > 96 * 1024
+            {
+                self.pixels.shrink_to_fit();
+            }
         }
     }
 
@@ -430,14 +437,15 @@ impl Framebuffer {
         }
     }
 
-    /// Nearest-neighbor integer scaling into top-down premultiplied BGRA32 bytes for Win32 UpdateLayeredWindow.
-    pub fn scale_to_bgra_premul(&self, scale: u32, dst: &mut Vec<u8>) {
+    /// Nearest-neighbor integer scaling directly into a top-down premultiplied BGRA32 slice
+    /// (zero-copy directly into Win32 `CreateDIBSection` bits for `UpdateLayeredWindow`).
+    pub fn scale_to_bgra_premul(&self, scale: u32, dst: &mut [u8]) {
         let s = scale.max(1) as usize;
         let out_w = (self.width as usize) * s;
         let out_h = (self.height as usize) * s;
         let needed = out_w * out_h * 4;
         if dst.len() != needed {
-            dst.resize(needed, 0);
+            return;
         }
 
         let lw = self.width as usize;

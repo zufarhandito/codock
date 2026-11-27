@@ -828,6 +828,8 @@ pub struct GameState {
     pub agenda_scroll: usize,
     pub log_page: usize,
     pub world_selected_biome: BiomeId,
+    pub world_map_card_open: bool,
+    pub world_map_pan_x: f32,
     pub log_biome_filter: BiomeId,
     pub biome_transition_timer: f64,
     /// Owned Steam DLC App IDs (populated by Steamworks bridge when DLC biomes are introduced).
@@ -1033,6 +1035,8 @@ impl GameState {
             agenda_scroll: 0,
             log_page: 0,
             world_selected_biome: active_biome,
+            world_map_card_open: false,
+            world_map_pan_x: 0.0,
             log_biome_filter: active_biome,
             biome_transition_timer: 0.0,
             owned_dlc_app_ids,
@@ -2051,6 +2055,23 @@ impl GameState {
     }
 
     /// Sail smoothly to another unlocked biome WITHOUT resetting the active Focus/Pomodoro timer.
+    pub fn select_world_biome(&mut self, biome: BiomeId) {
+        self.world_selected_biome = biome;
+        self.world_map_card_open = true;
+    }
+
+    pub fn close_world_spot_card(&mut self) {
+        self.world_map_card_open = false;
+    }
+
+    pub fn snap_world_map_pan(&mut self) {
+        self.world_map_pan_x = if self.world_map_card_open {
+            crate::renderer::world_map::PAN_WHEN_DRAWER_OPEN
+        } else {
+            0.0
+        };
+    }
+
     pub fn sail_to_biome(&mut self, biome: BiomeId) -> bool {
         if !self.is_biome_unlocked(biome) {
             return false;
@@ -2404,6 +2425,19 @@ impl GameState {
         }
         if self.biome_transition_timer > 0.0 {
             self.biome_transition_timer = (self.biome_transition_timer - dt).max(0.0);
+        }
+
+        // Smooth camera pan easing for the Global Archipelago World Map
+        let pan_target = if self.world_map_card_open {
+            crate::renderer::world_map::PAN_WHEN_DRAWER_OPEN
+        } else {
+            0.0
+        };
+        let pan_diff = pan_target - self.world_map_pan_x;
+        if pan_diff.abs() < 0.25 {
+            self.world_map_pan_x = pan_target;
+        } else {
+            self.world_map_pan_x += pan_diff * (1.0 - (-12.0 * dt as f32).exp());
         }
 
         // Refresh daily market & daily orders if midnight crossed
