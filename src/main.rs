@@ -348,11 +348,68 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.log_page = 0;
     state.world_sub_view = core::state::WorldSubView::Spots;
 
-    // 4b. SETUP -> GENERAL (Spacious 2-Column Display & Window + Cozy Audio Studio!)
+    // 4b. SETUP -> GENERAL (Spacious 2-Column Display & Window + Cozy Audio Studio w/ Custom Mixer!)
     state.active_tab = ActiveTab::Setup;
     state.setup_sub_view = core::state::SetupSubView::General;
+    state.save.settings.mixer_rain = true;
+    state.save.settings.mixer_campfire = true;
     ui::render_app(&mut fb, assets, state, &mut hits);
     save_fb_png_2x(&fb, &preview_dir.join("rust_tab_setup_general_2x.png"));
+    state.save.settings.mixer_rain = false;
+    state.save.settings.mixer_campfire = false;
+
+    // 4c. FOCUS -> STATS (Cozy Focus Streak & 7-Day Weekly Focus Pixel Bar Chart!)
+    let today_nd = chrono::NaiveDate::parse_from_str(&state.today_date, "%Y-%m-%d")
+        .unwrap_or_else(|_| chrono::Local::now().date_naive());
+    let sample_week = [25u32, 50, 0, 45, 75, 50, 60];
+    for (idx, mins) in sample_week.iter().enumerate() {
+        let d = today_nd - chrono::Duration::days((6 - idx) as i64);
+        let key = d.format("%Y-%m-%d").to_string();
+        if *mins > 0 {
+            state.save.daily_focus_minutes.insert(key, *mins);
+        } else {
+            state.save.daily_focus_minutes.remove(&key);
+        }
+    }
+    state.save.stats.best_focus_streak = 7;
+    state.active_tab = ActiveTab::FocusTasks;
+    state.focus_sub_view = core::state::FocusSubView::Stats;
+    ui::render_app(&mut fb, assets, state, &mut hits);
+    save_fb_png_2x(&fb, &preview_dir.join("rust_tab_focus_stats_2x.png"));
+    state.focus_sub_view = core::state::FocusSubView::Tasks;
+
+    // 4d. Living Taskbar Micro-Behaviors (Night sleeping Si Kodock 'z Z' + discovered Message Bottle!)
+    {
+        let mut pfb = Framebuffer::new(320, 44);
+        let mut phits = Vec::new();
+        let prev_mode = state.ui_mode;
+        let prev_edge = state.save.settings.dock_edge;
+        let prev_auto = state.save.settings.notch_auto_hide;
+        let prev_time = state.save.settings.time_mode.clone();
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
+        state.save.settings.notch_auto_hide = true;
+        state.save.settings.time_mode = "night".to_string();
+        state.dock.force_collapse();
+        state.dock.promenade_logical_w = 320;
+        state.dock.taskbar_frog.x = 76.0;
+        state.dock.taskbar_frog.phase = core::dock::TaskbarFrogPhase::Sleeping;
+        state.dock.taskbar_frog.active_find = Some(core::dock::FrogFind {
+            x: 112,
+            sprite_id: "loot_bottle",
+            material_id: Some("mat_river_pearl"),
+            bonus_coins: 5,
+            timer: 30.0,
+        });
+        ui::render_app(&mut pfb, assets, state, &mut phits);
+        save_fb_png_2x(&pfb, &preview_dir.join("rust_frog_micro_2x.png"));
+        state.dock.taskbar_frog.active_find = None;
+        state.dock.taskbar_frog.phase = core::dock::TaskbarFrogPhase::Sitting;
+        state.ui_mode = prev_mode;
+        state.save.settings.dock_edge = prev_edge;
+        state.save.settings.notch_auto_hide = prev_auto;
+        state.save.settings.time_mode = prev_time;
+    }
 
     // 5. SETUP -> ACCOUNT (Guest / Logged-Out)
     state.sync_ui.mock_mode = true;
@@ -915,6 +972,86 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.save.equipped_scarf = prev_app.scarf;
     state.save.equipped_pants = prev_app.pants;
     state.save.equipped_boots = prev_app.boots;
+
+    // 15. Feature 19 — Biome 4: Maple Vale (Tall 180x135 Day / Evening / Night + World Map + Notch!)
+    state.save.active_biome = core::biome::BiomeId::MapleVale.id().to_string();
+    state.save.boat_level = 3;
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    state.anim_time = 4.2; // Stag deer strolling promenade, fox trotting by lodges, duck gliding on lake!
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.dock_edge = core::dock::DockEdge::Floating;
+    state.save.settings.notch_auto_hide = false;
+    state.hovered = false;
+    let mut mv_fb = Framebuffer::new(180, 135);
+    let mut mv_hits = Vec::new();
+
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut mv_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&mv_fb, &preview_dir.join("rust_maple_vale_day_2x.png"));
+
+    state.save.settings.time_mode = "evening".to_string();
+    ui::render_app(&mut mv_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&mv_fb, &preview_dir.join("rust_maple_vale_evening_2x.png"));
+
+    state.save.settings.time_mode = "night".to_string();
+    ui::render_app(&mut mv_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&mv_fb, &preview_dir.join("rust_maple_vale_night_2x.png"));
+
+    // Expanded 360x240 with Maple Vale World Map Overview + cropped 180x90 Maple Vale diorama
+    state.ui_mode = UiMode::Expanded;
+    state.active_tab = ActiveTab::World;
+    state.world_sub_view = core::state::WorldSubView::Spots;
+    state.world_map_card_open = false;
+    state.snap_world_map_pan();
+    state.save.settings.time_mode = "evening".to_string();
+    ui::render_app(&mut world_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_maple_vale_world_2x.png"));
+
+    // Maple Vale Smart Notch Sheet (Top Day/Night, Left/Right Tabs, Bottom Promenade)
+    let mut msheet = Framebuffer::new(480, 168);
+    msheet.fill_rect(0, 0, 480, 168, [22, 20, 28, 255]);
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.notch_auto_hide = true;
+    state.dock.force_collapse();
+    renderer::font::draw_text(
+        &mut msheet,
+        10,
+        6,
+        "MAPLE VALE: TOP (DAY/NIGHT), LEFT/RIGHT TABS & BOTTOM PROMENADE",
+        renderer::palette::PARCHMENT_MID,
+    );
+    msheet.fill_rect(10, 16, 460, 2, [46, 44, 58, 255]);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Top;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut msheet, &tmp_fb, 14, 24);
+
+    state.save.settings.time_mode = "night".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut msheet, &tmp_fb, 166, 24);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Left;
+    state.save.settings.time_mode = "day".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut msheet, &tmp_fb, 376, 22);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Right;
+    state.save.settings.time_mode = "night".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut msheet, &tmp_fb, 424, 22);
+
+    msheet.fill_rect(10, 88, 460, 54, [30, 32, 42, 255]);
+    msheet.fill_rect(10, 142, 460, 16, [18, 20, 26, 255]);
+    msheet.fill_rect(10, 142, 460, 1, [52, 56, 68, 255]);
+    state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
+    state.save.settings.time_mode = "evening".to_string();
+    state.dock.promenade_logical_w = 460;
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut msheet, &tmp_fb, 10, 98);
+    save_fb_png_2x(&msheet, &preview_dir.join("rust_maple_vale_notch_2x.png"));
 }
 
 #[cfg(test)]
@@ -1064,8 +1201,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            125,
-            "All 125 modular sprites (62 base + 18 Phase 4 + 13 Phase 5 + 13 modular nature + 16 Coral Cove + 2 Wardrobe hats + 1 Global World Map) must load"
+            142,
+            "All 142 modular sprites (125 prior + 17 Biome 4 Maple Vale fish/wildlife/scenery/notch) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -1454,13 +1591,14 @@ mod tests {
         let cfg = GameConfig::embedded_default();
         assert_eq!(
             cfg.items.len(),
-            29,
-            "12 Riverbank + 8 Bamboo Gorge + 8 Coral Cove fish + 1 Message Bottle expected"
+            37,
+            "12 Riverbank + 8 Bamboo Gorge + 8 Coral Cove + 8 Maple Vale fish + 1 Message Bottle expected"
         );
-        assert_eq!(cfg.fish_items().len(), 28);
+        assert_eq!(cfg.fish_items().len(), 36);
         assert_eq!(cfg.fish_for_biome("cozy_riverbank").len(), 12);
         assert_eq!(cfg.fish_for_biome("bamboo_mist_gorge").len(), 8);
         assert_eq!(cfg.fish_for_biome("coral_cove").len(), 8);
+        assert_eq!(cfg.fish_for_biome("maple_vale").len(), 8);
 
         let carp = cfg.find_item("fish_carp").unwrap(); // 280..780g (span 500)
         assert_eq!(FishingMachine::compute_grade(carp, 280), 1);
@@ -2616,6 +2754,9 @@ mod tests {
             ambient_volume: 0.70,
             sfx_volume: 0.80,
             is_frenzy: false,
+            mixer_rain: false,
+            mixer_campfire: false,
+            mixer_breeze: false,
         };
         let mut synth = CozySynth::new(snap);
         let mut buf = vec![0i16; 4096 * 2];
@@ -3173,5 +3314,253 @@ mod tests {
         for chunk in fb.pixels.chunks_exact(4) {
             assert!(chunk[3] == 0 || chunk[3] == 255);
         }
+    }
+
+    #[test]
+    fn test_feature18_streak_mixer_frog_behaviors_and_cozy_lighting() {
+        use crate::audio::synth::CozySynth;
+        use crate::core::dock::{DockEdge, FrogFind, TaskbarFrogPhase};
+        use crate::core::state::{ActiveTab, FocusSubView, SetupSubView, UiMode};
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+
+        // 1. Focus Streak & Weekly Pixel Chart (stress-free streak preserves yesterday before today starts!)
+        let today = chrono::NaiveDate::parse_from_str(&state.today_date, "%Y-%m-%d").unwrap();
+        let d1 = (today - chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+        let d2 = (today - chrono::Duration::days(2)).format("%Y-%m-%d").to_string();
+        state.record_focus_minute_for_day(&d2, 25);
+        state.record_focus_minute_for_day(&d1, 50);
+        assert_eq!(
+            state.current_focus_streak(),
+            2,
+            "Cozy streak must preserve 2-day streak from yesterday before today's first focus"
+        );
+        let today_k = state.today_date.clone();
+        state.record_focus_minute_for_day(&today_k, 30);
+        assert_eq!(state.current_focus_streak(), 3);
+        assert!(state.save.stats.best_focus_streak >= 3);
+
+        let bars = state.weekly_focus_bars();
+        assert_eq!(bars.len(), 7);
+        assert_eq!(bars[6].1, 30);
+        assert!(bars[6].2, "Last bar must be flagged as today");
+        assert_eq!(bars[5].1, 50);
+
+        let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::FocusTasks;
+        state.focus_sub_view = FocusSubView::Stats;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::SetFocusSubView(FocusSubView::Stats)));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 2. Custom Cozy Soundscape Mixer (RAIN / FIRE / WIND) + Campfire DSP synthesis
+        state.active_tab = ActiveTab::Setup;
+        state.setup_sub_view = SetupSubView::General;
+        state.save.settings.weather_mode = "sunny".to_string();
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::ToggleMixerRain));
+        assert!(hits.iter().any(|h| h.action == UiAction::ToggleMixerCampfire));
+        assert!(hits.iter().any(|h| h.action == UiAction::ToggleMixerBreeze));
+
+        apply_ui_action(&mut state, UiAction::ToggleMixerCampfire);
+        apply_ui_action(&mut state, UiAction::ToggleMixerRain);
+        let snap = state.audio_snapshot();
+        assert!(snap.mixer_campfire && snap.mixer_rain && !snap.mixer_breeze);
+
+        let mut synth = CozySynth::new(snap);
+        let mut pcm = vec![0i16; 4096 * 2];
+        for _ in 0..4 {
+            synth.render_i16(&mut pcm);
+        }
+        let peak = pcm.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
+        assert!(peak > 200, "Campfire + Rain mixer must synthesize audible stereo audio");
+
+        // 3. Si Kodock Living Taskbar Micro-Behaviors: Celebration hops, Night sleep 'z Z', and Treasure pickup
+        state.dock.taskbar_frog.trigger_celebration(320);
+        assert_eq!(state.dock.taskbar_frog.phase, TaskbarFrogPhase::Jumping);
+        assert!(state.dock.taskbar_frog.celebration_hops > 0);
+
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = DockEdge::Bottom;
+        state.save.settings.notch_auto_hide = true;
+        state.save.settings.time_mode = "night".to_string();
+        state.dock.force_collapse();
+        state.dock.promenade_logical_w = 320;
+        state.dock.taskbar_frog.phase = TaskbarFrogPhase::Sleeping;
+        state.dock.taskbar_frog.active_find = Some(FrogFind {
+            x: 112,
+            sprite_id: "loot_bottle",
+            material_id: Some("mat_river_pearl"),
+            bonus_coins: 5,
+            timer: 30.0,
+        });
+        let mut pfb = Framebuffer::new(320, 44);
+        ui::render_app(&mut pfb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::CollectFrogFind));
+        for chunk in pfb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+        let coins_before = state.save.coins;
+        let pearls_before = state.material_count("mat_river_pearl");
+        apply_ui_action(&mut state, UiAction::CollectFrogFind);
+        assert_eq!(state.save.coins, coins_before + 5);
+        assert_eq!(state.material_count("mat_river_pearl"), pearls_before + 1);
+        assert!(state.dock.taskbar_frog.active_find.is_none());
+
+        // 4. CPU "Shader-Style" Cozy Lighting Polish (Night + CozyRain + Boat Lv.3 -> strict hard binary alpha!)
+        state.save.settings.dock_edge = DockEdge::Floating;
+        state.save.settings.notch_auto_hide = false;
+        state.save.settings.weather_mode = "rain".to_string();
+        state.save.boat_level = 3;
+        let mut dfb = Framebuffer::new(180, 90);
+        ui::render_app(&mut dfb, &bank, &state, &mut hits);
+        assert!(!dfb.hit_test_scaled(6, 6, 2), "Open night sky must stay click-through");
+        for chunk in dfb.pixels.chunks_exact(4) {
+            assert!(
+                chunk[3] == 0 || chunk[3] == 255,
+                "Cozy radial lantern lighting & rain ripples must preserve strict hard binary alpha"
+            );
+        }
+    }
+
+    #[test]
+    fn test_feature19_maple_vale_tall_diorama_wildlife_parity_and_hard_alpha() {
+        use crate::audio::CozySynth;
+        use crate::core::biome::BiomeId;
+        use crate::core::dock::DockEdge;
+        use crate::core::fishing::FishingMachine;
+        use crate::core::state::{ActiveTab, TimeOfDay, UiMode, WeatherKind, WorldSubView};
+        use crate::renderer::ui::{self, apply_ui_action, UiAction};
+        use crate::renderer::Framebuffer;
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+
+        // 1. Native species count & strict 1.0x Anti-P2W economy parity against Cozy Riverbank
+        let river_fish = cfg.fish_for_biome("cozy_riverbank");
+        let maple_fish = cfg.fish_for_biome("maple_vale");
+        assert_eq!(maple_fish.len(), 8, "Maple Vale must have 8 distinct native autumn species");
+        for it in &maple_fish {
+            assert_eq!(it.biome_id, "maple_vale");
+            assert!(bank.sprites.contains_key(&it.sprite_id));
+        }
+        let avg_val = |biome_id: &str| -> f64 {
+            let w = FishingMachine::effective_weights_biome(
+                &cfg,
+                biome_id,
+                TimeOfDay::Day,
+                WeatherKind::Sunny,
+                0.0,
+                false,
+            );
+            let sum_w: f64 = w.iter().filter(|(it, _)| it.is_fish).map(|(_, wt)| *wt).sum();
+            let exp_c: f64 = w
+                .iter()
+                .filter(|(it, _)| it.is_fish)
+                .map(|(it, wt)| (it.base_price as f64) * (*wt / sum_w))
+                .sum();
+            exp_c
+        };
+        let r_avg = avg_val("cozy_riverbank");
+        let m_avg = avg_val("maple_vale");
+        assert!(
+            (r_avg - m_avg).abs() / r_avg < 0.04,
+            "Maple Vale must maintain strict 1.0x anti-P2W parity (river={r_avg:.2}, maple={m_avg:.2}, count={})",
+            river_fish.len()
+        );
+
+        // 2. Dynamic per-biome Peek height (180x135 for Maple Vale vs 180x90 for Riverbank)
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = DockEdge::Floating;
+        state.save.settings.notch_auto_hide = false;
+        assert_eq!(state.active_logical_size(), (180, 90));
+        assert!(state.sail_to_biome(BiomeId::MapleVale));
+        assert_eq!(state.active_biome(), BiomeId::MapleVale);
+        assert_eq!(state.active_logical_size(), (180, 135));
+
+        // 3. Tall 180x135 Day / Evening / Night / Rain renders + organic open-left sky click-through + hard binary alpha
+        let mut mv_fb = Framebuffer::new(180, 135);
+        let mut hits = Vec::new();
+        for (tod, weather) in [
+            ("day", "sunny"),
+            ("evening", "sunny"),
+            ("night", "rain"),
+            ("morning", "misty"),
+        ] {
+            state.save.settings.time_mode = tod.to_string();
+            state.save.settings.weather_mode = weather.to_string();
+            state.anim_time = 4.2;
+            state.save.boat_level = 3;
+            ui::render_app(&mut mv_fb, &bank, &state, &mut hits);
+            assert_eq!((mv_fb.width, mv_fb.height), (180, 135));
+            assert!(
+                !mv_fb.hit_test_scaled(6, 6, 2),
+                "Open upper-left sky must remain click-through in Maple Vale ({tod}/{weather})"
+            );
+            assert!(
+                !mv_fb.hit_test_scaled(4, 120, 2),
+                "Non-boxy far-left outer edge must remain transparent in Maple Vale ({tod}/{weather})"
+            );
+            for chunk in mv_fb.pixels.chunks_exact(4) {
+                assert!(
+                    chunk[3] == 0 || chunk[3] == 255,
+                    "Maple Vale ({tod}/{weather}) must preserve strict hard binary alpha"
+                );
+            }
+        }
+
+        // 4. Expanded 360x240 (World Map 4th pin MAPLE + cropped 180x90 Maple Vale diorama) + Smart Notch edges
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::World;
+        state.world_sub_view = WorldSubView::Spots;
+        state.world_map_card_open = false;
+        state.snap_world_map_pan();
+        let mut exp_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+        assert!(
+            hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::MapleVale)),
+            "World Map must expose clickable MAPLE pin on Eastern Isle"
+        );
+        apply_ui_action(&mut state, UiAction::SelectWorldBiome(BiomeId::MapleVale));
+        state.snap_world_map_pan();
+        assert!(state.world_map_pan_x < -100.0);
+        ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+        for chunk in exp_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // All 4 Smart Notch edges in Maple Vale preserve strict hard binary alpha
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.notch_auto_hide = true;
+        state.dock.force_collapse();
+        for edge in [DockEdge::Top, DockEdge::Bottom, DockEdge::Left, DockEdge::Right] {
+            state.save.settings.dock_edge = edge;
+            let mut nfb = Framebuffer::new(180, 90);
+            ui::render_app(&mut nfb, &bank, &state, &mut hits);
+            for chunk in nfb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+
+        // 5. Maple Vale procedural audio renders smooth non-silent stereo PCM
+        let snap = state.audio_snapshot();
+        assert_eq!(snap.biome, BiomeId::MapleVale);
+        let mut synth = CozySynth::new(snap);
+        let mut pcm = vec![0i16; 4096 * 2];
+        for _ in 0..4 {
+            synth.render_i16(&mut pcm);
+        }
+        let peak = pcm.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
+        assert!(peak > 150, "Maple Vale procedural soundscape must produce audible stereo audio");
     }
 }

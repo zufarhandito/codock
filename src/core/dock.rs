@@ -26,8 +26,10 @@ pub const BOTTOM_PROMENADE_H: u32 = 44;
 pub const BOTTOM_PROMENADE_DEFAULT_W: u32 = 460;
 pub const BOTTOM_PROMENADE_MAX_W: u32 = 1280;
 
-/// Wooden bay dimensions cradling the 180x90 diorama on Top / Left / Right edges.
+/// Wooden bay dimensions cradling the default 180x90 diorama on Top / Left / Right edges.
+#[allow(dead_code)]
 pub const BAY_W: u32 = MIN_W + 4; // 184
+#[allow(dead_code)]
 pub const BAY_H: u32 = MIN_H + 4; // 94
 
 /// Screen-pixel distance from a monitor edge that triggers magnetic edge snapping on drop.
@@ -164,6 +166,17 @@ pub enum TaskbarFrogPhase {
     Crouching,
     Jumping,
     Landing,
+    Sleeping,
+}
+
+/// Optional cozy treasure discovered by Si Kodock while hopping along the Bottom Promenade.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FrogFind {
+    pub x: i32,
+    pub sprite_id: &'static str,
+    pub material_id: Option<&'static str>,
+    pub bonus_coins: u32,
+    pub timer: f64,
 }
 
 /// Autonomous mascot frog ("Si Kodock") hopping freely across the entire Windows taskbar
@@ -181,6 +194,9 @@ pub struct TaskbarFrogState {
     pub jump_arc_h: f64,
     pub blessing_cooldown: f64,
     pub sparkle_timer: f64,
+    pub celebration_hops: u8,
+    pub find_cooldown: f64,
+    pub active_find: Option<FrogFind>,
 }
 
 impl Default for TaskbarFrogState {
@@ -197,6 +213,9 @@ impl Default for TaskbarFrogState {
             jump_arc_h: 16.0,
             blessing_cooldown: 0.0,
             sparkle_timer: 0.0,
+            celebration_hops: 0,
+            find_cooldown: 22.0,
+            active_find: None,
         }
     }
 }
@@ -207,14 +226,58 @@ impl TaskbarFrogState {
             self.phase,
             TaskbarFrogPhase::Crouching | TaskbarFrogPhase::Jumping | TaskbarFrogPhase::Landing
         ) || self.sparkle_timer > 0.0
+            || self.celebration_hops > 0
     }
 
-    pub fn tick(&mut self, dt: f64, promenade_w: u32, rng: &mut fastrand::Rng) {
+    pub fn is_sleeping(&self) -> bool {
+        self.phase == TaskbarFrogPhase::Sleeping
+    }
+
+    /// Trigger 3 joyful celebratory leaps on Pomodoro Focus completion!
+    pub fn trigger_celebration(&mut self, promenade_w: u32) {
+        let min_x = 18.0f64;
+        let max_x = ((promenade_w as f64) - 30.0).max(min_x + 16.0);
+        let dir = if self.facing_right { 1.0 } else { -1.0 };
+        self.celebration_hops = 2;
+        self.jump_start_x = self.x;
+        self.jump_target_x = (self.x + dir * 24.0).clamp(min_x, max_x);
+        self.jump_arc_h = 22.0;
+        self.phase = TaskbarFrogPhase::Jumping;
+        self.phase_elapsed = 0.0;
+        self.phase_duration = 0.42;
+        self.sparkle_timer = 2.4;
+    }
+
+    /// Collect any active taskbar treasure discovered by Si Kodock.
+    pub fn collect_find(&mut self) -> Option<FrogFind> {
+        let f = self.active_find.take();
+        if f.is_some() {
+            self.sparkle_timer = self.sparkle_timer.max(1.2);
+        }
+        f
+    }
+
+    pub fn tick(
+        &mut self,
+        dt: f64,
+        promenade_w: u32,
+        is_night: bool,
+        fast_demo: bool,
+        rng: &mut fastrand::Rng,
+    ) {
         if self.blessing_cooldown > 0.0 {
             self.blessing_cooldown = (self.blessing_cooldown - dt).max(0.0);
         }
         if self.sparkle_timer > 0.0 {
             self.sparkle_timer = (self.sparkle_timer - dt).max(0.0);
+        }
+        if let Some(find) = &mut self.active_find {
+            find.timer -= dt;
+            if find.timer <= 0.0 {
+                self.active_find = None;
+            }
+        } else if self.find_cooldown > 0.0 {
+            self.find_cooldown = (self.find_cooldown - dt).max(0.0);
         }
 
         let min_x = 18.0f64;
@@ -226,6 +289,17 @@ impl TaskbarFrogState {
             TaskbarFrogPhase::Sitting => {
                 self.y_lift = 0.0;
                 if self.phase_elapsed >= self.phase_duration {
+                    // Cozy late-night nap chance when sitting calmly at Night!
+                    if is_night && self.celebration_hops == 0 && rng.f64() < 0.38 {
+                        self.phase = TaskbarFrogPhase::Sleeping;
+                        self.phase_elapsed = 0.0;
+                        self.phase_duration = if fast_demo {
+                            4.5 + rng.f64() * 3.0
+                        } else {
+                            8.5 + rng.f64() * 5.5
+                        };
+                        return;
+                    }
                     self.phase = TaskbarFrogPhase::Crouching;
                     self.phase_elapsed = 0.0;
                     self.phase_duration = 0.22;
@@ -237,6 +311,15 @@ impl TaskbarFrogState {
                     } else if rng.f64() < 0.24 {
                         self.facing_right = !self.facing_right;
                     }
+                }
+            }
+            TaskbarFrogPhase::Sleeping => {
+                self.y_lift = 0.0;
+                // Wake gently if daytime arrives or nap finishes
+                if !is_night || self.phase_elapsed >= self.phase_duration {
+                    self.phase = TaskbarFrogPhase::Sitting;
+                    self.phase_elapsed = 0.0;
+                    self.phase_duration = 1.2 + rng.f64() * 1.2;
                 }
             }
             TaskbarFrogPhase::Crouching => {
@@ -272,6 +355,47 @@ impl TaskbarFrogState {
             TaskbarFrogPhase::Landing => {
                 self.y_lift = 0.0;
                 if self.phase_elapsed >= self.phase_duration {
+                    // Chain celebratory hops right away on Pomodoro victory!
+                    if self.celebration_hops > 0 {
+                        self.celebration_hops -= 1;
+                        self.facing_right = !self.facing_right;
+                        let dir = if self.facing_right { 1.0 } else { -1.0 };
+                        self.jump_start_x = self.x;
+                        self.jump_target_x = (self.x + dir * 24.0).clamp(min_x, max_x);
+                        self.jump_arc_h = 20.0;
+                        self.phase = TaskbarFrogPhase::Jumping;
+                        self.phase_elapsed = 0.0;
+                        self.phase_duration = 0.42;
+                        self.sparkle_timer = self.sparkle_timer.max(1.2);
+                        return;
+                    }
+
+                    // Occasionally discover a cozy treasure on the taskbar!
+                    if self.active_find.is_none() && self.find_cooldown <= 0.0 && rng.f64() < 0.35 {
+                        let fx = (self.x.round() as i32 + if self.facing_right { 16 } else { -18 })
+                            .clamp(16, (promenade_w as i32 - 22).max(20));
+                        let roll = rng.u8(0..4);
+                        let (sprite_id, material_id, bonus_coins) = match roll {
+                            0 => ("loot_bottle", Some("mat_river_pearl"), 5),
+                            1 => ("mat_driftwood", Some("mat_driftwood"), 0),
+                            2 => ("mat_river_moss", Some("mat_river_moss"), 0),
+                            _ => ("mat_glow_pebble", Some("mat_glow_pebble"), 0),
+                        };
+                        self.active_find = Some(FrogFind {
+                            x: fx,
+                            sprite_id,
+                            material_id,
+                            bonus_coins,
+                            timer: 45.0,
+                        });
+                        self.find_cooldown = if fast_demo {
+                            12.0 + rng.f64() * 8.0
+                        } else {
+                            75.0 + rng.f64() * 45.0
+                        };
+                        self.sparkle_timer = self.sparkle_timer.max(1.0);
+                    }
+
                     self.phase = TaskbarFrogPhase::Sitting;
                     self.phase_elapsed = 0.0;
                     self.phase_duration = 1.6 + rng.f64() * 2.0;
@@ -307,7 +431,7 @@ impl TaskbarFrogState {
         let base_y = promenade_h - 15;
         let y = (base_y as f64 - self.y_lift).round() as i32;
         let frame = match self.phase {
-            TaskbarFrogPhase::Sitting => {
+            TaskbarFrogPhase::Sitting | TaskbarFrogPhase::Sleeping => {
                 let croak = (self.phase_elapsed >= 0.55 && self.phase_elapsed < 0.95)
                     || (self.phase_elapsed >= 1.55 && self.phase_elapsed < 1.90);
                 if croak {
@@ -583,6 +707,8 @@ impl DockState {
         hovered: bool,
         is_biting: bool,
         meeting_stealth: bool,
+        is_night: bool,
+        fast_demo: bool,
         rng: &mut fastrand::Rng,
     ) {
         if let Some(toast) = &mut self.catch_toast {
@@ -633,7 +759,7 @@ impl DockState {
         // Tick full-width taskbar frog when collapsed on Bottom Edge
         if edge == DockEdge::Bottom && self.reveal <= 0.001 && !meeting_stealth {
             let pw = self.promenade_logical_w.clamp(MIN_W, BOTTOM_PROMENADE_MAX_W);
-            self.taskbar_frog.tick(dt, pw, rng);
+            self.taskbar_frog.tick(dt, pw, is_night, fast_demo, rng);
         }
 
         // Live Dynamic Island morph when collapsed and a Catch or Bite occurs (Top / Left / Right)
@@ -658,7 +784,8 @@ impl DockState {
     }
 
     /// Compute the exact visible `(width, height)` of the sliding diorama or morphing notch
-    /// inside the stage framebuffer.
+    /// inside the stage framebuffer (default `180x90` peek).
+    #[allow(dead_code)]
     pub fn visible_logical_size(
         &self,
         edge: DockEdge,
@@ -667,11 +794,33 @@ impl DockState {
         is_biting: bool,
         meeting_stealth: bool,
     ) -> (u32, u32) {
+        self.visible_logical_size_for_peek(
+            edge,
+            auto_hide_enabled,
+            ui_mode,
+            is_biting,
+            meeting_stealth,
+            MIN_W,
+            MIN_H,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn visible_logical_size_for_peek(
+        &self,
+        edge: DockEdge,
+        auto_hide_enabled: bool,
+        ui_mode: UiMode,
+        is_biting: bool,
+        meeting_stealth: bool,
+        peek_w: u32,
+        peek_h: u32,
+    ) -> (u32, u32) {
         if ui_mode == UiMode::Expanded {
             return (EXP_W, EXP_H);
         }
         if !edge.is_docked() || !auto_hide_enabled || self.dragging {
-            return (MIN_W, MIN_H);
+            return (peek_w, peek_h);
         }
 
         if edge == DockEdge::Bottom {
@@ -679,12 +828,13 @@ impl DockState {
                 let pw = self.promenade_logical_w.clamp(MIN_W, BOTTOM_PROMENADE_MAX_W);
                 return (pw, BOTTOM_PROMENADE_H);
             }
-            // Smooth slide-up / slide-down between compact height and full 180x90 diorama
             let r = ease_in_out_cubic(self.reveal);
-            let h = lerp_u32(BOTTOM_PROMENADE_H, MIN_H, r);
-            return (MIN_W, h);
+            let h = lerp_u32(BOTTOM_PROMENADE_H, peek_h, r);
+            return (peek_w, h);
         }
 
+        let bay_w = peek_w + 4;
+        let bay_h = peek_h + 4;
         let (idle_w, idle_h, act_w, act_h, full_w, full_h) = if edge.is_vertical() {
             let (aw, ah) = if self.catch_toast.is_some() && !meeting_stealth {
                 (NOTCH_V_CATCH_W, NOTCH_V_CATCH_H)
@@ -693,9 +843,8 @@ impl DockState {
             } else {
                 (NOTCH_V_CATCH_W, NOTCH_V_CATCH_H)
             };
-            (NOTCH_V_IDLE_W, NOTCH_V_IDLE_H, aw, ah, BAY_W, BAY_H)
+            (NOTCH_V_IDLE_W, NOTCH_V_IDLE_H, aw, ah, bay_w, bay_h)
         } else {
-            // Top Edge: Lush Organic Overhanging Biome Strip
             let (aw, ah) = if self.catch_toast.is_some() && !meeting_stealth {
                 (NOTCH_TOP_CATCH_W, NOTCH_TOP_CATCH_H)
             } else if is_biting && !meeting_stealth {
@@ -703,7 +852,7 @@ impl DockState {
             } else {
                 (NOTCH_TOP_CATCH_W, NOTCH_TOP_CATCH_H)
             };
-            (NOTCH_TOP_IDLE_W, NOTCH_TOP_IDLE_H, aw, ah, BAY_W, BAY_H)
+            (NOTCH_TOP_IDLE_W, NOTCH_TOP_IDLE_H, aw, ah, bay_w, bay_h)
         };
 
         let m = ease_out_cubic(self.activity_morph);
@@ -717,8 +866,7 @@ impl DockState {
     }
 
     /// Compute the Win32 layered window & framebuffer stage `(width, height)`.
-    /// Keeps the stage size CONSTANT throughout reveal/hide and activity morph transitions
-    /// so Windows never reallocates GDI DIBs or stalls DWM during 60+ FPS animations!
+    #[allow(dead_code)]
     pub fn active_logical_size(
         &self,
         edge: DockEdge,
@@ -727,30 +875,49 @@ impl DockState {
         is_biting: bool,
         meeting_stealth: bool,
     ) -> (u32, u32) {
+        self.active_logical_size_for_peek(
+            edge,
+            auto_hide_enabled,
+            ui_mode,
+            is_biting,
+            meeting_stealth,
+            MIN_W,
+            MIN_H,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn active_logical_size_for_peek(
+        &self,
+        edge: DockEdge,
+        auto_hide_enabled: bool,
+        ui_mode: UiMode,
+        is_biting: bool,
+        meeting_stealth: bool,
+        peek_w: u32,
+        peek_h: u32,
+    ) -> (u32, u32) {
         if ui_mode == UiMode::Expanded {
             return (EXP_W, EXP_H);
         }
         if !edge.is_docked() || !auto_hide_enabled || self.dragging {
-            return (MIN_W, MIN_H);
+            return (peek_w, peek_h);
         }
 
-        // During reveal/open/collapse (`reveal > 0`), hold the full transparent stage fixed!
         if self.reveal > 0.001 {
             return if edge == DockEdge::Bottom {
-                (MIN_W, MIN_H)
+                (peek_w, peek_h)
             } else {
-                (BAY_W, BAY_H)
+                (peek_w + 4, peek_h + 4)
             };
         }
 
-        // Fully collapsed (`reveal == 0`):
         let _ = (is_biting, meeting_stealth);
         if edge == DockEdge::Bottom {
             let pw = self.promenade_logical_w.clamp(MIN_W, BOTTOM_PROMENADE_MAX_W);
             return (pw, BOTTOM_PROMENADE_H);
         }
 
-        // Top / Left / Right: hold a fixed activity stage while morphing Catch/Bite
         if self.activity_morph > 0.001 {
             return if edge.is_vertical() {
                 (NOTCH_V_CATCH_W, NOTCH_V_IDLE_H)

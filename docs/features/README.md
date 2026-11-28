@@ -25,7 +25,9 @@
 | 14 | [Menu UX Overhaul & 5-Pillar Re-Categorization](14_menu_ux_five_pillar_redesign.md) | UX Architecture | Complete | `src/core/state.rs`, `src/core/i18n.rs`, `src/renderer/ui.rs`, `src/renderer/account_ui.rs`, `src/main.rs` | `c43674e` |
 | 15 | [Cozy Break Session Haul Card](15_session_haul_break_card.md) | Gameplay Polish | Complete | `src/core/timer.rs`, `src/core/state.rs`, `src/core/i18n.rs`, `src/renderer/ui.rs`, `src/renderer/scene.rs`, `src/main.rs` | `c43674e` |
 | 16 | [Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique](16_modular_wardrobe_boutique.md) | Character Customization | Complete | `src/core/wardrobe.rs`, `src/renderer/wardrobe.rs`, `src/core/crafting.rs`, `src/core/state.rs`, `src/renderer/scene.rs`, `src/renderer/notch_ui.rs`, `src/renderer/ui.rs`, `scripts/art_crafting.py` | `c43674e` |
-| 17 | [Interactive Global Archipelago World Map](17_global_archipelago_world_map.md) | World Atlas UX | Complete | `src/renderer/world_map.rs`, `src/renderer/ui.rs`, `src/core/state.rs`, `src/core/i18n.rs`, `scripts/art_world_map.py` | *(current)* |
+| 17 | [Interactive Global Archipelago World Map](17_global_archipelago_world_map.md) | World Atlas UX | Complete | `src/renderer/world_map.rs`, `src/renderer/ui.rs`, `src/core/state.rs`, `src/core/i18n.rs`, `scripts/art_world_map.py` | `d3c00cd` |
+| 18 | [Cozy Living Desktop Pack (Focus Streak & Weekly Chart, Soundscape Mixer, Si Kodock Micro-Behaviors & CPU Cozy Lighting)](18_cozy_living_desktop_pack.md) | Living Desktop UX | Complete | `src/core/state.rs`, `src/core/dock.rs`, `src/core/i18n.rs`, `src/audio/synth.rs`, `src/renderer/ui.rs`, `src/renderer/notch_ui.rs`, `src/renderer/scene.rs` | *(current)* |
+| 19 | [Biome 4 — Maple Vale (*Lembah Maple*): Tall Asymmetrical Autumn Village (`180×135`) & Roaming Wildlife](19_maple_vale_autumn_biome.md) | Phase 7 (Biome 4) | Complete | `src/renderer/maple_vale.rs`, `src/core/biome.rs`, `src/core/dock.rs`, `src/core/state.rs`, `src/audio/synth.rs`, `src/renderer/notch_ui.rs`, `src/renderer/world_map.rs`, `scripts/art_maple_vale.py` | *(current)* |
 
 ---
 

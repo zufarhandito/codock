@@ -1,8 +1,8 @@
 # Codock — Complete Project Context & AI Agent Handoff Document
 
-> **Last Updated:** 2026-11-27  
+> **Last Updated:** 2026-11-28  
 > **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
-> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, **Feature 10: Phase 4 (RPG Grid Bag + Lock, Tackle Bench Crafting, Live Custom Diorama Cosmetics)**, **Feature 11: Phase 5 (Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge)**, **Feature 12: Phase 6 (Biome 3: Coral Cove / *Teluk Karang*)**, **Feature 13: Pure-Rust Procedural Cozy Audio Engine**, **Feature 14: Menu UX Overhaul & 5-Pillar Re-Categorization (`FOCUS | WORLD | BAG | SHOP | SETUP`)**, **Feature 15: Cozy Break Session Haul Card**, **Feature 16: Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique**, and **Feature 17: Interactive Global Archipelago World Map** are all **complete, tested (39/39 pass, 0 warnings), and visually QA'd**.
+> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, **Feature 10: Phase 4 (RPG Grid Bag + Lock, Tackle Bench Crafting, Live Custom Diorama Cosmetics)**, **Feature 11: Phase 5 (Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge)**, **Feature 12: Phase 6 (Biome 3: Coral Cove / *Teluk Karang*)**, **Feature 13: Pure-Rust Procedural Cozy Audio Engine**, **Feature 14: Menu UX Overhaul & 5-Pillar Re-Categorization (`FOCUS | WORLD | BAG | SHOP | SETUP`)**, **Feature 15: Cozy Break Session Haul Card**, **Feature 16: Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique**, **Feature 17: Interactive Global Archipelago World Map**, **Feature 18: Cozy Living Desktop Pack**, and **Feature 19: Biome 4 — Maple Vale (*Lembah Maple*) Tall Asymmetrical Autumn Village (`180×135`) & Roaming Wildlife** are all **complete, tested (41/41 pass, 0 warnings), and visually QA'd**.
 
 ---
 
@@ -23,8 +23,8 @@
 | Release Binary Size | **~3.3 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
 | Live Private Memory | **~3.6 MB** | `< 40 MB` |
 | Live Working Set RAM | **~15 MB** | `< 40 MB` |
-| Unit Tests | **39 passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
-| Pixel Art Assets | **125 / 125 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
+| Unit Tests | **41 passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
+| Pixel Art Assets | **142 / 142 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
 
 ---
 
@@ -251,11 +251,22 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 - **Artistic Volumetric & Translucent Live Clouds:** Zero-allocation stack-buffered painter's-order cumulus clouds, translucent mist skirts, delicate cirrus streaks, and soft ocean cast shadows composited strictly via `Framebuffer::blend_opaque_pixel` (preserving 100% hard binary outer window alpha `0`/`255`), alongside animated waterfall shimmer, cape lighthouse beacon, ocean glints, vintage 8-point compass rose, and an anchored sailing ship tracking the active biome.
 - **Smooth Auto-Pan & Floating Spot Detail Drawer:** Clicking any pin smoothly glides `world_map_pan_x` to `-38px`, highlights the golden dotted sailing route, and opens a wooden Spot Detail Card (`[X]` close, `[DEX >]`, 8 native fish slots, `[SAIL HERE]`) while keeping all 3 main-island pins visible and clickable on the left.
 
+### Feature 18 — Cozy Living Desktop Pack (Focus Streak & Weekly Chart, Soundscape Mixer, Si Kodock Micro-Behaviors & CPU Cozy Lighting)
+- **Focus Streak & Weekly Pixel Chart (`FOCUS -> STATS`):** Tracks daily focus minutes in `SaveData::daily_focus_minutes` (90-day auto-pruned, `#[serde(default)]`) with stress-free yesterday-grace streak counting (`current_focus_streak` + `best_focus_streak`) and a 7-day auto-scaled pixel bar chart highlighting today in warm amber.
+- **Custom Cozy Soundscape Mixer (`SETUP -> GENERAL`):** Adds 3 independent 1-click ambient layers (`RAIN` / `FIRE` / `WIND`) playable over any biome/weather, including a new pure-Rust procedural **Campfire Crackle DSP** (stereo hearth warmth + stochastic woody ember pops) with live `+R`/`+F`/`+W` status tags and 0% CPU Stealth/OFF sleep.
+- **Si Kodock Living Taskbar Micro-Behaviors (Bottom Promenade):** Peaceful Night napping (`TaskbarFrogPhase::Sleeping`) with crisp outlined floating `z Z`, celebratory 3-hop victory jumps on Pomodoro completion, and periodic shimmering clickable taskbar treasures (`loot_bottle` or crafting materials via `UiAction::CollectFrogFind`).
+- **CPU "Shader-Style" Cozy Lighting Polish (`src/renderer/scene.rs`):** Warm radial golden glow + dancing water reflection around Evening/Night Riverbank dock lantern and Lv.3 Boat bow lantern, animated water shimmer bands, and double-ring `CozyRain` splash ripples with rebound droplets—all `< 0.5 ms/frame` on CPU with strict binary outer window alpha (`0`/`255`).
+
+### Feature 19 — Biome 4: Maple Vale (*Lembah Maple*) — Tall Asymmetrical Autumn Village (`180×135`) & Roaming Wildlife
+- **Tall Asymmetrical Organic Diorama (`src/renderer/maple_vale.rs` + `scripts/art_maple_vale.py`):** First per-biome dynamic Peek height (`180×135` in Peek Mode, seamlessly cropped to the lower `180×90` lakeside slice in `360×240` Expanded Mode) featuring a realistic non-boxy floating silhouette: open left sky & harvest sun/moon -> soaring 6-building terraced autumn hillside village (timber lodges, half-timbered red-roofed cottages, alpine bell-spire) framed by sweeping golden-crimson maple boughs, tall dark pines, and a crackling lakeside campfire.
+- **Mirror Autumn Lake & 3 Animated Roaming Autumn Wildlife Creatures:** Real-time rippled mirror reflections of the hillside village & trees + golden sun reflection path + glowing Evening/Night village windows & water reflections, brought to life by a strolling & drinking **Spotted Autumn Stag Deer** (`wildlife_autumn_deer`), trotting **Red Fox** (`wildlife_autumn_fox`), and gliding **Mallard Duck** (`wildlife_autumn_duck`).
+- **8 Native Autumn Species, Procedural Audio, World Map Eastern Isle & Smart Notch:** Adds 8 autumn species (`1.0×` Anti-P2W parity, `36` fish total, 4-pill `FISHPEDIA`), reveals the **Eastern Maple Vale Isle** with clickable 4th pin `MAPLE` & auto-panning golden route on `WORLD -> SPOTS`, adds `BiomeNotchTheme::maple_vale` across all 4 screen edges, and adds calm autumn lake + crisp breeze + hearth undertone + village wooden wind-chime audio (`142/142` sprites, 41/41 tests).
+
 ---
 
-## 6. Automated Test Suite (39/39 Passing in `src/main.rs`)
+## 6. Automated Test Suite (41/41 Passing in `src/main.rs`)
 
-All 39 unit tests run in `< 0.7s` via `cargo test`:
+All 41 unit tests run in `< 0.8s` via `cargo test`:
 1. `test_focus_timer_transition_and_bonus_coins`
 2. `test_weighted_fishing_rng_and_luck_distribution`
 3. `test_daily_market_deterministic_and_30_percent_bonus`
@@ -295,6 +306,8 @@ All 39 unit tests run in `< 0.7s` via `cargo test`:
 37. `test_session_haul_card_break_summary_no_extra_bonus_and_hard_alpha`
 38. `test_feature16_modular_wardrobe_boutique_craft_and_hard_alpha`
 39. `test_feature17_global_world_map_overview_drawer_and_hard_alpha`
+40. `test_feature18_streak_mixer_frog_behaviors_and_cozy_lighting`
+41. `test_feature19_maple_vale_tall_diorama_wildlife_parity_and_hard_alpha`
 
 ---
 
@@ -314,7 +327,9 @@ All 39 unit tests run in `< 0.7s` via `cargo test`:
 | `7f61109` | Feature 10 (Phase 4A+4B+4C) | RPG `6×3` Visual Grid Bag + Trophy Lock, Tackle Bench Crafting (5 passive materials, 15 recipes, 3 Charms), Live Custom Diorama Cosmetics (4 Hats, 4 Bobbers, 3 Dock Decor in Main Diorama & Bottom Promenade), 18 new sprites (`80/80`), 28/28 tests |
 | `bcb312f` | Feature 11 & 12 (Phase 5 & 6) | Multi-Biome Anti-P2W Foundation, `WORLD` Tab, Bamboo Mist Gorge V3, and Biome 3: **Coral Cove** (underwater reef diorama, above-waterline mist, 8 marine species, Coral Notch across all 4 edges, `122/122` sprites, 33/33 tests) |
 | `c43674e` | Features 13–16 | Procedural Cozy Audio Engine, 5-Pillar Menu UX (`FOCUS \| WORLD \| BAG \| SHOP \| SETUP`), Cozy Break Session Haul Card, and Modular Paper-Doll Wardrobe & Outfit Boutique (`124/124` sprites, 38/38 tests) |
-| *(current)* | Feature 17 (World Map & RAM Opt) | Interactive `340×99` Global Archipelago World Map (`WORLD -> SPOTS`) with carved ridge mountains, scalloped forests, stepped cliffs, 5 rivers/ponds, live volumetric translucent clouds + sea shadows, smooth auto-pan, golden routes, anchored sailing ship, floating Spot Detail Drawer, plus zero-copy `dib.bits` scaling & `shrink_to_fit` RAM optimization (`5.65 MB` live private RAM, `125/125` sprites, 39/39 tests) |
+| `d3c00cd` | Feature 17 (World Map & RAM Opt) | Interactive `340×99` Global Archipelago World Map (`WORLD -> SPOTS`) with carved ridge mountains, scalloped forests, stepped cliffs, 5 rivers/ponds, live volumetric translucent clouds + sea shadows, smooth auto-pan, golden routes, anchored sailing ship, floating Spot Detail Drawer, plus zero-copy `dib.bits` scaling & `shrink_to_fit` RAM optimization (`5.65 MB` live private RAM, `125/125` sprites, 39/39 tests) |
+| *(current)* | Feature 18 (Cozy Living Desktop Pack) | Focus Streak & 7-Day Weekly Pixel Chart (`FOCUS -> STATS`), Custom Cozy Soundscape Mixer (`RAIN` / `FIRE` procedural Campfire Crackle DSP / `WIND` in `SETUP -> GENERAL`), Si Kodock Living Taskbar Micro-Behaviors (Night nap `z Z`, Pomodoro victory hops, clickable taskbar treasure), and CPU "Shader-Style" Cozy Lighting (Night dock & Lv.3 boat lantern radial glow + water reflection, water shimmer, double-ring rain ripples; `125/125` sprites, 40/40 tests) |
+| *(current)* | Feature 19 (Biome 4: Maple Vale) | Tall asymmetrical `180×135` Autumn Village diorama (`src/renderer/maple_vale.rs`) with non-boxy organic floating silhouette, real-time Mirror Autumn Lake reflections, glowing Evening/Night terraced village windows & campfire, 3 animated roaming wildlife creatures (Stag Deer, Red Fox, Mallard Duck), 8 native autumn species (`1.0×` Anti-P2W parity), Eastern Isle `MAPLE` World Map pin, autumn Smart Notch & procedural audio (`142/142` sprites, 41/41 tests) |
 
 ---
 
@@ -335,15 +350,13 @@ All 39 unit tests run in `< 0.7s` via `cargo test`:
 - [x] Feature 14 — Menu UX Overhaul & 5-Pillar Re-Categorization (`FOCUS | WORLD | BAG | SHOP | SETUP`, Top-Bar Quick-Mute Speaker, Full-Width `2×3` Fishpedia, Flattened 2-Level `BAG`, Dedicated `SHOP`, Unified 2-Col `SETUP` with Cozy Audio Studio & `ACCOUNT`, Polished Companion Card)
 - [x] Feature 15 — Cozy Break Session Haul Card (Automatic focus recap upon entering Break across Expanded, Peek, and Smart Notch, zero extra bonus, EN/ID localized)
 - [x] Feature 16 — Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique (8 pure-cosmetic slots, 44 items, 0-alloc `32×32` Paper-Doll renderer live across Diorama & Bottom Promenade, `BAG -> GEAR` Studio, `SHOP -> OUTFIT` Boutique with live Try-On, 6 craftable `Style` outfits, `124/124` sprites, 38/38 tests)
-- [x] **Feature 17 — Interactive Global Archipelago World Map (`WORLD -> SPOTS` full-width `340×99` hand-drawn atlas, carved ridge mountains, scalloped forests, stepped cliffs, 5 rivers/ponds, zero-alloc live volumetric translucent cumulus/cirrus clouds + soft sea shadows, smooth auto-pan, golden route highlight, anchored sailing ship, floating wooden Spot Detail Drawer, `125/125` sprites, 39/39 tests)**
+- [x] Feature 17 — Interactive Global Archipelago World Map (`WORLD -> SPOTS` full-width `340×99` hand-drawn atlas, carved ridge mountains, scalloped forests, stepped cliffs, 5 rivers/ponds, zero-alloc live volumetric translucent cumulus/cirrus clouds + soft sea shadows, smooth auto-pan, golden route highlight, anchored sailing ship, floating wooden Spot Detail Drawer, `125/125` sprites, 39/39 tests)
+- [x] Feature 18 — Cozy Living Desktop Pack (Focus Streak & 7-Day Weekly Pixel Chart in `FOCUS -> STATS`, Custom Cozy Soundscape Mixer `RAIN`/`FIRE` Campfire Crackle DSP/`WIND` in `SETUP -> GENERAL`, Si Kodock Living Taskbar Micro-Behaviors with Night `z Z` nap / Pomodoro victory hops / clickable taskbar treasures, CPU "Shader-Style" Cozy Lighting with dock & Lv.3 boat lantern glow / water reflection / shimmer / double-ring rain ripples, `125/125` sprites, 40/40 tests)
+- [x] **Feature 19 — Biome 4: Maple Vale (*Lembah Maple*) (Tall asymmetrical `180×135` autumn village diorama with non-boxy organic edges, dynamic per-biome Peek height, real-time Mirror Autumn Lake reflections, 3 animated roaming wildlife creatures — Stag Deer, Red Fox & Mallard Duck — 8 native autumn species with `1.0×` Anti-P2W parity, Eastern Isle `MAPLE` pin on World Map, Maple Vale Smart Notch across all 4 edges & autumn procedural audio, `142/142` sprites, 41/41 tests)**
 
 ### Backlog / Saved Future Ideas
-- [ ] **Biome 4+ Expansion & Quests:** Add future cozy spots (*Autumn Maple Pond*, *Moonlit Lotus Lake*, or Steam Scenery DLC packs using `BiomeAccess::DlcEntitlement`) and optional Cozy Exploration Quests.
-- [ ] **CPU "Shader-Style" Cozy Lighting Polish:** Soft radial warm glow around the night dock lantern & Lv.3 boat bow lantern, gentle animated water reflection waves, richer rain splash ripples (all achievable on CPU `< 0.5 ms/frame`, `0 MB` extra RAM, preserving hard binary outer alpha).
-- [ ] **Living Taskbar Micro-Behaviors & Focus Streak:**
-  - Si Kodock taskbar micro-events (occasionally finding a *Message Bottle* / bonus material while hopping, sleeping `zZz` on a rock late at night, celebratory jumps when a Pomodoro completes).
-  - Focus Streak & Weekly Cozy Stats summary card in Tab 3 (`LOG`).
-  - **Multi-Monitor Edge Snapping:** Support dragging & docking Codock onto any monitor edge via `MonitorFromWindow` + `GetMonitorInfoW`.
+- [ ] **Biome 5+ Expansion & Quests:** Add future cozy spots (*Snowy Hot Spring*, *Moonlit Sakura Shrine*, or Steam Scenery DLC packs using `BiomeAccess::DlcEntitlement`) in the far-northeast cloud frontier (`???`) and optional Cozy Exploration Quests.
+- [ ] **Multi-Monitor Edge Snapping:** Support dragging & docking Codock onto any monitor edge via `MonitorFromWindow` + `GetMonitorInfoW`.
 - [ ] **Angler's Almanac UX Supervision & Polish:** User noted early on that Angler's Almanac (`src/renderer/almanac_ui.rs`) may need closer interactive supervision/refinement once tested with a live Google account.
 - [ ] **Public Distribution & Google OAuth Production Setup:**
   - *Important architecture fact already discussed with user:* End-users do **NOT** create their own Google Cloud Console Client ID. For public release, the developer ships **one** verified Desktop OAuth Client ID (with Google OAuth consent screen verification for restricted/sensitive scopes like Calendar/Tasks/Drive `appDataFolder`, or a lightweight OAuth broker if keeping client secret server-side), plus installer/zip packaging with `assets/` + `data/` bundled cleanly.

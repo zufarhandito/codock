@@ -103,6 +103,10 @@ pub enum UiAction {
     ToggleSound,
     CycleAmbientVolume,
     CycleSfxVolume,
+    ToggleMixerRain,
+    ToggleMixerCampfire,
+    ToggleMixerBreeze,
+    CollectFrogFind,
     ConnectGoogle,
     DisconnectGoogle,
     SyncNow,
@@ -527,10 +531,10 @@ fn render_world_fishpedia_pane(
     s: &'static i18n::Strings,
     hits: &mut Vec<HitRect>,
 ) {
-    // Row 1 (y=42..53): Biome filter pills (left) + biome discovery counter + pagination (right)
+    // Row 1 (y=42..53): 4 Biome filter pills (left) + biome discovery counter + pagination (right)
     for (idx, b) in biome::BIOMES.iter().enumerate() {
-        let bx = 10 + (idx as i32) * 58;
-        let bw = 55;
+        let bx = 10 + (idx as i32) * 46;
+        let bw = 44;
         let active = state.log_biome_filter == b.id;
         let lbl = b.short_name(state.locale);
         draw_button(
@@ -558,7 +562,7 @@ fn render_world_fishpedia_pane(
     let disc = state.discovered_fish_in_biome(state.log_biome_filter);
     let tot = state.total_fish_in_biome(state.log_biome_filter);
     let biome_stat = format!("Found: {}/{}", disc, tot);
-    font::draw_text_clipped(fb, 190, 44, 96, &biome_stat, palette::BARK_DARK);
+    font::draw_text_clipped(fb, 198, 44, 92, &biome_stat, palette::BARK_DARK);
 
     let total_pages = state.log_page_count();
     let page = state.log_page.min(total_pages.saturating_sub(1));
@@ -777,119 +781,298 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
         palette::BARK_DARK,
     );
 
-    // Row 2: Sub-View Toggle `[TASKS]` | `[AGENDA]` + List Switcher / Almanac Button (y=47..58)
-    let tasks_active = state.focus_sub_view == FocusSubView::Tasks;
-    draw_button(
-        fb,
-        10,
-        47,
-        46,
-        11,
-        s.tasks_tab_lbl,
-        if tasks_active {
-            palette::OAK_WARM
-        } else {
-            palette::PARCHMENT_MID
-        },
-        if tasks_active {
-            palette::CREAM_PAPER
-        } else {
-            palette::INK_PLUM
-        },
-        hits,
-        UiAction::SetFocusSubView(FocusSubView::Tasks),
-    );
-    draw_button(
-        fb,
-        58,
-        47,
-        50,
-        11,
-        s.agenda_tab_lbl,
-        if !tasks_active {
-            palette::OAK_WARM
-        } else {
-            palette::PARCHMENT_MID
-        },
-        if !tasks_active {
-            palette::CREAM_PAPER
-        } else {
-            palette::INK_PLUM
-        },
-        hits,
-        UiAction::SetFocusSubView(FocusSubView::Agenda),
-    );
+    // Row 2: Sub-View Toggle `[TASKS]` | `[AGENDA]` | `[STATS]` + Context Controls (y=47..58)
+    let focus_sub = state.focus_sub_view;
+    let focus_tabs = [
+        (FocusSubView::Tasks, s.tasks_tab_lbl, 10, 44),
+        (FocusSubView::Agenda, s.agenda_tab_lbl, 56, 48),
+        (FocusSubView::Stats, s.stats_tab_lbl, 106, 42),
+    ];
+    for (sub, lbl, tx, tw) in focus_tabs {
+        let act = focus_sub == sub;
+        draw_button(
+            fb,
+            tx,
+            47,
+            tw,
+            11,
+            lbl,
+            if act {
+                palette::OAK_WARM
+            } else {
+                palette::PARCHMENT_MID
+            },
+            if act {
+                palette::CREAM_PAPER
+            } else {
+                palette::INK_PLUM
+            },
+            hits,
+            UiAction::SetFocusSubView(sub),
+        );
+    }
 
-    if tasks_active {
-        if state.sync_ui.is_connected() && !state.sync_ui.task_lists.is_empty() {
+    match focus_sub {
+        FocusSubView::Tasks => {
+            if state.sync_ui.is_connected() && !state.sync_ui.task_lists.is_empty() {
+                draw_button(
+                    fb,
+                    152,
+                    47,
+                    13,
+                    11,
+                    "<",
+                    palette::PARCHMENT_MID,
+                    palette::INK_PLUM,
+                    hits,
+                    UiAction::CycleTaskList(-1),
+                );
+                fb.fill_rect(166, 47, 104, 11, palette::CREAM_PAPER);
+                fb.stroke_rect(166, 47, 104, 11, palette::CEDAR_BASE);
+                let list_title = state.sync_ui.selected_task_list_title(s.local_tasks_lbl);
+                font::draw_text_clipped(fb, 170, 49, 96, list_title, palette::BARK_DARK);
+                draw_button(
+                    fb,
+                    271,
+                    47,
+                    13,
+                    11,
+                    ">",
+                    palette::PARCHMENT_MID,
+                    palette::INK_PLUM,
+                    hits,
+                    UiAction::CycleTaskList(1),
+                );
+                font::draw_text_clipped(fb, 288, 49, 62, "+1* +5C", palette::CEDAR_BASE);
+            } else {
+                font::draw_text_clipped(
+                    fb,
+                    154,
+                    49,
+                    196,
+                    "+1 Star Bait, +5C per task",
+                    palette::CEDAR_BASE,
+                );
+            }
+
+            render_tasks_subview(fb, state, s, hits);
+        }
+        FocusSubView::Agenda => {
+            font::draw_text_clipped(fb, 154, 49, 82, "Today/Tmrw", palette::CEDAR_BASE);
             draw_button(
                 fb,
-                114,
+                240,
                 47,
-                13,
+                40,
                 11,
-                "<",
-                palette::PARCHMENT_MID,
+                "+ EV",
+                palette::SAGE_LEAF,
                 palette::INK_PLUM,
                 hits,
-                UiAction::CycleTaskList(-1),
+                UiAction::QuickNewEvent,
             );
-            fb.fill_rect(128, 47, 100, 11, palette::CREAM_PAPER);
-            fb.stroke_rect(128, 47, 100, 11, palette::CEDAR_BASE);
-            let list_title = state.sync_ui.selected_task_list_title(s.local_tasks_lbl);
-            font::draw_text_clipped(fb, 132, 49, 92, list_title, palette::BARK_DARK);
             draw_button(
                 fb,
-                229,
+                284,
                 47,
-                13,
+                66,
                 11,
-                ">",
-                palette::PARCHMENT_MID,
-                palette::INK_PLUM,
+                s.open_almanac,
+                palette::DENIM_COZY,
+                palette::CREAM_PAPER,
                 hits,
-                UiAction::CycleTaskList(1),
+                UiAction::OpenAlmanac,
             );
-            font::draw_text_clipped(fb, 248, 49, 102, "+1 Star +5C", palette::CEDAR_BASE);
-        } else {
+            render_agenda_subview(fb, state, s, hits);
+        }
+        FocusSubView::Stats => {
+            let streak = state.current_focus_streak();
+            let badge = format!("{}: {}{}", s.streak_lbl, streak, s.streak_days_unit);
+            let bw = (font::measure_text(&badge) + 10).clamp(64, 104);
+            let bx = 350 - bw;
+            fb.fill_rect(
+                bx,
+                47,
+                bw,
+                11,
+                if streak > 0 {
+                    palette::SAGE_LEAF
+                } else {
+                    palette::PARCHMENT_MID
+                },
+            );
+            fb.stroke_rect(bx, 47, bw, 11, palette::CEDAR_BASE);
+            let btw = font::measure_text(&badge);
             font::draw_text_clipped(
                 fb,
-                116,
+                bx + ((bw - btw) / 2).max(3),
                 49,
-                234,
-                "+1 Star Bait, +5C per task",
-                palette::CEDAR_BASE,
+                bw - 4,
+                &badge,
+                palette::INK_PLUM,
             );
+            render_focus_stats_subview(fb, state, s);
+        }
+    }
+}
+
+fn render_focus_stats_subview(fb: &mut Framebuffer, state: &GameState, s: &'static i18n::Strings) {
+    let bars = state.weekly_focus_bars();
+    let week_total: u32 = bars.iter().map(|(_, m, _)| *m).sum();
+    let streak = state.current_focus_streak();
+    let best = state.save.stats.best_focus_streak.max(streak);
+
+    // ------------------------------------------------------------------
+    // Left Card: Cozy Streak & Summary (x=10..118, w=108, y=61..141, h=80)
+    // ------------------------------------------------------------------
+    fb.fill_rect(10, 61, 108, 80, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 61, 108, 80, palette::CEDAR_BASE);
+
+    // Cozy pixel flame / spark emblem (top-left of streak card)
+    let fx = 16;
+    let fy = 66;
+    fb.fill_rect(fx + 2, fy, 2, 1, palette::AMBER_GOLD);
+    fb.fill_rect(fx + 1, fy + 1, 4, 2, palette::CORAL_FISH);
+    fb.fill_rect(fx, fy + 3, 6, 3, palette::CORAL_FISH);
+    fb.fill_rect(fx + 1, fy + 6, 4, 1, palette::TERRACOTTA);
+    fb.fill_rect(fx + 2, fy + 3, 2, 3, palette::HONEY_GLOW);
+
+    let streak_str = format!("{} {}{}", s.streak_lbl, streak, s.streak_days_unit);
+    font::draw_text_clipped(
+        fb,
+        26,
+        67,
+        88,
+        &streak_str,
+        if streak > 0 {
+            palette::PINE_BASE
+        } else {
+            palette::BARK_DARK
+        },
+    );
+    fb.fill_rect(15, 77, 98, 1, palette::CEDAR_BASE);
+
+    let best_str = format!("{} {}{}", s.best_streak_lbl, best, s.streak_days_unit);
+    font::draw_text_clipped(fb, 15, 82, 98, &best_str, palette::INK_PLUM);
+
+    let week_str = if week_total >= 60 {
+        format!("{} {}h{:02}m", s.weekly_total_lbl, week_total / 60, week_total % 60)
+    } else {
+        format!("{} {}m", s.weekly_total_lbl, week_total)
+    };
+    font::draw_text_clipped(fb, 15, 95, 98, &week_str, palette::BARK_DARK);
+
+    let sess_str = format!("{}: {}", s.sessions_lbl, state.save.stats.completed_sessions);
+    font::draw_text_clipped(fb, 15, 108, 98, &sess_str, palette::CEDAR_BASE);
+
+    // Gentle cozy zero-stress footer pill
+    fb.fill_rect(14, 123, 100, 13, palette::CREAM_PAPER);
+    fb.stroke_rect(14, 123, 100, 13, palette::CEDAR_BASE);
+    let nw = font::measure_text(s.streak_cozy_note);
+    font::draw_text_clipped(
+        fb,
+        14 + ((100 - nw) / 2).max(2),
+        126,
+        96,
+        s.streak_cozy_note,
+        palette::PINE_BASE,
+    );
+
+    // ------------------------------------------------------------------
+    // Right Card: 7-Day Weekly Focus Pixel Bar Chart (x=122..350, w=228, y=61..141, h=80)
+    // ------------------------------------------------------------------
+    fb.fill_rect(122, 61, 228, 80, palette::CREAM_PAPER);
+    fb.stroke_rect(122, 61, 228, 80, palette::CEDAR_BASE);
+
+    let max_m = bars.iter().map(|(_, m, _)| *m).max().unwrap_or(0);
+    let ceil_m = if max_m <= 30 {
+        30
+    } else if max_m <= 60 {
+        60
+    } else if max_m <= 90 {
+        90
+    } else if max_m <= 120 {
+        120
+    } else {
+        ((max_m + 29) / 30) * 30
+    };
+
+    font::draw_text_clipped(fb, 128, 65, 158, s.weekly_chart_title, palette::CEDAR_BASE);
+    let ceil_lbl = format!("{}m", ceil_m);
+    let clw = font::measure_text(&ceil_lbl);
+    font::draw_text(fb, 344 - clw, 65, &ceil_lbl, palette::MUTED_STONE);
+
+    // Chart plot area (y=77..125 -> 48px bar height, baseline at y=126)
+    let plot_top = 82;
+    let plot_bot = 125;
+    let max_bar_h = plot_bot - plot_top;
+
+    // Dotted 50% and 100% horizontal guide lines
+    let mid_y = (plot_top + plot_bot) / 2;
+    for gx in (130..344).step_by(4) {
+        fb.put_pixel(gx, plot_top, palette::PARCHMENT_MID);
+        fb.put_pixel(gx, mid_y, palette::PARCHMENT_MID);
+    }
+    // Crisp baseline
+    fb.fill_rect(128, plot_bot + 1, 216, 1, palette::CEDAR_BASE);
+
+    for (idx, (day_lbl, mins, is_today)) in bars.iter().enumerate() {
+        let bx = 134 + (idx as i32) * 30;
+        let bw = 20;
+        let bar_h = if *mins == 0 {
+            0
+        } else {
+            ((*mins as f32 / ceil_m as f32) * max_bar_h as f32)
+                .round()
+                .clamp(4.0, max_bar_h as f32) as i32
+        };
+
+        if bar_h > 0 {
+            let by = plot_bot - bar_h + 1;
+            let (body_col, cap_col, border_col) = if *is_today {
+                (palette::AMBER_GOLD, palette::HONEY_GLOW, palette::BARK_DARK)
+            } else {
+                (palette::SAGE_LEAF, palette::SPROUT_TIP, palette::PINE_BASE)
+            };
+            fb.fill_rect(bx, by, bw, bar_h, body_col);
+            // Sunlit 2px pixel highlight cap
+            if bar_h >= 3 {
+                fb.fill_rect(bx + 1, by + 1, bw - 2, 2, cap_col);
+            }
+            fb.stroke_rect(bx, by, bw, bar_h, border_col);
+
+            // Minute label directly above bar
+            let mlbl = format!("{}", mins);
+            let mlw = font::measure_text(&mlbl);
+            font::draw_text(
+                fb,
+                bx + ((bw - mlw) / 2).max(0),
+                (by - 8).max(73),
+                &mlbl,
+                if *is_today {
+                    palette::TERRACOTTA
+                } else {
+                    palette::BARK_DARK
+                },
+            );
+        } else {
+            // Subtle calm resting dash on zero-minute days (no harsh red/penalty!)
+            fb.fill_rect(bx + 6, plot_bot - 1, 8, 1, palette::PARCHMENT_MID);
         }
 
-        render_tasks_subview(fb, state, s, hits);
-    } else {
-        font::draw_text_clipped(fb, 114, 49, 122, "Today & Tomorrow", palette::CEDAR_BASE);
-        draw_button(
+        // Day-of-week label below baseline
+        let dlw = font::measure_text(day_lbl);
+        font::draw_text(
             fb,
-            240,
-            47,
-            40,
-            11,
-            "+ EV",
-            palette::SAGE_LEAF,
-            palette::INK_PLUM,
-            hits,
-            UiAction::QuickNewEvent,
+            bx + ((bw - dlw) / 2).max(0),
+            130,
+            day_lbl,
+            if *is_today {
+                palette::PINE_BASE
+            } else {
+                palette::BARK_DARK
+            },
         );
-        draw_button(
-            fb,
-            284,
-            47,
-            66,
-            11,
-            s.open_almanac,
-            palette::DENIM_COZY,
-            palette::CREAM_PAPER,
-            hits,
-            UiAction::OpenAlmanac,
-        );
-        render_agenda_subview(fb, state, s, hits);
     }
 }
 
@@ -3779,11 +3962,11 @@ fn render_setup_general_pane(
     fb.fill_rect(184, 42, 166, 99, palette::PARCHMENT_MID);
     fb.stroke_rect(184, 42, 166, 99, palette::CEDAR_BASE);
 
-    font::draw_text_clipped(fb, 190, 46, 154, s.audio_section_lbl, palette::CEDAR_BASE);
-    fb.fill_rect(190, 54, 154, 1, palette::CEDAR_BASE);
+    font::draw_text_clipped(fb, 190, 45, 154, s.audio_section_lbl, palette::CEDAR_BASE);
+    fb.fill_rect(190, 53, 154, 1, palette::CEDAR_BASE);
 
-    // Row 1: Master Sound toggle
-    font::draw_text(fb, 190, 61, s.audio_lbl, palette::INK_PLUM);
+    // Row 1: Master Sound toggle (y=56..67)
+    font::draw_text(fb, 190, 58, s.audio_lbl, palette::INK_PLUM);
     let aud_on = state.save.settings.sound_enabled;
     let aud_lbl = if aud_on && state.meeting_stealth_active {
         "STEALTH"
@@ -3795,9 +3978,9 @@ fn render_setup_general_pane(
     draw_button(
         fb,
         242,
-        58,
+        56,
         100,
-        13,
+        11,
         aud_lbl,
         if aud_on && !state.meeting_stealth_active {
             palette::SAGE_LEAF
@@ -3815,14 +3998,14 @@ fn render_setup_general_pane(
         UiAction::ToggleSound,
     );
 
-    // Row 2: Ambient Volume bar stepper
-    font::draw_text(fb, 190, 77, s.ambient_lbl, palette::INK_PLUM);
+    // Row 2: Ambient Volume bar stepper (y=70..81)
+    font::draw_text(fb, 190, 72, s.ambient_lbl, palette::INK_PLUM);
     draw_volume_meter_button(
         fb,
         242,
-        74,
+        70,
         100,
-        13,
+        11,
         state.save.settings.ambient_volume,
         aud_on && !state.meeting_stealth_active,
         palette::RIVER_SHALLOW,
@@ -3830,14 +4013,14 @@ fn render_setup_general_pane(
         UiAction::CycleAmbientVolume,
     );
 
-    // Row 3: Effects (SFX) Volume bar stepper
-    font::draw_text(fb, 190, 93, s.sfx_lbl, palette::INK_PLUM);
+    // Row 3: Effects (SFX) Volume bar stepper (y=84..95)
+    font::draw_text(fb, 190, 86, s.sfx_lbl, palette::INK_PLUM);
     draw_volume_meter_button(
         fb,
         242,
-        90,
+        84,
         100,
-        13,
+        11,
         state.save.settings.sfx_volume,
         aud_on && !state.meeting_stealth_active,
         palette::AMBER_GOLD,
@@ -3845,24 +4028,93 @@ fn render_setup_general_pane(
         UiAction::CycleSfxVolume,
     );
 
-    // Row 4: Live Soundscape Status Card (x=190..342, y=106..119)
-    fb.fill_rect(190, 106, 152, 13, palette::CREAM_PAPER);
-    fb.stroke_rect(190, 106, 152, 13, palette::CEDAR_BASE);
+    // Row 4: Custom Cozy Soundscape Mixer (y=98..110) — Layer RAIN / FIRE / WIND anytime!
+    font::draw_text(fb, 190, 100, s.mixer_lbl, palette::INK_PLUM);
+    let rain_on = state.save.settings.mixer_rain;
+    let fire_on = state.save.settings.mixer_campfire;
+    let wind_on = state.save.settings.mixer_breeze;
+    draw_button(
+        fb,
+        218,
+        98,
+        40,
+        12,
+        s.mixer_rain_lbl,
+        if rain_on {
+            palette::RIVER_SHALLOW
+        } else {
+            palette::CREAM_PAPER
+        },
+        palette::INK_PLUM,
+        hits,
+        UiAction::ToggleMixerRain,
+    );
+    draw_button(
+        fb,
+        260,
+        98,
+        40,
+        12,
+        s.mixer_fire_lbl,
+        if fire_on {
+            palette::CORAL_FISH
+        } else {
+            palette::CREAM_PAPER
+        },
+        if fire_on {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::ToggleMixerCampfire,
+    );
+    draw_button(
+        fb,
+        302,
+        98,
+        40,
+        12,
+        s.mixer_wind_lbl,
+        if wind_on {
+            palette::SAGE_LEAF
+        } else {
+            palette::CREAM_PAPER
+        },
+        palette::INK_PLUM,
+        hits,
+        UiAction::ToggleMixerBreeze,
+    );
+
+    // Row 5: Live Soundscape Status + Compact [TEST CHIME] button (y=114..137)
+    fb.fill_rect(190, 113, 152, 11, palette::CREAM_PAPER);
+    fb.stroke_rect(190, 113, 152, 11, palette::CEDAR_BASE);
+    let mut mix_tags = String::new();
+    if rain_on {
+        mix_tags.push_str(" +R");
+    }
+    if fire_on {
+        mix_tags.push_str(" +F");
+    }
+    if wind_on {
+        mix_tags.push_str(" +W");
+    }
     let now_playing = if !aud_on {
         "Audio Muted (Click Sound)".to_string()
     } else if state.meeting_stealth_active {
         "Silenced by Meeting Stealth".to_string()
     } else {
         format!(
-            "Now: {} | {}",
+            "Now: {}|{}{}",
             state.active_biome().def().short_name(state.locale),
-            state.effective_weather().short_tag()
+            state.effective_weather().short_tag(),
+            mix_tags
         )
     };
     font::draw_text_clipped(
         fb,
         194,
-        109,
+        115,
         144,
         &now_playing,
         if aud_on && !state.meeting_stealth_active {
@@ -3872,13 +4124,12 @@ fn render_setup_general_pane(
         },
     );
 
-    // Row 5: [TEST CHIME] button (x=190..342, y=122..135)
     draw_button(
         fb,
         190,
-        122,
+        126,
         152,
-        13,
+        12,
         s.test_chime_btn,
         if aud_on && !state.meeting_stealth_active {
             palette::AMBER_GOLD
@@ -4346,6 +4597,12 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::ToggleSound => state.toggle_sound(),
         UiAction::CycleAmbientVolume => state.cycle_ambient_volume(),
         UiAction::CycleSfxVolume => state.cycle_sfx_volume(),
+        UiAction::ToggleMixerRain => state.toggle_mixer_rain(),
+        UiAction::ToggleMixerCampfire => state.toggle_mixer_campfire(),
+        UiAction::ToggleMixerBreeze => state.toggle_mixer_breeze(),
+        UiAction::CollectFrogFind => {
+            state.collect_frog_find();
+        }
         UiAction::ConnectGoogle => {
             cmds.push(SyncCommand::Connect);
         }

@@ -23,6 +23,7 @@ pub const DRAWER_Y: i32 = 43;
 pub const DRAWER_W: i32 = 171;
 pub const DRAWER_H: i32 = 97;
 pub const PAN_WHEN_DRAWER_OPEN: f32 = -38.0;
+pub const PAN_WHEN_EAST_DRAWER_OPEN: f32 = -142.0;
 
 #[inline]
 fn rgb(rgba: [u8; 4]) -> [u8; 3] {
@@ -859,7 +860,18 @@ pub fn render_world_spots_map(
             0
         },
     );
-    draw_dotted_route(fb, &ROUTE_TO_EAST, ox, oy, false, false, 0);
+    let east_hl = card_open
+        && active_biome != selected_biome
+        && (active_biome == BiomeId::MapleVale || selected_biome == BiomeId::MapleVale);
+    draw_dotted_route(
+        fb,
+        &ROUTE_TO_EAST,
+        ox,
+        oy,
+        east_hl,
+        false,
+        if east_hl { anim_step } else { 0 },
+    );
 
     // 4. Vintage sailing ship anchored near the active biome (gently bobbing!)
     let ship_bob = if (t * 2.2).sin() > 0.35 { -1 } else { 0 };
@@ -867,6 +879,7 @@ pub fn render_world_spots_map(
         BiomeId::CozyRiverbank => (102, 71),
         BiomeId::BambooMistGorge => (187, 48),
         BiomeId::CoralCove => (184, 57),
+        BiomeId::MapleVale => (258, 56),
     };
     draw_vintage_ship(fb, ox + ship_x, oy + ship_y + ship_bob);
 
@@ -1109,10 +1122,11 @@ pub fn render_world_spots_map(
         }
     };
 
-    let spots: [(BiomeId, i32, i32); 3] = [
+    let spots: [(BiomeId, i32, i32); 4] = [
         (BiomeId::CozyRiverbank, 87, 46),
         (BiomeId::BambooMistGorge, 175, 34),
         (BiomeId::CoralCove, 173, 67),
+        (BiomeId::MapleVale, 286, 53),
     ];
     for (biome, bx, by) in spots {
         let lbl = biome.def().short_name(state.locale);
@@ -1129,12 +1143,12 @@ pub fn render_world_spots_map(
         );
     }
 
-    // Uncharted Eastern Frontier waypoint (only interactive when unobstructed in Overview)
+    // Uncharted far-northeast horizon waypoint (only interactive when unobstructed in Overview)
     if !card_open {
         draw_spot_pin(
             fb,
-            ox + 298,
-            oy + 53,
+            ox + 322,
+            oy + 24,
             "???",
             PinStyle::Locked,
             pulse,

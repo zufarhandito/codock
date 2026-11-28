@@ -122,6 +122,7 @@ pub enum ActiveTab {
 pub enum FocusSubView {
     Tasks,
     Agenda,
+    Stats,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -274,6 +275,8 @@ pub struct StatsData {
     pub perfect_hooks: u32,
     #[serde(default)]
     pub frog_blessings: u32,
+    #[serde(default)]
+    pub best_focus_streak: u32,
 }
 
 fn default_true() -> bool {
@@ -321,6 +324,12 @@ pub struct SettingsData {
     pub ambient_volume: u8,
     #[serde(default = "default_sfx_volume")]
     pub sfx_volume: u8,
+    #[serde(default)]
+    pub mixer_rain: bool,
+    #[serde(default)]
+    pub mixer_campfire: bool,
+    #[serde(default)]
+    pub mixer_breeze: bool,
     pub always_on_top: bool,
     pub time_mode: String,
     #[serde(default = "default_auto_str")]
@@ -368,6 +377,9 @@ impl Default for SettingsData {
             sound_enabled: true,
             ambient_volume: default_ambient_volume(),
             sfx_volume: default_sfx_volume(),
+            mixer_rain: false,
+            mixer_campfire: false,
+            mixer_breeze: false,
             always_on_top: true,
             time_mode: "auto".to_string(),
             weather_mode: "auto".to_string(),
@@ -409,6 +421,9 @@ pub struct SaveData {
     /// Almanac Focus Stamps keyed by `YYYY-MM-DD`.
     #[serde(default)]
     pub focus_stamps: BTreeMap<String, u32>,
+    /// Daily focus minutes keyed by `YYYY-MM-DD` (last ~90 days kept for Weekly Pixel Chart & Cozy Streak).
+    #[serde(default)]
+    pub daily_focus_minutes: BTreeMap<String, u32>,
     /// Calendar event IDs that already awarded the +1 Star Bait / +15C Focus Block bonus.
     #[serde(default)]
     pub rewarded_focus_events: Vec<String>,
@@ -495,6 +510,7 @@ impl Default for SaveData {
             settings: SettingsData::default(),
             updated_at: 0,
             focus_stamps: BTreeMap::new(),
+            daily_focus_minutes: BTreeMap::new(),
             rewarded_focus_events: Vec::new(),
             frog_blessing_catches: 0,
             daily_orders_date: String::new(),
@@ -1076,12 +1092,28 @@ impl GameState {
     }
 
     pub fn active_logical_size(&self) -> (u32, u32) {
-        self.dock.active_logical_size(
+        let (pw, ph) = self.active_biome().peek_dimensions();
+        self.dock.active_logical_size_for_peek(
             self.save.settings.dock_edge,
             self.save.settings.notch_auto_hide,
             self.ui_mode,
             self.fishing.is_biting(),
             self.meeting_stealth_active,
+            pw,
+            ph,
+        )
+    }
+
+    pub fn visible_logical_size(&self) -> (u32, u32) {
+        let (pw, ph) = self.active_biome().peek_dimensions();
+        self.dock.visible_logical_size_for_peek(
+            self.save.settings.dock_edge,
+            self.save.settings.notch_auto_hide,
+            self.ui_mode,
+            self.fishing.is_biting(),
+            self.meeting_stealth_active,
+            pw,
+            ph,
         )
     }
 
@@ -1175,6 +1207,168 @@ impl GameState {
         std::mem::take(&mut self.pending_sfx)
     }
 
+    pub fn toggle_mixer_rain(&mut self) {
+        self.save.settings.mixer_rain = !self.save.settings.mixer_rain;
+        if self.save.settings.mixer_rain && !self.save.settings.sound_enabled {
+            self.save.settings.sound_enabled = true;
+        }
+        self.push_sfx(SfxEvent::CoinClink);
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_mixer_campfire(&mut self) {
+        self.save.settings.mixer_campfire = !self.save.settings.mixer_campfire;
+        if self.save.settings.mixer_campfire && !self.save.settings.sound_enabled {
+            self.save.settings.sound_enabled = true;
+        }
+        self.push_sfx(SfxEvent::CoinClink);
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_mixer_breeze(&mut self) {
+        self.save.settings.mixer_breeze = !self.save.settings.mixer_breeze;
+        if self.save.settings.mixer_breeze && !self.save.settings.sound_enabled {
+            self.save.settings.sound_enabled = true;
+        }
+        self.push_sfx(SfxEvent::CoinClink);
+        self.dirty_save = true;
+    }
+
+    /// Record focus minutes for today and update cozy streak records (keeps at most 90 recent days).
+    pub fn record_focus_minute_for_day(&mut self, date_key: &str, mins: u32) {
+        if mins == 0 {
+            return;
+        }
+        *self
+            .save
+            .daily_focus_minutes
+            .entry(date_key.to_string())
+            .or_insert(0) += mins;
+        while self.save.daily_focus_minutes.len() > 90 {
+            if let Some(oldest) = self.save.daily_focus_minutes.keys().next().cloned() {
+                self.save.daily_focus_minutes.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+        let cur = self.current_focus_streak();
+        if cur > self.save.stats.best_focus_streak {
+            self.save.stats.best_focus_streak = cur;
+        }
+    }
+
+    fn day_has_focus_activity(&self, date_key: &str) -> bool {
+        self.save
+            .daily_focus_minutes
+            .get(date_key)
+            .copied()
+            .unwrap_or(0)
+            > 0
+            || self
+                .save
+                .focus_stamps
+                .get(date_key)
+                .copied()
+                .unwrap_or(0)
+                > 0
+    }
+
+    /// Stress-free Cozy Streak: counts consecutive days with focus activity ending today,
+    /// OR ending yesterday if today hasn't had a session yet (no mid-day reset stress!).
+    pub fn current_focus_streak(&self) -> u32 {
+        let Ok(today) = chrono::NaiveDate::parse_from_str(&self.today_date, "%Y-%m-%d") else {
+            return 0;
+        };
+        let mut day = if self.day_has_focus_activity(&self.today_date) {
+            today
+        } else {
+            let yday = today - chrono::Duration::days(1);
+            let yk = yday.format("%Y-%m-%d").to_string();
+            if self.day_has_focus_activity(&yk) {
+                yday
+            } else {
+                return 0;
+            }
+        };
+        let mut streak = 0u32;
+        for _ in 0..366 {
+            let key = day.format("%Y-%m-%d").to_string();
+            if self.day_has_focus_activity(&key) {
+                streak += 1;
+                day -= chrono::Duration::days(1);
+            } else {
+                break;
+            }
+        }
+        streak
+    }
+
+    /// Returns the last 7 calendar days ending at `self.today_date` as `(day_short_label, minutes, is_today)`.
+    pub fn weekly_focus_bars(&self) -> Vec<(&'static str, u32, bool)> {
+        use chrono::Datelike;
+        let today = chrono::NaiveDate::parse_from_str(&self.today_date, "%Y-%m-%d")
+            .unwrap_or_else(|_| chrono::Local::now().date_naive());
+        let mut out = Vec::with_capacity(7);
+        for offset in (0..=6).rev() {
+            let d = today - chrono::Duration::days(offset);
+            let key = d.format("%Y-%m-%d").to_string();
+            let mins = self
+                .save
+                .daily_focus_minutes
+                .get(&key)
+                .copied()
+                .unwrap_or_else(|| {
+                    // Graceful fallback for pre-Feature-18 days that only recorded `focus_stamps`
+                    self.save.focus_stamps.get(&key).copied().unwrap_or(0) * 25
+                });
+            let wd = match (d.weekday(), self.locale) {
+                (chrono::Weekday::Mon, Locale::En) => "Mo",
+                (chrono::Weekday::Tue, Locale::En) => "Tu",
+                (chrono::Weekday::Wed, Locale::En) => "We",
+                (chrono::Weekday::Thu, Locale::En) => "Th",
+                (chrono::Weekday::Fri, Locale::En) => "Fr",
+                (chrono::Weekday::Sat, Locale::En) => "Sa",
+                (chrono::Weekday::Sun, Locale::En) => "Su",
+                (chrono::Weekday::Mon, Locale::Id) => "Sn",
+                (chrono::Weekday::Tue, Locale::Id) => "Sl",
+                (chrono::Weekday::Wed, Locale::Id) => "Rb",
+                (chrono::Weekday::Thu, Locale::Id) => "Km",
+                (chrono::Weekday::Fri, Locale::Id) => "Jm",
+                (chrono::Weekday::Sat, Locale::Id) => "Sb",
+                (chrono::Weekday::Sun, Locale::Id) => "Mg",
+            };
+            out.push((wd, mins, offset == 0));
+        }
+        out
+    }
+
+    /// Collect a cozy treasure discovered by Si Kodock on the Bottom Taskbar Promenade!
+    pub fn collect_frog_find(&mut self) -> bool {
+        let Some(find) = self.dock.taskbar_frog.collect_find() else {
+            return false;
+        };
+        let mut label = String::new();
+        if let Some(mat_id) = find.material_id {
+            self.add_material(mat_id, 1);
+            let mname = crafting::find_material(mat_id)
+                .map(|m| m.name(self.locale))
+                .unwrap_or(mat_id);
+            label.push_str(&format!("+1 {}", mname));
+        }
+        if find.bonus_coins > 0 {
+            self.save.coins = self.save.coins.saturating_add(find.bonus_coins);
+            if !label.is_empty() {
+                label.push(' ');
+            }
+            label.push_str(&format!("+{}C", find.bonus_coins));
+        }
+        self.external_sparkle_timer = 1.6;
+        self.push_sfx(SfxEvent::CoinClink);
+        self.set_toast(format!("Si Kodock! {}", label));
+        self.dirty_save = true;
+        true
+    }
+
     pub fn audio_snapshot(&self) -> AudioSnapshot {
         AudioSnapshot {
             enabled: self.save.settings.sound_enabled,
@@ -1185,6 +1379,9 @@ impl GameState {
             ambient_volume: (self.save.settings.ambient_volume.min(100) as f32) / 100.0,
             sfx_volume: (self.save.settings.sfx_volume.min(100) as f32) / 100.0,
             is_frenzy: self.is_frenzy_active(),
+            mixer_rain: self.save.settings.mixer_rain,
+            mixer_campfire: self.save.settings.mixer_campfire,
+            mixer_breeze: self.save.settings.mixer_breeze,
         }
     }
 
@@ -2064,12 +2261,18 @@ impl GameState {
         self.world_map_card_open = false;
     }
 
-    pub fn snap_world_map_pan(&mut self) {
-        self.world_map_pan_x = if self.world_map_card_open {
-            crate::renderer::world_map::PAN_WHEN_DRAWER_OPEN
-        } else {
+    pub fn target_world_map_pan(&self) -> f32 {
+        if !self.world_map_card_open {
             0.0
-        };
+        } else if self.world_selected_biome == BiomeId::MapleVale {
+            crate::renderer::world_map::PAN_WHEN_EAST_DRAWER_OPEN
+        } else {
+            crate::renderer::world_map::PAN_WHEN_DRAWER_OPEN
+        }
+    }
+
+    pub fn snap_world_map_pan(&mut self) {
+        self.world_map_pan_x = self.target_world_map_pan();
     }
 
     pub fn sail_to_biome(&mut self, biome: BiomeId) -> bool {
@@ -2428,11 +2631,7 @@ impl GameState {
         }
 
         // Smooth camera pan easing for the Global Archipelago World Map
-        let pan_target = if self.world_map_card_open {
-            crate::renderer::world_map::PAN_WHEN_DRAWER_OPEN
-        } else {
-            0.0
-        };
+        let pan_target = self.target_world_map_pan();
         let pan_diff = pan_target - self.world_map_pan_x;
         if pan_diff.abs() < 0.25 {
             self.world_map_pan_x = pan_target;
@@ -2484,6 +2683,8 @@ impl GameState {
                 TimerEvent::FocusMinuteTicked => {
                     self.save.stats.total_focus_minutes =
                         self.save.stats.total_focus_minutes.saturating_add(1);
+                    let today = self.today_date.clone();
+                    self.record_focus_minute_for_day(&today, 1);
                     self.dirty_save = true;
                 }
                 TimerEvent::FocusSessionCompleted {
@@ -2499,6 +2700,25 @@ impl GameState {
                         .focus_stamps
                         .entry(self.today_date.clone())
                         .or_insert(0) += 1;
+                    // Ensure at least completed_minutes are reflected even in --fast-demo runs
+                    let cur_today = self
+                        .save
+                        .daily_focus_minutes
+                        .get(&self.today_date)
+                        .copied()
+                        .unwrap_or(0);
+                    if cur_today == 0 && completed_minutes > 0 {
+                        let today = self.today_date.clone();
+                        self.record_focus_minute_for_day(&today, completed_minutes);
+                    } else {
+                        let cur_streak = self.current_focus_streak();
+                        if cur_streak > self.save.stats.best_focus_streak {
+                            self.save.stats.best_focus_streak = cur_streak;
+                        }
+                    }
+                    // Si Kodock joyful victory jumps on the Bottom Taskbar Promenade!
+                    let pw = self.dock.promenade_logical_w;
+                    self.dock.taskbar_frog.trigger_celebration(pw);
 
                     // Guaranteed passive bonus crafting material drop on Focus completion!
                     let (fmat_id, fmat_qty) = crafting::roll_focus_material_drop(&mut self.rng);
@@ -2710,6 +2930,7 @@ impl GameState {
         );
 
         // Tick Magnetic Multi-Edge Notch & Dock animations (incl. Full-Taskbar Frog AI)
+        let is_night = self.current_time_of_day() == TimeOfDay::Night;
         self.dock.tick(
             dt,
             self.save.settings.dock_edge,
@@ -2718,6 +2939,8 @@ impl GameState {
             self.hovered,
             self.fishing.is_biting(),
             self.meeting_stealth_active,
+            is_night,
+            self.timer.fast_demo,
             &mut self.rng,
         );
 
@@ -2750,16 +2973,6 @@ impl GameState {
 
     pub fn needs_tooltip_timer(&self) -> bool {
         self.hovered && self.hovered_action.is_some() && self.hovered_action_timer < 0.18
-    }
-
-    pub fn visible_logical_size(&self) -> (u32, u32) {
-        self.dock.visible_logical_size(
-            self.save.settings.dock_edge,
-            self.save.settings.notch_auto_hide,
-            self.ui_mode,
-            self.fishing.is_biting(),
-            self.meeting_stealth_active,
-        )
     }
 }
 

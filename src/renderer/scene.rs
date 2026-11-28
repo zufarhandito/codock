@@ -27,6 +27,18 @@ pub fn render_diorama(
     allow_peek_toolbar: bool,
 ) {
     let biome = state.active_biome();
+    if biome == BiomeId::MapleVale {
+        crate::renderer::maple_vale::render_maple_vale_diorama(
+            fb,
+            assets,
+            state,
+            ox,
+            oy,
+            hits,
+            allow_peek_toolbar,
+        );
+        return;
+    }
     let biome_def = biome.def();
     let tod = state.current_time_of_day();
     let weather = state.effective_weather();
@@ -167,6 +179,7 @@ pub fn render_diorama(
                 }
             }
         },
+        BiomeId::MapleVale => unreachable!(),
     }
 
     // Reusable atmospheric mist assets (used in Misty weather + subtle gorge valley mist)
@@ -515,6 +528,7 @@ pub fn render_diorama(
                 fb, assets, ox, oy, tod, wind, t,
             );
         }
+        BiomeId::MapleVale => {}
     }
 
     // -------------------------------------------------------------------------
@@ -539,28 +553,61 @@ pub fn render_diorama(
             let lily_f = ((t * 1.4) as usize) % lily_sheet.frames.max(1);
             fb.blit_sprite(lily_sheet, lily_f, ox + 93, oy + 72, Some(tod));
         }
-        BiomeId::CoralCove => {
+        BiomeId::CoralCove | BiomeId::MapleVale => {
             // Surface waves, lapping coastal foam, darting micro reef fish & rising pearl bubbles
             // are already rendered seamlessly inside `render_coral_cove_environment`.
         }
     }
 
-    // Cozy Rain surface water rings
+    // Gentle animated water reflection shimmer waves on Cozy Riverbank
+    if biome == BiomeId::CozyRiverbank {
+        let (refl_rgb, refl_a): ([u8; 3], f32) = match tod {
+            TimeOfDay::Morning => ([0xF4, 0xDB, 0xB8], 0.24),
+            TimeOfDay::Day => ([0xCB, 0xE3, 0xE6], 0.22),
+            TimeOfDay::Evening => ([0xF0, 0xB9, 0x54], 0.26),
+            TimeOfDay::Night => ([0x8A, 0xB8, 0xCC], 0.20),
+        };
+        const SHIMMER_BANDS: [(i32, i32, i32, f64); 6] = [
+            (22, 62, 16, 0.0),
+            (86, 65, 22, 1.1),
+            (40, 71, 20, 2.2),
+            (102, 74, 18, 3.0),
+            (26, 80, 18, 4.1),
+            (74, 82, 24, 5.2),
+        ];
+        for (sx, sy, slen, ph) in SHIMMER_BANDS {
+            let shift = ((t * 1.4 + ph).sin() * 2.2).round() as i32;
+            let pulse = (0.65 + 0.35 * (t * 2.1 + ph).cos()) as f32;
+            for i in 0..slen {
+                let edge_fade = if i == 0 || i == slen - 1 { 0.45 } else { 1.0 };
+                fb.blend_opaque_pixel(ox + sx + shift + i, oy + sy, refl_rgb, refl_a * pulse * edge_fade);
+            }
+        }
+    }
+
+    // Cozy Rain surface water rings (enhanced double-ring ripples + splash rebound!)
     if weather == WeatherKind::CozyRain {
-        let rain_rings: [(i32, i32, f64); 4] = if biome == BiomeId::CoralCove {
+        let rain_rings: [(i32, i32, f64); 5] = if biome == BiomeId::CoralCove {
             [
                 (34, 45, 0.0),
-                (58, 46, 0.45),
-                (84, 45, 0.90),
-                (104, 46, 1.35),
+                (58, 46, 0.38),
+                (84, 45, 0.76),
+                (104, 46, 1.14),
+                (122, 45, 1.52),
             ]
         } else {
             [
                 (28, 72, 0.0),
-                (66, 78, 0.45),
-                (108, 68, 0.90),
-                (132, 76, 1.35),
+                (66, 78, 0.35),
+                (94, 66, 0.70),
+                (118, 74, 1.05),
+                (142, 79, 1.40),
             ]
+        };
+        let ring_tint = if tod == TimeOfDay::Night {
+            [0xA4u8, 0xC8, 0xD6]
+        } else {
+            [0xCB, 0xE3, 0xE6]
         };
         for (rx, ry, offset) in rain_rings {
             let phase = ((t * 2.4 + offset) % 1.0) * 3.0;
@@ -571,10 +618,23 @@ pub fn render_diorama(
             } else {
                 palette::WATER_FOAM
             };
+            // Primary expanding oval ring
             fb.fill_rect(ox + rx - half, oy + ry, 2, 1, col);
             fb.fill_rect(ox + rx + half - 1, oy + ry, 2, 1, col);
+            // Soft outer translucent wave halo
+            for dx in -(half + 1)..=(half + 1) {
+                if dx.abs() >= half - 1 {
+                    fb.blend_opaque_pixel(ox + rx + dx, oy + ry + 1, ring_tint, 0.32);
+                    fb.blend_opaque_pixel(ox + rx + dx, oy + ry - 1, ring_tint, 0.22);
+                }
+            }
+            // Inner secondary ring + vertical splash crown on impact
             if step == 0 {
-                fb.put_pixel(ox + rx, oy + ry - 1, palette::WATER_FOAM);
+                fb.put_pixel(ox + rx, oy + ry - 1, palette::CREAM_PAPER);
+                fb.put_pixel(ox + rx, oy + ry - 2, palette::WATER_FOAM);
+            } else if step == 1 {
+                fb.blend_opaque_pixel(ox + rx - 2, oy + ry, ring_tint, 0.45);
+                fb.blend_opaque_pixel(ox + rx + 2, oy + ry, ring_tint, 0.45);
             }
         }
     }
@@ -794,7 +854,7 @@ pub fn render_diorama(
     let boat_dx: i32 = match biome {
         BiomeId::CozyRiverbank => 0,
         BiomeId::BambooMistGorge => 8,
-        BiomeId::CoralCove => 0,
+        BiomeId::CoralCove | BiomeId::MapleVale => 0,
     };
     let has_boat = biome != BiomeId::CoralCove;
     let boat_frame = ((t * 2.0) as usize) % 2;
@@ -808,13 +868,33 @@ pub fn render_diorama(
             oy + 48,
             Some(tod),
         );
-        // Warm golden bow-lantern water reflection for Lv.3 Lantern Sampan at night
-        if state.save.boat_level >= 3 && tod == TimeOfDay::Night {
-            let bt = (t * 2.0) as i32;
-            let w = if (bt % 2) == 0 { 0 } else { 1 };
-            fb.fill_rect(ox + 50 + boat_dx + w, oy + 71, 4, 1, palette::HONEY_GLOW);
-            fb.fill_rect(ox + 49 + boat_dx, oy + 73, 5, 1, palette::AMBER_GOLD);
-            fb.fill_rect(ox + 51 + boat_dx - w, oy + 75, 3, 1, palette::AMBER_GOLD);
+        // CPU "Shader-Style" Warm Radial Glow + Rippling Water Reflection for Lv.3 Lantern Boat!
+        if state.save.boat_level >= 3 && matches!(tod, TimeOfDay::Evening | TimeOfDay::Night) {
+            let flicker = (0.91 + 0.09 * (t * 4.7 + 0.6).sin()) as f32;
+            let strength = if tod == TimeOfDay::Night { 0.42 } else { 0.22 };
+            let lcx = ox + 52 + boat_dx;
+            let lcy = oy + 58 + boat_bob;
+            for dy in -18i32..=18 {
+                for dx in -18i32..=18 {
+                    let dist = ((dx * dx + dy * dy) as f32).sqrt();
+                    if dist > 1.8 && dist < 18.0 {
+                        let falloff = (1.0 - dist / 18.0).powf(1.7) * strength * flicker;
+                        fb.blend_opaque_pixel(lcx + dx, lcy + dy, [0xF0, 0xB9, 0x54], falloff);
+                    }
+                }
+            }
+            let wave = ((t * 2.4).sin() * 1.1).round() as i32;
+            for (ry, hw, a) in [(71, 4, 0.58f32), (73, 3, 0.42), (75, 2, 0.26)] {
+                let s = if ry == 73 { -wave } else { wave };
+                for dx in -hw..=hw {
+                    fb.blend_opaque_pixel(
+                        ox + 52 + boat_dx + s + dx,
+                        oy + ry,
+                        [0xFF, 0xE6, 0x94],
+                        a * strength * 2.2,
+                    );
+                }
+            }
         }
     }
 
@@ -885,6 +965,7 @@ pub fn render_diorama(
         BiomeId::BambooMistGorge => (ox + 32, oy + 66 + bite_dip),
         // Cast directly out from the coastal promontory into the sunlit turquoise canyon!
         BiomeId::CoralCove => (ox + 68, oy + 39 + bite_dip),
+        BiomeId::MapleVale => (ox + 39, oy + 64 + bite_dip),
     };
 
     if state.fishing.bobber_visible() {
@@ -1031,6 +1112,7 @@ pub fn render_diorama(
                 tod,
             );
         }
+        BiomeId::MapleVale => {}
     }
 
     // Layer 7b — Clickable Mascot Frog "Si Kodock" perched on left boulder or right pier/rock!
@@ -1054,6 +1136,7 @@ pub fn render_diorama(
                     (145, 25 + (raw_fy - 42).clamp(-4, 2))
                 }
             }
+            BiomeId::MapleVale => (raw_fx, raw_fy),
         };
         fb.blit_sprite_flipped(
             assets.get("fx_frog"),
@@ -1090,6 +1173,39 @@ pub fn render_diorama(
             } else {
                 fb.blit_sprite(lantern_sheet, 0, ox + 152, oy + 28, Some(tod));
             }
+            // CPU "Shader-Style" Soft Warm Radial Glow + Dancing Water Reflection around Dock Lantern
+            if matches!(tod, TimeOfDay::Evening | TimeOfDay::Night) {
+                let flicker = (0.92 + 0.08 * (t * 4.2).sin()) as f32;
+                let strength = if tod == TimeOfDay::Night { 0.44 } else { 0.22 };
+                let lcx = ox + 159;
+                let lcy = oy + 36;
+                for dy in -25i32..=25 {
+                    for dx in -25i32..=25 {
+                        let dist = ((dx * dx + dy * dy) as f32).sqrt();
+                        if dist > 2.2 && dist < 25.0 {
+                            let falloff = (1.0 - dist / 25.0).powf(1.65) * strength * flicker;
+                            fb.blend_opaque_pixel(lcx + dx, lcy + dy, [0xF0, 0xB9, 0x54], falloff);
+                        }
+                    }
+                }
+                let shimmer = ((t * 1.9).sin() * 1.2).round() as i32;
+                for (ry, x0, x1, a) in [
+                    (63, 140, 152, 0.42f32),
+                    (66, 142, 154, 0.34),
+                    (70, 144, 153, 0.24),
+                    (74, 145, 152, 0.16),
+                ] {
+                    let s = if ry % 2 == 0 { shimmer } else { -shimmer };
+                    for xx in (x0 + s)..=(x1 + s) {
+                        fb.blend_opaque_pixel(
+                            ox + xx,
+                            oy + ry,
+                            [0xF0, 0xB9, 0x54],
+                            a * strength * 2.1,
+                        );
+                    }
+                }
+            }
         }
         BiomeId::BambooMistGorge => {
             let toro_sheet = assets.get("prop_stone_toro");
@@ -1113,6 +1229,7 @@ pub fn render_diorama(
             // Cozy Night Seaside Lantern radial glow + gentle underwater reef bioluminescence!
             crate::renderer::coral_cove::render_coral_cove_lighting(fb, ox, oy, tod, t);
         }
+        BiomeId::MapleVale => {}
     }
 
     // Mist Plane 4 — Silky low-lying foreground mist ribbons gliding smoothly across
@@ -1639,6 +1756,295 @@ pub fn render_diorama(
                 fb.stroke_rect(bx, by, bw, bh, palette::INK_PLUM);
                 fb.fill_rect(bx + 1, by + 1, (bw - 2).max(0), 1, palette::OAK_WARM);
                 // Re-open caret interior through the top border for seamless bubble shape
+                fb.put_pixel(caret_x, by, palette::DEEP_SLATE);
+                font::draw_text(fb, bx + 4, by + 3, label, palette::CREAM_PAPER);
+            }
+        }
+    }
+}
+
+/// Shared diorama overlays reused by custom biome renderers (e.g., Maple Vale tall `180x135`):
+/// Sailing Mist Wipe, `FRENZY!` badge, Quick-Hook `!`, Manual Break Cast, Catch Celebration,
+/// External Sparkle, Break Session Haul Card, and Peek Micro-Toolbar + 150ms hover tooltips.
+#[allow(clippy::too_many_arguments)]
+pub fn render_diorama_overlays(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    ox: i32,
+    oy: i32,
+    view_h: i32,
+    char_x: i32,
+    char_y: i32,
+    bobber_x: i32,
+    bobber_y: i32,
+    hits: &mut Vec<HitRect>,
+    allow_peek_toolbar: bool,
+) {
+    let tod = state.current_time_of_day();
+    let frenzy = state.is_frenzy_active();
+    let t = state.anim_time;
+
+    // Sailing Mist Wipe when switching biomes
+    if state.biome_transition_timer > 0.0 {
+        let mist_tall = assets.get("fx_mist_bank_tall");
+        let mist_low = assets.get("fx_mist_bank_low");
+        let mist_f0 = ((t * 0.7) as usize) % mist_tall.frames.max(1);
+        let mist_f1 = (((t * 0.6) as usize) + 1) % mist_low.frames.max(1);
+        let p = (state.biome_transition_timer / 0.55).clamp(0.0, 1.0);
+        let sweep = ((1.0 - p) * 180.0).round() as i32;
+        let density = (p * 1.15).clamp(0.15, 0.95) as f32;
+        fb.blit_mist_translucent(
+            mist_tall,
+            mist_f0,
+            ox - 20 + sweep,
+            oy + view_h / 3,
+            density,
+            tod,
+            false,
+            true,
+            ox,
+            oy,
+        );
+        fb.blit_mist_translucent(
+            mist_low,
+            mist_f1,
+            ox + 120 - sweep,
+            oy + (view_h * 2) / 3,
+            density,
+            tod,
+            true,
+            false,
+            ox,
+            oy,
+        );
+    }
+
+    if frenzy {
+        let pulse_col = if ((t * 4.0) as usize) % 2 == 0 {
+            palette::HONEY_GLOW
+        } else {
+            palette::AMBER_GOLD
+        };
+        font::draw_text_outlined(fb, ox + 5, oy + 4, "FRENZY!", pulse_col, palette::INK_PLUM);
+    }
+
+    if state.fishing.is_biting() {
+        let af = ((t * 6.0) as usize) % 2;
+        let alert_x = char_x + 12;
+        let alert_y = (char_y - 14).max(oy + 2);
+        fb.blit_sprite(assets.get("vfx_alert"), af, alert_x, alert_y, None);
+        hits.push(HitRect::new(bobber_x - 8, bobber_y - 9, 24, 22, UiAction::QuickHook));
+        hits.push(HitRect::new(char_x, (char_y - 16).max(oy), 28, 44, UiAction::QuickHook));
+    } else if state.fishing.phase == FishingPhase::BreakCoffee && !state.meeting_stealth_active {
+        hits.push(HitRect::new(ox + 22, oy + view_h - 36, 40, 28, UiAction::ManualCast));
+    }
+
+    if let FishingPhase::Caught {
+        sprite_id,
+        rarity,
+        used_star_bait,
+        grade,
+        perfect_hook,
+        is_new_species,
+        is_new_record,
+        ..
+    } = &state.fishing.phase
+    {
+        let float_dy = -((state.fishing.phase_elapsed * 4.0).min(4.0) as i32);
+        let catch_x = char_x + 8;
+        let catch_y = (char_y - 18).max(oy + 4) + float_dy;
+        fb.blit_sprite(assets.get(sprite_id), 0, catch_x, catch_y, None);
+
+        let high_tier = *perfect_hook
+            || *grade >= 3
+            || *used_star_bait
+            || rarity == "Uncommon"
+            || rarity == "Rare"
+            || rarity == "Mythic"
+            || rarity == "Bonus";
+        if high_tier {
+            let spf = ((t * 8.0) as usize) % 4;
+            fb.blit_sprite(assets.get("vfx_sparkle"), spf, catch_x + 2, (catch_y - 6).max(oy + 1), None);
+        }
+
+        let badge_x = catch_x + 18;
+        let badge = if *perfect_hook {
+            Some(("HOOK!", palette::HONEY_GLOW))
+        } else if *is_new_species {
+            Some(("NEW!", palette::AMBER_GOLD))
+        } else if *is_new_record {
+            Some(("REC!", palette::SPROUT_TIP))
+        } else {
+            None
+        };
+        if let Some((lbl, col)) = badge {
+            font::draw_text_outlined(fb, badge_x, (catch_y - 2).max(oy + 2), lbl, col, palette::INK_PLUM);
+        }
+        if *grade >= 1 && rarity != "Bonus" {
+            let stars = match *grade {
+                3 => "***",
+                2 => "**",
+                _ => "*",
+            };
+            let star_col = match *grade {
+                3 => palette::HONEY_GLOW,
+                2 => palette::AMBER_GOLD,
+                _ => palette::CREAM_PAPER,
+            };
+            let sy = if badge.is_some() {
+                (catch_y + 7).max(oy + 10)
+            } else {
+                (catch_y + 3).max(oy + 6)
+            };
+            font::draw_text_outlined(fb, badge_x, sy, stars, star_col, palette::INK_PLUM);
+        }
+    }
+
+    if state.external_sparkle_timer > 0.0 {
+        let spf = ((t * 8.0) as usize) % 4;
+        fb.blit_sprite(assets.get("vfx_sparkle"), spf, char_x + 10, (char_y - 12).max(oy + 2), None);
+    }
+
+    // Compact Cozy Break Session Haul Card in Peek Mode
+    if allow_peek_toolbar && state.ui_mode == UiMode::Minimized {
+        if let Some(haul) = state.active_session_haul() {
+            let s = crate::core::i18n::strings(state.locale);
+            let cx = ox + 8;
+            let cy = oy + ((view_h - 62) / 2).max(18);
+            let cw = 164;
+            let ch = 62;
+            fb.fill_rect(cx, cy, cw, ch, palette::CREAM_PAPER);
+            fb.stroke_rect(cx, cy, cw, ch, palette::INK_PLUM);
+            fb.stroke_rect(cx + 1, cy + 1, cw - 2, ch - 2, palette::AMBER_GOLD);
+            fb.fill_rect(cx + 2, cy + 2, cw - 4, 13, palette::OAK_WARM);
+            fb.fill_rect(cx + 2, cy + 15, cw - 4, 1, palette::INK_PLUM);
+            let title = format!("{}m {}", haul.focus_minutes, s.haul_title_suffix);
+            font::draw_text_clipped(fb, cx + 6, cy + 5, cw - 24, &title, palette::HONEY_GLOW);
+            let xbx = cx + cw - 14;
+            let xby = cy + 3;
+            fb.fill_rect(xbx, xby, 11, 11, palette::TERRACOTTA);
+            fb.stroke_rect(xbx, xby, 11, 11, palette::INK_PLUM);
+            font::draw_text(fb, xbx + 3, xby + 2, "x", palette::CREAM_PAPER);
+            hits.push(HitRect::new(xbx, xby, 11, 11, UiAction::DismissSessionHaul));
+
+            let ix = cx + 5;
+            let iy = cy + 19;
+            fb.fill_rect(ix, iy, 18, 18, palette::PARCHMENT_MID);
+            fb.stroke_rect(ix, iy, 18, 18, palette::CEDAR_BASE);
+            let sp_id = haul.best_sprite_id.as_deref().unwrap_or("decor_coffee");
+            let sheet = assets.get(sp_id);
+            fb.blit_sprite(
+                sheet,
+                0,
+                ix + (18 - sheet.frame_width as i32) / 2,
+                iy + (18 - sheet.frame_height as i32) / 2,
+                None,
+            );
+            let line1 = if haul.new_species > 0 {
+                format!(
+                    "{} {}, {} {}, +{}C",
+                    haul.fish_caught, s.haul_fish_lbl, haul.new_species, s.haul_new_short, haul.coins_earned
+                )
+            } else {
+                format!("{} {}, +{}C", haul.fish_caught, s.haul_fish_lbl, haul.coins_earned)
+            };
+            font::draw_text_clipped(fb, cx + 27, cy + 20, cw - 32, &line1, palette::INK_PLUM);
+            let line2 = if let Some(best_name) = &haul.best_fish_name {
+                let stars = match haul.best_grade {
+                    3 => "***",
+                    2 => "**",
+                    _ => "*",
+                };
+                format!("{} {} {}", s.haul_best_lbl, best_name, stars)
+            } else {
+                s.haul_quiet_msg.to_string()
+            };
+            font::draw_text_clipped(fb, cx + 27, cy + 31, cw - 32, &line2, palette::BARK_DARK);
+            font::draw_text_clipped(fb, cx + 6, cy + 47, cw - 52, s.haul_break_short, palette::PINE_BASE);
+            let okx = cx + cw - 44;
+            let oky = cy + 44;
+            fb.fill_rect(okx, oky, 39, 13, palette::SAGE_LEAF);
+            fb.stroke_rect(okx, oky, 39, 13, palette::INK_PLUM);
+            let okw = font::measure_text(s.haul_ok_btn);
+            font::draw_text_clipped(fb, okx + ((39 - okw) / 2).max(2), oky + 3, 35, s.haul_ok_btn, palette::INK_PLUM);
+            hits.push(HitRect::new(okx, oky, 39, 13, UiAction::DismissSessionHaul));
+        }
+    }
+
+    // Peek Mode micro-toolbar on mouse hover
+    if allow_peek_toolbar && state.ui_mode == UiMode::Minimized && state.hovered {
+        let icons = assets.get("ui_icons");
+        let clock = state.timer.display_clock();
+        let s = crate::core::i18n::strings(state.locale);
+        let clock_w = font::measure_text(&clock);
+        let clock_x = ox + 112 - clock_w - 3;
+        font::draw_text_outlined(fb, clock_x, oy + 5, &clock, palette::CREAM_PAPER, palette::INK_PLUM);
+
+        let aud_x = ox + 114;
+        let aud_y = oy + 2;
+        let aud_on = state.save.settings.sound_enabled && !state.meeting_stealth_active;
+        let aud_hov = state.hovered_action == Some(UiAction::ToggleSound);
+        fb.fill_rect(aud_x, aud_y, 14, 14, if aud_on { palette::SAGE_LEAF } else { palette::CEDAR_BASE });
+        fb.stroke_rect(aud_x, aud_y, 14, 14, if aud_hov { palette::HONEY_GLOW } else { palette::INK_PLUM });
+        fb.blit_sprite(icons, if aud_on { 11 } else { 12 }, aud_x + 1, aud_y + 1, None);
+        hits.push(HitRect::new(aud_x, aud_y, 14, 14, UiAction::ToggleSound));
+
+        let pin_x = ox + 130;
+        let pin_y = oy + 2;
+        let pinned = !state.save.settings.notch_auto_hide || !state.save.settings.dock_edge.is_docked();
+        let pin_hov = state.hovered_action == Some(UiAction::ToggleNotchAutoHide);
+        fb.fill_rect(pin_x, pin_y, 14, 14, if pinned { palette::SAGE_LEAF } else { palette::CEDAR_BASE });
+        fb.stroke_rect(pin_x, pin_y, 14, 14, if pin_hov { palette::HONEY_GLOW } else { palette::INK_PLUM });
+        fb.blit_sprite(icons, if pinned { 9 } else { 8 }, pin_x + 1, pin_y + 1, None);
+        hits.push(HitRect::new(pin_x, pin_y, 14, 14, UiAction::ToggleNotchAutoHide));
+
+        let pp_x = ox + 146;
+        let pp_y = oy + 2;
+        let pp_hov = state.hovered_action == Some(UiAction::ToggleFocus);
+        fb.fill_rect(pp_x, pp_y, 14, 14, palette::CEDAR_BASE);
+        fb.stroke_rect(pp_x, pp_y, 14, 14, if pp_hov { palette::HONEY_GLOW } else { palette::INK_PLUM });
+        fb.blit_sprite(icons, if state.timer.running { 1 } else { 0 }, pp_x + 1, pp_y + 1, None);
+        hits.push(HitRect::new(pp_x, pp_y, 14, 14, UiAction::ToggleFocus));
+
+        let ex_x = ox + 162;
+        let ex_y = oy + 2;
+        let ex_hov = state.hovered_action == Some(UiAction::ToggleExpand);
+        fb.fill_rect(ex_x, ex_y, 14, 14, palette::CEDAR_BASE);
+        fb.stroke_rect(ex_x, ex_y, 14, 14, if ex_hov { palette::HONEY_GLOW } else { palette::INK_PLUM });
+        fb.blit_sprite(icons, 2, ex_x + 1, ex_y + 1, None);
+        hits.push(HitRect::new(ex_x, ex_y, 14, 14, UiAction::ToggleExpand));
+
+        if state.hovered_action_timer >= 0.15 {
+            let tip_info: Option<(&str, i32)> = match state.hovered_action {
+                Some(UiAction::ToggleSound) => Some((
+                    if state.save.settings.sound_enabled { s.tip_audio_mute } else { s.tip_audio_unmute },
+                    aud_x + 7,
+                )),
+                Some(UiAction::ToggleNotchAutoHide) => Some((if pinned { s.tip_unpin } else { s.tip_pin }, pin_x + 7)),
+                Some(UiAction::ToggleFocus) => Some((
+                    if state.timer.running { s.tip_focus_pause } else { s.tip_focus_start },
+                    pp_x + 7,
+                )),
+                Some(UiAction::ToggleExpand) => Some((s.tip_expand, ex_x + 7)),
+                _ => None,
+            };
+            if let Some((label, anchor_cx)) = tip_info {
+                let tw = font::measure_text(label);
+                let bw = tw + 8;
+                let bh = 13;
+                let min_bx = (ox + 2).max(1);
+                let max_bx = (ox + MIN_W as i32 - bw - 2).min(fb.width as i32 - bw - 1).max(min_bx);
+                let bx = (anchor_cx - bw / 2).clamp(min_bx, max_bx);
+                let by = oy + 19;
+                let caret_x = anchor_cx.clamp(bx + 3, bx + bw - 4);
+                fb.put_pixel(caret_x, by - 2, palette::INK_PLUM);
+                fb.put_pixel(caret_x - 1, by - 1, palette::INK_PLUM);
+                fb.put_pixel(caret_x, by - 1, palette::DEEP_SLATE);
+                fb.put_pixel(caret_x + 1, by - 1, palette::INK_PLUM);
+                fb.fill_rect(bx, by, bw, bh, palette::DEEP_SLATE);
+                fb.stroke_rect(bx, by, bw, bh, palette::INK_PLUM);
+                fb.fill_rect(bx + 1, by + 1, (bw - 2).max(0), 1, palette::OAK_WARM);
                 fb.put_pixel(caret_x, by, palette::DEEP_SLATE);
                 font::draw_text(fb, bx + 4, by + 3, label, palette::CREAM_PAPER);
             }

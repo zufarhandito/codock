@@ -17,14 +17,16 @@ pub enum BiomeId {
     CozyRiverbank,
     BambooMistGorge,
     CoralCove,
+    MapleVale,
 }
 
 impl BiomeId {
     #[allow(dead_code)]
-    pub const ALL: [BiomeId; 3] = [
+    pub const ALL: [BiomeId; 4] = [
         BiomeId::CozyRiverbank,
         BiomeId::BambooMistGorge,
         BiomeId::CoralCove,
+        BiomeId::MapleVale,
     ];
 
     pub fn id(self) -> &'static str {
@@ -32,6 +34,7 @@ impl BiomeId {
             BiomeId::CozyRiverbank => "cozy_riverbank",
             BiomeId::BambooMistGorge => "bamboo_mist_gorge",
             BiomeId::CoralCove => "coral_cove",
+            BiomeId::MapleVale => "maple_vale",
         }
     }
 
@@ -39,12 +42,22 @@ impl BiomeId {
         match s {
             "bamboo_mist_gorge" => BiomeId::BambooMistGorge,
             "coral_cove" => BiomeId::CoralCove,
+            "maple_vale" => BiomeId::MapleVale,
             _ => BiomeId::CozyRiverbank,
         }
     }
 
     pub fn def(self) -> &'static BiomeDef {
         biome_def(self)
+    }
+
+    /// Per-biome logical Peek diorama dimensions `(width, height)`.
+    /// Maple Vale uses a tall scenic `180x135` valley silhouette; Biomes 1-3 stay `180x90`.
+    pub fn peek_dimensions(self) -> (u32, u32) {
+        match self {
+            BiomeId::MapleVale => (180, 135),
+            _ => (180, 90),
+        }
     }
 }
 
@@ -173,7 +186,7 @@ impl BiomeDef {
     }
 }
 
-pub const BIOMES: [BiomeDef; 3] = [
+pub const BIOMES: [BiomeDef; 4] = [
     BiomeDef {
         id: BiomeId::CozyRiverbank,
         access: BiomeAccess::Starter,
@@ -231,6 +244,25 @@ pub const BIOMES: [BiomeDef; 3] = [
         bg_sprite: "scenery_coral_bg",
         dock_sprite: "scenery_coral_cluster",
     },
+    BiomeDef {
+        id: BiomeId::MapleVale,
+        access: BiomeAccess::FreeOpen,
+        is_base_game: true,
+        economy_parity_mult: 1.0,
+        ambient_mist: true,
+        name_en: "Maple Vale",
+        name_id: "Lembah Maple",
+        short_en: "MAPLE",
+        short_id: "MAPLE",
+        vibe_en: "AUTUMN VILLAGE",
+        vibe_id: "DESA GUGUR",
+        desc_en: "Golden hillside village, mirror lake & autumn wildlife.",
+        desc_id: "Desa bukit maple, telaga cermin & satwa musim gugur.",
+        emblem_sprite: "scenery_mini_maple",
+        mountains_sprite: "scenery_maple_vale_bg",
+        bg_sprite: "scenery_maple_vale_bg",
+        dock_sprite: "prop_autumn_mini_dock",
+    },
 ];
 
 pub fn biome_def(id: BiomeId) -> &'static BiomeDef {
@@ -238,6 +270,7 @@ pub fn biome_def(id: BiomeId) -> &'static BiomeDef {
         BiomeId::CozyRiverbank => &BIOMES[0],
         BiomeId::BambooMistGorge => &BIOMES[1],
         BiomeId::CoralCove => &BIOMES[2],
+        BiomeId::MapleVale => &BIOMES[3],
     }
 }
 

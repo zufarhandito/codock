@@ -990,6 +990,142 @@
       "fps": 0,
       "category": "scenery"
     },
+    "fish_maple_minnow": {
+      "path": "sprites/fish/fish_maple_minnow_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_copper_loach": {
+      "path": "sprites/fish/fish_copper_loach_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_amber_bitterling": {
+      "path": "sprites/fish/fish_amber_bitterling_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_autumn_crayfish": {
+      "path": "sprites/fish/fish_autumn_crayfish_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_crimson_perch": {
+      "path": "sprites/fish/fish_crimson_perch_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_golden_medaka": {
+      "path": "sprites/fish/fish_golden_medaka_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_harvest_salmon": {
+      "path": "sprites/fish/fish_harvest_salmon_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_ember_koi": {
+      "path": "sprites/fish/fish_ember_koi_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "wildlife_autumn_deer": {
+      "path": "sprites/vfx/wildlife_autumn_deer_20x20.png",
+      "frame_width": 20,
+      "frame_height": 20,
+      "frames": 4,
+      "fps": 4,
+      "category": "vfx"
+    },
+    "wildlife_autumn_fox": {
+      "path": "sprites/vfx/wildlife_autumn_fox_16x12.png",
+      "frame_width": 16,
+      "frame_height": 12,
+      "frames": 4,
+      "fps": 5,
+      "category": "vfx"
+    },
+    "wildlife_autumn_duck": {
+      "path": "sprites/vfx/wildlife_autumn_duck_12x10.png",
+      "frame_width": 12,
+      "frame_height": 10,
+      "frames": 4,
+      "fps": 4,
+      "category": "vfx"
+    },
+    "scenery_maple_vale_bg": {
+      "path": "sprites/scenery/scenery_maple_vale_bg_180x135.png",
+      "frame_width": 180,
+      "frame_height": 135,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_maple_vale_fg": {
+      "path": "sprites/scenery/scenery_maple_vale_fg_180x135.png",
+      "frame_width": 180,
+      "frame_height": 135,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "prop_campfire": {
+      "path": "sprites/props/prop_campfire_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 4,
+      "fps": 6,
+      "category": "prop"
+    },
+    "scenery_mini_maple": {
+      "path": "sprites/scenery/scenery_mini_maple_16x22.png",
+      "frame_width": 16,
+      "frame_height": 22,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_autumn_bush": {
+      "path": "sprites/scenery/scenery_autumn_bush_24x16.png",
+      "frame_width": 24,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "prop_autumn_mini_dock": {
+      "path": "sprites/props/prop_autumn_mini_dock_54x16.png",
+      "frame_width": 54,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
     "ui_panel_9slice": {
       "path": "ui/ui_panel_9slice_24x24.png",
       "frame_width": 24,

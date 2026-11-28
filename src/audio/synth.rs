@@ -42,6 +42,10 @@ pub struct AudioSnapshot {
     pub ambient_volume: f32,
     pub sfx_volume: f32,
     pub is_frenzy: bool,
+    /// Custom Cozy Soundscape Mixer layers (can be layered independently of diorama weather).
+    pub mixer_rain: bool,
+    pub mixer_campfire: bool,
+    pub mixer_breeze: bool,
 }
 
 impl Default for AudioSnapshot {
@@ -55,6 +59,9 @@ impl Default for AudioSnapshot {
             ambient_volume: 0.65,
             sfx_volume: 0.75,
             is_frenzy: false,
+            mixer_rain: false,
+            mixer_campfire: false,
+            mixer_breeze: false,
         }
     }
 }
@@ -253,6 +260,8 @@ enum VoiceKind {
     WindChime { freq_hz: f32, decay: f32 },
     /// Soft coastal sail / breeze transition whoosh.
     SailWhoosh,
+    /// Cozy campfire woody ember snap / crackle pop.
+    CampfireCrackle { pitch_hz: f32 },
 }
 
 #[derive(Clone, Copy)]
@@ -304,9 +313,11 @@ pub struct CozySynth {
     river_gain: f32,
     bamboo_gain: f32,
     coral_gain: f32,
+    maple_gain: f32,
     rain_gain: f32,
     breeze_gain: f32,
     mist_gain: f32,
+    campfire_gain: f32,
 
     // Stereo pink noise generators
     pink_l: PinkNoise,
@@ -340,6 +351,12 @@ pub struct CozySynth {
     brz_bp_l: BiquadBP,
     brz_bp_r: BiquadBP,
 
+    // Custom Mixer: Cozy Campfire hearth bed filters
+    fire_lp_l: OnePoleLP,
+    fire_lp_r: OnePoleLP,
+    fire_bp_l: BiquadBP,
+    fire_bp_r: BiquadBP,
+
     // Master gentle sub-rumble DC blocker
     out_hp_l: OnePoleHP,
     out_hp_r: OnePoleHP,
@@ -350,6 +367,8 @@ pub struct CozySynth {
     t_bamboo_knock: f32,
     t_reef_bubble: f32,
     t_raindrop: f32,
+    t_crackle: f32,
+    t_maple_chime: f32,
 
     // Polyphonic fixed-capacity voice pool
     voices: [Voice; MAX_VOICES],
@@ -367,9 +386,19 @@ impl CozySynth {
             river_gain: if initial.biome == BiomeId::CozyRiverbank { 1.0 } else { 0.0 },
             bamboo_gain: if initial.biome == BiomeId::BambooMistGorge { 1.0 } else { 0.0 },
             coral_gain: if initial.biome == BiomeId::CoralCove { 1.0 } else { 0.0 },
-            rain_gain: if initial.weather == WeatherKind::CozyRain { 1.0 } else { 0.0 },
-            breeze_gain: if initial.weather == WeatherKind::Breezy { 1.0 } else { 0.0 },
+            maple_gain: if initial.biome == BiomeId::MapleVale { 1.0 } else { 0.0 },
+            rain_gain: if initial.weather == WeatherKind::CozyRain || initial.mixer_rain {
+                1.0
+            } else {
+                0.0
+            },
+            breeze_gain: if initial.weather == WeatherKind::Breezy || initial.mixer_breeze {
+                1.0
+            } else {
+                0.0
+            },
             mist_gain: if initial.weather == WeatherKind::Misty { 1.0 } else { 0.0 },
+            campfire_gain: if initial.mixer_campfire { 1.0 } else { 0.0 },
             pink_l: PinkNoise::default(),
             pink_r: PinkNoise::default(),
             rv_low_l: OnePoleLP::new(210.0),
@@ -392,6 +421,10 @@ impl CozySynth {
             rain_hp_r: OnePoleHP::new(180.0),
             brz_bp_l: BiquadBP::new(1050.0, 1.8),
             brz_bp_r: BiquadBP::new(1120.0, 1.8),
+            fire_lp_l: OnePoleLP::new(155.0),
+            fire_lp_r: OnePoleLP::new(145.0),
+            fire_bp_l: BiquadBP::new(620.0, 1.4),
+            fire_bp_r: BiquadBP::new(690.0, 1.4),
             out_hp_l: OnePoleHP::new(42.0),
             out_hp_r: OnePoleHP::new(42.0),
             t_droplet: 0.45,
@@ -399,6 +432,8 @@ impl CozySynth {
             t_bamboo_knock: 2.2,
             t_reef_bubble: 1.1,
             t_raindrop: 0.08,
+            t_crackle: 0.14,
+            t_maple_chime: 4.5,
             voices: [Voice::default(); MAX_VOICES],
         };
         // Warm up pink noise filters slightly to avoid initial startup transient
@@ -733,7 +768,7 @@ impl CozySynth {
             }
         }
 
-        if self.river_gain > 0.25 || self.bamboo_gain > 0.25 {
+        if self.river_gain > 0.25 || self.bamboo_gain > 0.25 || self.maple_gain > 0.25 {
             self.t_bird_or_cricket -= block_sec;
             if self.t_bird_or_cricket <= 0.0 {
                 let is_night = matches!(self.snap.time_of_day, TimeOfDay::Evening | TimeOfDay::Night);
@@ -741,7 +776,7 @@ impl CozySynth {
                     self.t_bird_or_cricket = self.rng.range(2.6, 5.8);
                     let pan = self.rng.range(-0.75, 0.75);
                     let hz = self.rng.range(3450.0, 3950.0);
-                    let amp = 0.022 * (self.river_gain + self.bamboo_gain).min(1.0);
+                    let amp = 0.022 * (self.river_gain + self.bamboo_gain + self.maple_gain).min(1.0);
                     self.spawn_voice(
                         VoiceBus::Ambient,
                         VoiceKind::CricketChirp { freq_hz: hz },
@@ -755,7 +790,8 @@ impl CozySynth {
                     let pan = self.rng.range(-0.70, 0.70);
                     let f0 = self.rng.range(2050.0, 2350.0);
                     let f1 = f0 + self.rng.range(420.0, 680.0);
-                    let amp = self.rng.range(0.035, 0.055) * (self.river_gain + self.bamboo_gain * 0.7).min(1.0);
+                    let amp = self.rng.range(0.035, 0.055)
+                        * (self.river_gain + self.bamboo_gain * 0.7 + self.maple_gain * 0.85).min(1.0);
                     self.spawn_voice(
                         VoiceBus::Ambient,
                         VoiceKind::BirdSyllable { f0, f1 },
@@ -857,6 +893,48 @@ impl CozySynth {
                 );
             }
         }
+
+        // 5. Custom Mixer: Cozy Campfire woody snaps & glowing ember crackles
+        if self.campfire_gain > 0.10 {
+            self.t_crackle -= block_sec;
+            if self.t_crackle <= 0.0 {
+                self.t_crackle = self.rng.range(0.055, 0.24);
+                let pitch_hz = self.rng.range(920.0, 2950.0);
+                let pan = self.rng.range(-0.55, 0.55);
+                let amp = self.rng.range(0.045, 0.13) * self.campfire_gain;
+                let dur = self.rng.range(0.012, 0.032);
+                self.spawn_voice(
+                    VoiceBus::Ambient,
+                    VoiceKind::CampfireCrackle { pitch_hz },
+                    0.0,
+                    dur,
+                    amp,
+                    pan,
+                );
+            }
+        }
+
+        // 6. Maple Vale gentle autumn village wooden wind-chime & soft campfire pop
+        if self.maple_gain > 0.25 {
+            self.t_maple_chime -= block_sec;
+            if self.t_maple_chime <= 0.0 {
+                self.t_maple_chime = self.rng.range(6.0, 11.5);
+                let notes = [523.25f32, 587.33, 659.25, 783.99, 880.0];
+                let hz = notes[(self.rng.next_u32() as usize) % notes.len()];
+                let pan = self.rng.range(0.15, 0.65);
+                self.spawn_voice(
+                    VoiceBus::Ambient,
+                    VoiceKind::WindChime {
+                        freq_hz: hz,
+                        decay: 2.3,
+                    },
+                    0.0,
+                    1.1,
+                    0.055 * self.maple_gain,
+                    pan,
+                );
+            }
+        }
     }
 
     #[inline]
@@ -943,6 +1021,14 @@ impl CozySynth {
                 v.filt_state += alpha * (white - v.filt_state);
                 v.filt_state * env * 1.4
             }
+            VoiceKind::CampfireCrackle { pitch_hz } => {
+                // Crisp organic woody ember snap: ultra-fast decay burst + warm woody resonance
+                let env = (-t * 135.0).exp();
+                let white = rng.f32() * 2.0 - 1.0;
+                v.filt_state += 0.35 * (white - v.filt_state);
+                let pop = (white - v.filt_state) * 0.72 + (TAU * pitch_hz * t).sin() * 0.38;
+                pop * env
+            }
         };
 
         (sample * v.gain_l, sample * v.gain_r)
@@ -961,9 +1047,32 @@ impl CozySynth {
         let target_river = if self.snap.biome == BiomeId::CozyRiverbank { 1.0 } else { 0.0 };
         let target_bamboo = if self.snap.biome == BiomeId::BambooMistGorge { 1.0 } else { 0.0 };
         let target_coral = if self.snap.biome == BiomeId::CoralCove { 1.0 } else { 0.0 };
-        let target_rain = if self.snap.weather == WeatherKind::CozyRain { 1.0 } else { 0.0 };
-        let target_breeze = if self.snap.weather == WeatherKind::Breezy { 1.0 } else { 0.0 };
+        let target_maple = if self.snap.biome == BiomeId::MapleVale { 1.0 } else { 0.0 };
+        let target_rain = if self.snap.weather == WeatherKind::CozyRain || self.snap.mixer_rain {
+            1.0
+        } else {
+            0.0
+        };
+        let target_breeze = if self.snap.weather == WeatherKind::Breezy
+            || self.snap.mixer_breeze
+            || self.snap.biome == BiomeId::MapleVale
+        {
+            if self.snap.weather == WeatherKind::Breezy || self.snap.mixer_breeze {
+                1.0
+            } else {
+                0.55
+            }
+        } else {
+            0.0
+        };
         let target_mist = if self.snap.weather == WeatherKind::Misty { 1.0 } else { 0.0 };
+        let target_campfire = if self.snap.mixer_campfire {
+            1.0
+        } else if self.snap.biome == BiomeId::MapleVale {
+            0.42
+        } else {
+            0.0
+        };
 
         let mut frame_idx = 0usize;
         while frame_idx < frames {
@@ -980,9 +1089,11 @@ impl CozySynth {
             self.river_gain += (target_river - self.river_gain) * cross_k;
             self.bamboo_gain += (target_bamboo - self.bamboo_gain) * cross_k;
             self.coral_gain += (target_coral - self.coral_gain) * cross_k;
+            self.maple_gain += (target_maple - self.maple_gain) * cross_k;
             self.rain_gain += (target_rain - self.rain_gain) * cross_k;
             self.breeze_gain += (target_breeze - self.breeze_gain) * cross_k;
             self.mist_gain += (target_mist - self.mist_gain) * cross_k;
+            self.campfire_gain += (target_campfire - self.campfire_gain) * cross_k;
 
             // Update slowly evolving organic LFO filter modulations once per 64 samples
             let rv_lfo1 = 0.5 + 0.5 * (TAU * 0.23 * t).sin();
@@ -1051,6 +1162,17 @@ impl CozySynth {
                     amb_r += (surf_r + foam_r) * self.coral_gain;
                 }
 
+                if self.maple_gain > 0.001 {
+                    // Calm mirror autumn lake lap + soft crisp mountain breeze
+                    let lap = 0.55 + 0.45 * (TAU * 0.18 * t).sin();
+                    let ml = self.rv_low_l.process(nl) * 0.30 * lap
+                        + self.rv_bab_l.process(nl) * 0.08 * mist_hush;
+                    let mr = self.rv_low_r.process(nr) * 0.30 * lap
+                        + self.rv_bab_r.process(nr) * 0.08 * mist_hush;
+                    amb_l += ml * self.maple_gain;
+                    amb_r += mr * self.maple_gain;
+                }
+
                 if self.rain_gain > 0.001 {
                     let rl = self.rain_hp_l.process(self.rain_lp_l.process(nl)) * 0.32;
                     let rr = self.rain_hp_r.process(self.rain_lp_r.process(nr)) * 0.32;
@@ -1063,6 +1185,16 @@ impl CozySynth {
                     let br = self.brz_bp_r.process(nr) * (0.06 + 0.08 * (1.0 - brz_lfo));
                     amb_l += bl * self.breeze_gain;
                     amb_r += br * self.breeze_gain;
+                }
+
+                if self.campfire_gain > 0.001 {
+                    let flicker = 0.78 + 0.22 * (TAU * 0.43 * t + 0.7).sin();
+                    let fl = self.fire_lp_l.process(nl) * 0.48 * flicker
+                        + self.fire_bp_l.process(nl) * 0.08;
+                    let fr = self.fire_lp_r.process(nr) * 0.48 * flicker
+                        + self.fire_bp_r.process(nr) * 0.08;
+                    amb_l += fl * self.campfire_gain;
+                    amb_r += fr * self.campfire_gain;
                 }
 
                 // Sum polyphonic ambient & SFX voices

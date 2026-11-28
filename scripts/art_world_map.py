@@ -502,6 +502,7 @@ def make_scenery_world_map() -> Canvas:
 
     east_river = [(290, 34), (285, 41), (281, 47), (275, 51), (268, 52)]
     _paint_river_path(cv, elev, LAND_T, east_river, width=0)
+    _paint_inland_pond(cv, elev, LAND_T, 282, 52, 5, 3)
 
     for dx in range(-2, 3):
         cv.put(95 + dx, 45, "sand_highlight")
@@ -515,8 +516,10 @@ def make_scenery_world_map() -> Canvas:
     _draw_forest_canopy_blob(cv, [(79, 58, 4), (84, 58, 4)])
     _draw_forest_canopy_blob(cv, [(108, 37, 4), (114, 36, 5), (121, 35, 5), (128, 35, 5), (135, 33, 4)])
     _draw_forest_canopy_blob(cv, [(110, 56, 5), (116, 58, 5), (122, 60, 4), (113, 62, 4)])
-    _draw_forest_canopy_blob(cv, [(267, 38, 4), (271, 40, 4)], autumn=True)
-    _draw_forest_canopy_blob(cv, [(276, 68, 5), (283, 70, 5), (291, 52, 5)])
+    # Maple Vale Eastern Isle — rich crimson & amber autumn forests!
+    _draw_forest_canopy_blob(cv, [(267, 39, 5), (273, 41, 5), (269, 46, 4)], autumn=True)
+    _draw_forest_canopy_blob(cv, [(291, 49, 5), (296, 54, 5), (289, 58, 5)], autumn=True)
+    _draw_forest_canopy_blob(cv, [(274, 65, 5), (282, 69, 5), (288, 66, 4)], autumn=True)
 
     # 8. Hand-carved mountain ridge chains
     _draw_mountain_chain(cv, [
@@ -585,5 +588,11 @@ def make_scenery_world_map() -> Canvas:
     _draw_accent_pine(cv, 118, 88)
     _draw_accent_pine(cv, 5, 35)
     _draw_ruin(cv, 274, 41)
+    # Maple Vale autumn lakeside village & alpine bell-spire on Eastern Isle!
+    _draw_village(cv, 286, 55)
+    cv.rect(294, 45, 3, 5, "bark_dark")
+    cv.rect(295, 46, 1, 3, "cream_paper")
+    cv.put(295, 44, "denim_cozy")
+    cv.put(295, 43, "amber_gold")
 
     return cv

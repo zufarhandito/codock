@@ -152,6 +152,25 @@ from art_coral_cove import (
     make_prop_coral_mini_dock,
 )
 from art_world_map import make_scenery_world_map
+from art_maple_vale import (
+    make_fish_maple_minnow,
+    make_fish_copper_loach,
+    make_fish_amber_bitterling,
+    make_fish_autumn_crayfish,
+    make_fish_crimson_perch,
+    make_fish_golden_medaka,
+    make_fish_harvest_salmon,
+    make_fish_ember_koi,
+    make_wildlife_autumn_deer,
+    make_wildlife_autumn_fox,
+    make_wildlife_autumn_duck,
+    make_scenery_maple_vale_bg,
+    make_scenery_maple_vale_fg,
+    make_prop_campfire,
+    make_scenery_mini_maple,
+    make_scenery_autumn_bush,
+    make_prop_autumn_mini_dock,
+)
 
 
 ASSET_BUILDERS = {
@@ -238,6 +257,24 @@ ASSET_BUILDERS = {
     "sprites/scenery/scenery_mini_bamboo_16x22.png": make_scenery_mini_bamboo,
     "sprites/scenery/scenery_hanging_vines_24x10.png": make_scenery_hanging_vines,
     "sprites/scenery/scenery_world_map_340x99.png": make_scenery_world_map,
+    # D2. Biome 4: Maple Vale (8 Fish + 3 Animated Wildlife + 6 Tall Diorama/Notch Assets)
+    "sprites/fish/fish_maple_minnow_16x16.png": make_fish_maple_minnow,
+    "sprites/fish/fish_copper_loach_16x16.png": make_fish_copper_loach,
+    "sprites/fish/fish_amber_bitterling_16x16.png": make_fish_amber_bitterling,
+    "sprites/fish/fish_autumn_crayfish_16x16.png": make_fish_autumn_crayfish,
+    "sprites/fish/fish_crimson_perch_16x16.png": make_fish_crimson_perch,
+    "sprites/fish/fish_golden_medaka_16x16.png": make_fish_golden_medaka,
+    "sprites/fish/fish_harvest_salmon_16x16.png": make_fish_harvest_salmon,
+    "sprites/fish/fish_ember_koi_16x16.png": make_fish_ember_koi,
+    "sprites/vfx/wildlife_autumn_deer_20x20.png": make_wildlife_autumn_deer,
+    "sprites/vfx/wildlife_autumn_fox_16x12.png": make_wildlife_autumn_fox,
+    "sprites/vfx/wildlife_autumn_duck_12x10.png": make_wildlife_autumn_duck,
+    "sprites/scenery/scenery_maple_vale_bg_180x135.png": make_scenery_maple_vale_bg,
+    "sprites/scenery/scenery_maple_vale_fg_180x135.png": make_scenery_maple_vale_fg,
+    "sprites/props/prop_campfire_16x16.png": make_prop_campfire,
+    "sprites/scenery/scenery_mini_maple_16x22.png": make_scenery_mini_maple,
+    "sprites/scenery/scenery_autumn_bush_24x16.png": make_scenery_autumn_bush,
+    "sprites/props/prop_autumn_mini_dock_54x16.png": make_prop_autumn_mini_dock,
     # E. Props & Bait
     "sprites/props/prop_bobber_8x8.png": make_prop_bobber,
     "sprites/props/prop_lantern_16x16.png": make_prop_lantern,

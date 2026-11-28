@@ -8,7 +8,7 @@ use crate::core::fishing::FishingPhase;
 use crate::core::state::{GameState, TimeOfDay, WeatherKind};
 use crate::renderer::font;
 use crate::renderer::palette;
-use crate::renderer::scene::{self, MIN_H, MIN_W};
+use crate::renderer::scene;
 use crate::renderer::ui::{HitRect, UiAction};
 use crate::renderer::Framebuffer;
 
@@ -44,6 +44,7 @@ impl BiomeNotchTheme {
             BiomeId::CozyRiverbank => Self::cozy_riverbank(tod),
             BiomeId::BambooMistGorge => Self::bamboo_mist_gorge(tod),
             BiomeId::CoralCove => Self::coral_cove(tod),
+            BiomeId::MapleVale => Self::maple_vale(tod),
         }
     }
 
@@ -238,6 +239,70 @@ impl BiomeNotchTheme {
             bobber_sprite: "prop_bobber",
         }
     }
+
+    pub fn maple_vale(tod: TimeOfDay) -> Self {
+        let (sky_top, sky_mid, hill_col, water_mid, water_deep, water_shimmer, water_accent) =
+            match tod {
+                TimeOfDay::Morning => (
+                    palette::PARCHMENT_MID,
+                    palette::PEACH_SKIN,
+                    palette::TERRACOTTA,
+                    palette::RIVER_MID,
+                    palette::RIVER_DEEP,
+                    palette::HONEY_GLOW,
+                    palette::AMBER_GOLD,
+                ),
+                TimeOfDay::Day => (
+                    palette::RIVER_SHALLOW,
+                    palette::PARCHMENT_MID,
+                    palette::CORAL_FISH,
+                    palette::RIVER_MID,
+                    palette::RIVER_DEEP,
+                    palette::AMBER_GOLD,
+                    palette::CORAL_FISH,
+                ),
+                TimeOfDay::Evening => (
+                    palette::DEEP_SLATE,
+                    palette::CORAL_FISH,
+                    palette::SOFT_BERRY,
+                    palette::DENIM_COZY,
+                    palette::RIVER_DEEP,
+                    palette::HONEY_GLOW,
+                    palette::AMBER_GOLD,
+                ),
+                TimeOfDay::Night => (
+                    palette::INK_PLUM,
+                    palette::DEEP_SLATE,
+                    palette::BARK_DARK,
+                    palette::RIVER_DEEP,
+                    palette::INK_PLUM,
+                    palette::AMBER_GOLD,
+                    palette::CORAL_FISH,
+                ),
+            };
+
+        Self {
+            sky_top,
+            sky_mid,
+            hill_col,
+            water_mid,
+            water_deep,
+            water_shimmer,
+            water_accent,
+            mini_pine_sprite: "scenery_mini_maple",
+            tree_cozy_sprite: "scenery_mini_maple",
+            tree_pine_sprite: "scenery_mini_pine",
+            bush_sprite: "scenery_autumn_bush",
+            reeds_sprite: "scenery_reeds",
+            vines_sprite: "scenery_hanging_vines",
+            rock_large_sprite: "scenery_rock_mossy",
+            rock_mini_sprite: "prop_mini_rock",
+            tuft_mini_sprite: "prop_mini_tuft",
+            mini_dock_sprite: "prop_autumn_mini_dock",
+            lantern_sprite: "prop_campfire",
+            bobber_sprite: "prop_bobber",
+        }
+    }
 }
 
 /// Render the minimized widget according to the Magnetic Multi-Edge Notch & Dock state machine.
@@ -303,6 +368,9 @@ pub fn render_minimized_with_dock(
     let show_toolbar = state.dock.reveal >= 0.88;
     let stage_w = fb.width as i32;
     let stage_h = fb.height as i32;
+    let (peek_w_u, peek_h_u) = state.active_biome().peek_dimensions();
+    let peek_w = peek_w_u as i32;
+    let peek_h = peek_h_u as i32;
     let (vis_w_u, vis_h_u) = state.visible_logical_size();
     let vis_w = (vis_w_u as i32).clamp(16, stage_w);
     let vis_h = (vis_h_u as i32).clamp(12, stage_h);
@@ -316,8 +384,8 @@ pub fn render_minimized_with_dock(
         DockEdge::Top => {
             let bx = (stage_w - vis_w) / 2;
             render_bay_frame_rect(fb, edge, state.current_time_of_day(), bx, 0, vis_w, vis_h);
-            let ox = (stage_w - MIN_W as i32) / 2;
-            let oy = vis_h - (MIN_H as i32) - 2;
+            let ox = (stage_w - peek_w) / 2;
+            let oy = vis_h - peek_h - 2;
             scene::render_diorama(fb, assets, state, ox, oy, hits, show_toolbar);
             clear_rect(fb, 0, vis_h, stage_w, stage_h - vis_h);
             clear_rect(fb, 0, 0, bx, stage_h);
@@ -334,7 +402,7 @@ pub fn render_minimized_with_dock(
             let by = (stage_h - vis_h) / 2;
             render_bay_frame_rect(fb, edge, state.current_time_of_day(), rx0, by, vis_w, vis_h);
             let ox = rx0 + 2;
-            let oy = (stage_h - MIN_H as i32) / 2;
+            let oy = (stage_h - peek_h) / 2;
             scene::render_diorama(fb, assets, state, ox, oy, hits, show_toolbar);
             clear_rect(fb, 0, 0, rx0, stage_h);
             clear_rect(fb, 0, 0, stage_w, by);
@@ -350,8 +418,8 @@ pub fn render_minimized_with_dock(
         DockEdge::Left => {
             let by = (stage_h - vis_h) / 2;
             render_bay_frame_rect(fb, edge, state.current_time_of_day(), 0, by, vis_w, vis_h);
-            let ox = vis_w - (MIN_W as i32) - 2;
-            let oy = (stage_h - MIN_H as i32) / 2;
+            let ox = vis_w - peek_w - 2;
+            let oy = (stage_h - peek_h) / 2;
             scene::render_diorama(fb, assets, state, ox, oy, hits, show_toolbar);
             clear_rect(fb, vis_w, 0, stage_w - vis_w, stage_h);
             clear_rect(fb, 0, 0, stage_w, by);
@@ -480,11 +548,24 @@ fn render_top_organic_biome_notch(
                 }
             }
         }
-        BiomeId::CozyRiverbank => {
-            // Irregular distant treeline silhouette
+        BiomeId::CozyRiverbank | BiomeId::MapleVale => {
+            // Irregular distant treeline silhouette (pine green for Riverbank, layered autumn foliage for Maple Vale)
             for hx in (core_x + 2)..(core_x + core_w - 2) {
                 let ridge = 2 + (((hx - core_x) * 7) / 13) % 3;
-                fb.fill_rect(hx, py + core_h - 7 - ridge, 1, ridge + 2, theme.hill_col);
+                let hc = if biome == BiomeId::MapleVale {
+                    if is_night_or_eve {
+                        if ((hx / 6) % 2) == 0 { palette::BARK_DARK } else { palette::CEDAR_BASE }
+                    } else if ((hx / 7) % 3) == 0 {
+                        palette::TERRACOTTA
+                    } else if ((hx / 5) % 2) == 0 {
+                        palette::CORAL_FISH
+                    } else {
+                        palette::OAK_WARM
+                    }
+                } else {
+                    theme.hill_col
+                };
+                fb.fill_rect(hx, py + core_h - 7 - ridge, 1, ridge + 2, hc);
             }
             // Animated mini water strip along bottom of core
             let wy = py + core_h - 6;
@@ -602,33 +683,45 @@ fn render_top_organic_biome_notch(
             fb.blit_sprite(vines_sheet, vines_f0, px + 24, py + core_h - 2, Some(tod));
             fb.blit_sprite(vines_sheet, vines_f1, px + w - 50, py + core_h - 2, Some(tod));
         }
-        BiomeId::CozyRiverbank => {
+        BiomeId::CozyRiverbank | BiomeId::MapleVale => {
             let reeds_sheet = assets.get(theme.reeds_sprite);
             let vines_sheet = assets.get(theme.vines_sprite);
             let reeds_f = ((t * 2.0 * wind) as usize) % reeds_sheet.frames.max(1);
             let vines_f0 = ((t * 1.5 * wind) as usize) % vines_sheet.frames.max(1);
             let vines_f1 = (((t * 1.5 * wind) as usize) + 1) % vines_sheet.frames.max(1);
 
-            // Left overhanging riverbank grove
+            // Left overhanging grove (crimson-gold maples & autumn bushes in Maple Vale!)
             fb.blit_sprite(pine_sheet, pine_f0, px, py, Some(tod));
             fb.blit_sprite(bush_sheet, bush_f, px + 3, py + core_h - 11, Some(tod));
             fb.blit_sprite(reeds_sheet, reeds_f, px + 16, py + core_h - 19, Some(tod));
             fb.blit_sprite(rock_sheet, 0, px + 11, py + core_h - 10, Some(tod));
 
-            // Right overhanging riverbank grove
+            // Right overhanging grove
             fb.blit_sprite(pine_sheet, pine_f1, px + w - 16, py, Some(tod));
             fb.blit_sprite(bush_sheet, bush_f, px + w - 27, py + core_h - 11, Some(tod));
             fb.blit_sprite(tuft_sheet, tuft_f, px + w - 22, py + core_h - 10, Some(tod));
 
-            // Dangling vines & wildflowers gently hanging below the waterline
-            fb.blit_sprite(vines_sheet, vines_f0, px + 22, py + core_h - 2, Some(tod));
-            fb.blit_sprite(
-                vines_sheet,
-                vines_f1,
-                px + w - 48,
-                py + core_h - 2,
-                Some(tod),
-            );
+            if biome == BiomeId::MapleVale {
+                // Drifting golden/crimson autumn leaves along Top Notch rim
+                for (lx, ly, lc) in [
+                    (px + 28, py + core_h - 1, palette::CORAL_FISH),
+                    (px + w - 34, py + core_h - 2, palette::AMBER_GOLD),
+                    (px + w / 2, py + core_h - 1, palette::TERRACOTTA),
+                ] {
+                    fb.put_pixel(lx, ly, lc);
+                    fb.put_pixel(lx + 1, ly + 1, palette::AMBER_GOLD);
+                }
+            } else {
+                // Dangling vines & wildflowers gently hanging below the waterline
+                fb.blit_sprite(vines_sheet, vines_f0, px + 22, py + core_h - 2, Some(tod));
+                fb.blit_sprite(
+                    vines_sheet,
+                    vines_f1,
+                    px + w - 48,
+                    py + core_h - 2,
+                    Some(tod),
+                );
+            }
         }
     }
 
@@ -881,6 +974,13 @@ fn render_slim_side_tab_or_activity(
                 (palette::CEDAR_BASE, palette::BARK_DARK)
             }
         }
+        BiomeId::MapleVale => {
+            if is_night {
+                (palette::DEEP_SLATE, palette::INK_PLUM)
+            } else {
+                (palette::TERRACOTTA, palette::BARK_DARK)
+            }
+        }
     };
     fb.fill_rect(px + 3, py + 4, (w - 6).max(1), (h - 8).max(1), inner_col);
     fb.fill_rect(px + 2, py + 20, (w - 4).max(1), 21, clock_band);
@@ -919,7 +1019,7 @@ fn render_slim_side_tab_or_activity(
             fb.blit_sprite(assets.get(theme.rock_mini_sprite), 0, fx, py + 11, Some(tod));
             fb.blit_sprite(assets.get("scenery_bamboo_shoot"), 0, fx + 3, py + 10, Some(tod));
         }
-        BiomeId::CozyRiverbank => {
+        BiomeId::CozyRiverbank | BiomeId::MapleVale => {
             fb.blit_sprite(assets.get(theme.rock_mini_sprite), 0, fx, py + 11, Some(tod));
         }
     }
@@ -996,6 +1096,13 @@ fn draw_side_pill_shell(
                 (palette::DEEP_SLATE, palette::AMBER_GOLD)
             } else {
                 (palette::BARK_DARK, palette::OAK_WARM)
+            }
+        }
+        BiomeId::MapleVale => {
+            if is_night {
+                (palette::DEEP_SLATE, palette::CORAL_FISH)
+            } else {
+                (palette::BARK_DARK, palette::AMBER_GOLD)
             }
         }
     };
@@ -1173,10 +1280,14 @@ fn render_bottom_taskbar_promenade(
                     fb.blit_sprite(bush_sheet, bush_f1, cx + 18, ph - 12, Some(tod));
                 }
             }
-            BiomeId::CozyRiverbank => {
+            BiomeId::CozyRiverbank | BiomeId::MapleVale => {
                 let rf = if idx % 2 == 0 { reeds_f0 } else { reeds_f1 };
                 if variant_a {
-                    fb.blit_sprite(reeds_sheet, rf, cx, ph - 22, Some(tod));
+                    if biome == BiomeId::MapleVale {
+                        fb.blit_sprite(assets.get(theme.mini_pine_sprite), bush_f0, cx, ph - 22, Some(tod));
+                    } else {
+                        fb.blit_sprite(reeds_sheet, rf, cx, ph - 22, Some(tod));
+                    }
                     fb.blit_sprite(bush_sheet, bush_f0, cx + 6, ph - 14, Some(tod));
                     fb.blit_sprite(rock_mini, 0, cx + 20, ph - 11, Some(tod));
                 } else {
@@ -1221,6 +1332,15 @@ fn render_bottom_taskbar_promenade(
             fb.blit_sprite(reeds_sheet, reeds_f0, deck_x - 4, ph - 23, Some(tod));
             fb.blit_sprite(bush_sheet, bush_f1, deck_x + 46, ph - 16, Some(tod));
             fb.blit_sprite(bush_sheet, bush_f0, deck_x + 2, ph - 17, Some(tod));
+        }
+        BiomeId::MapleVale => {
+            // Swaying crimson-amber mini maples & pine framing the autumn timber dock!
+            fb.blit_sprite(tree_pine, pine_f, deck_x + 45, ph - 32, Some(tod));
+            fb.blit_sprite(tree_cozy, cozy_f, deck_x + 28, ph - 33, Some(tod));
+            fb.blit_sprite(tree_cozy, cozy_f, deck_x + 12, ph - 31, Some(tod));
+            fb.blit_sprite(reeds_sheet, reeds_f0, deck_x - 4, ph - 23, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f1, deck_x + 46, ph - 16, Some(tod));
+            fb.blit_sprite(bush_sheet, bush_f0, deck_x + 2, ph - 16, Some(tod));
         }
     }
 
@@ -1367,7 +1487,7 @@ fn render_bottom_taskbar_promenade(
             fb.blit_sprite(tuft_mini, 0, deck_x - 8, ph - 10, Some(tod));
             fb.blit_sprite(rock_mini, 0, deck_x + 2, ph - 10, Some(tod));
         }
-        BiomeId::CozyRiverbank => {
+        BiomeId::CozyRiverbank | BiomeId::MapleVale => {
             fb.blit_sprite(rock_large, 0, deck_x + 54, ph - 14, Some(tod));
             fb.blit_sprite(tuft_mini, tuft_f, deck_x + 46, ph - 10, Some(tod));
             fb.blit_sprite(tuft_mini, tuft_f, deck_x - 10, ph - 10, Some(tod));
@@ -1488,8 +1608,45 @@ fn render_bottom_taskbar_promenade(
 
     // 3. Autonomous Si Kodock freely hopping full-width along the taskbar (drawn on top + clickable!)
     if !stealth {
+        // 3a. Optional shimmering treasure discovered by Si Kodock (clickable pickup!)
+        if let Some(find) = &state.dock.taskbar_frog.active_find {
+            let bob = if ((t * 2.6) as i32) % 2 == 0 { 0 } else { 1 };
+            let tx = find.x.clamp(10, pw - 20);
+            let ty = (ph - 16 - bob).max(2);
+            fb.blit_sprite(assets.get(find.sprite_id), 0, tx, ty, None);
+            if ((t * 5.0) as usize) % 2 == 0 {
+                let spf = ((t * 8.0) as usize) % 4;
+                fb.blit_sprite(
+                    assets.get("vfx_sparkle"),
+                    spf,
+                    (tx + 5).min(pw - 12),
+                    (ty - 5).max(0),
+                    None,
+                );
+            }
+            hits.push(HitRect::new(
+                (tx - 2).max(0),
+                (ty - 2).max(0),
+                20,
+                20,
+                UiAction::CollectFrogFind,
+            ));
+        }
+
         let (fx, fy, ff, fflip) = state.dock.taskbar_frog.render_pose(ph);
         fb.blit_sprite_flipped(assets.get("fx_frog"), ff, fx, fy, Some(tod), fflip);
+
+        // 3b. Cozy floating 'z Z' animation while napping peacefully at Night!
+        if state.dock.taskbar_frog.is_sleeping() {
+            let zp = ((t * 1.6) % 1.0) as f32;
+            let z1x = fx + 11;
+            let z1y = (fy - 3 - (zp * 5.0).round() as i32).max(1);
+            let z2x = fx + 16;
+            let z2y = (fy - 8 - (((zp + 0.5) % 1.0) * 5.0).round() as i32).max(1);
+            font::draw_text_outlined(fb, z1x, z1y, "z", palette::WATER_FOAM, palette::INK_PLUM);
+            font::draw_text_outlined(fb, z2x, z2y, "Z", palette::HONEY_GLOW, palette::INK_PLUM);
+        }
+
         if state.dock.taskbar_frog.sparkle_timer > 0.0 {
             let spf = ((t * 10.0) as usize) % 4;
             fb.blit_sprite(assets.get("vfx_sparkle"), spf, fx + 8, (fy - 6).max(0), None);

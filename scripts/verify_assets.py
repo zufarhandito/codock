@@ -138,6 +138,24 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/vfx/fx_mist_wisp_near_52x14.png": (104, 14),
     "ui/ui_panel_9slice_24x24.png": (24, 24),
     "ui/ui_icons_12x12.png": (156, 12),
+    # Biome 4: Maple Vale (17 assets)
+    "sprites/fish/fish_maple_minnow_16x16.png": (16, 16),
+    "sprites/fish/fish_copper_loach_16x16.png": (16, 16),
+    "sprites/fish/fish_amber_bitterling_16x16.png": (16, 16),
+    "sprites/fish/fish_autumn_crayfish_16x16.png": (16, 16),
+    "sprites/fish/fish_crimson_perch_16x16.png": (16, 16),
+    "sprites/fish/fish_golden_medaka_16x16.png": (16, 16),
+    "sprites/fish/fish_harvest_salmon_16x16.png": (16, 16),
+    "sprites/fish/fish_ember_koi_16x16.png": (16, 16),
+    "sprites/vfx/wildlife_autumn_deer_20x20.png": (80, 20),
+    "sprites/vfx/wildlife_autumn_fox_16x12.png": (64, 12),
+    "sprites/vfx/wildlife_autumn_duck_12x10.png": (48, 10),
+    "sprites/scenery/scenery_maple_vale_bg_180x135.png": (180, 135),
+    "sprites/scenery/scenery_maple_vale_fg_180x135.png": (180, 135),
+    "sprites/props/prop_campfire_16x16.png": (64, 16),
+    "sprites/scenery/scenery_mini_maple_16x22.png": (32, 22),
+    "sprites/scenery/scenery_autumn_bush_24x16.png": (48, 16),
+    "sprites/props/prop_autumn_mini_dock_54x16.png": (54, 16),
 }
 
 
