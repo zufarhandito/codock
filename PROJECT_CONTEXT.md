@@ -1,8 +1,8 @@
 # Codock — Complete Project Context & AI Agent Handoff Document
 
-> **Last Updated:** 2026-11-28  
+> **Last Updated:** 2026-11-29  
 > **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
-> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, **Feature 10: Phase 4 (RPG Grid Bag + Lock, Tackle Bench Crafting, Live Custom Diorama Cosmetics)**, **Feature 11: Phase 5 (Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge)**, **Feature 12: Phase 6 (Biome 3: Coral Cove / *Teluk Karang*)**, **Feature 13: Pure-Rust Procedural Cozy Audio Engine**, **Feature 14: Menu UX Overhaul & 5-Pillar Re-Categorization (`FOCUS | WORLD | BAG | SHOP | SETUP`)**, **Feature 15: Cozy Break Session Haul Card**, **Feature 16: Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique**, **Feature 17: Interactive Global Archipelago World Map**, **Feature 18: Cozy Living Desktop Pack**, **Feature 19: Biome 4 — Maple Vale (*Lembah Maple*) Tall Asymmetrical Autumn Village (`180×135`) & Roaming Wildlife**, and **Feature 20: Multi-Monitor Edge Snapping, Angler's Almanac UX Polish, Extended Focus History & Maple Vale Wildlife Micro-Interactions** are all **complete, tested (45/45 pass, 0 warnings), and visually QA'd**.
+> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, **Feature 10: Phase 4 (RPG Grid Bag + Lock, Tackle Bench Crafting, Live Custom Diorama Cosmetics)**, **Feature 11: Phase 5 (Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge)**, **Feature 12: Phase 6 (Biome 3: Coral Cove / *Teluk Karang*)**, **Feature 13: Pure-Rust Procedural Cozy Audio Engine**, **Feature 14: Menu UX Overhaul & 5-Pillar Re-Categorization (`FOCUS | WORLD | BAG | SHOP | SETUP`)**, **Feature 15: Cozy Break Session Haul Card**, **Feature 16: Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique**, **Feature 17: Interactive Global Archipelago World Map**, **Feature 18: Cozy Living Desktop Pack**, **Feature 19: Biome 4 — Maple Vale (*Lembah Maple*) Tall Asymmetrical Autumn Village (`180×135`) & Roaming Wildlife**, **Feature 20: Multi-Monitor Edge Snapping, Angler's Almanac UX Polish, Extended Focus History & Maple Vale Wildlife Micro-Interactions**, and **Feature 21: "The Old Angler's Journal" (Guided 4-Chapter Story, 5 Bilingual Grandpa Letters, 4 Manual-Donation Cozy Bundles, Fishpedia Habitat Clues, Smart Retroactive Migration & Monotonic Cloud Merge)** are all **complete, tested (49/49 pass, 0 warnings), and visually QA'd**.
 
 ---
 
@@ -23,8 +23,8 @@
 | Release Binary Size | **~3.3 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
 | Live Private Memory | **~3.6 MB** | `< 40 MB` |
 | Live Working Set RAM | **~15 MB** | `< 40 MB` |
-| Unit Tests | **45 passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
-| Pixel Art Assets | **142 / 142 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
+| Unit Tests | **51 passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
+| Pixel Art Assets | **147 / 147 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
 
 ---
 
@@ -86,7 +86,9 @@ Because release builds use `#![cfg_attr(not(debug_assertions), windows_subsystem
 | *(none)* | Normal production desktop mode (loads real save & real Google OAuth config if configured) |
 | `--fast-demo` | Accelerates focus timer, bite/catch intervals, weather cycle (~28s), River Frenzy (20s), and wildlife cadence for quick testing |
 | `--mock-google` | Uses deterministic in-memory/isolated `MockGoogleBackend` (fake account, calendars, events, Google Tasks, Drive sync) — safe for offline testing without touching real Google data |
-| `--dump-preview` | Headlessly renders 15+ 2x PNG previews of every UI tab, diorama weather/time mood, 3-side redesigned Notch states, and Angler's Almanac view into `preview/rust_*.png`, then exits immediately |
+| `--dump-preview` | Headlessly renders 20+ 2x PNG previews of every UI tab, diorama weather/time mood, 3-side redesigned Notch states, Journal/Bundles/Clues, and Angler's Almanac view into `preview/rust_*.png`, then exits immediately |
+| `--unlock-all` | QA/Demo override unlocking all biomes in-memory without modifying `SaveData.unlocked_biomes` |
+| `--mock-update` | Simulates an available GitHub Release update (`v0.1.1`) + live download progress bar + mock restart offline |
 
 ### Python Asset Pipeline
 ```powershell
@@ -268,11 +270,25 @@ python scripts/verify_assets.py     # Enforces exact dimensions, manifest sync, 
 - **Extended Focus History (`FOCUS -> STATS` + Almanac Monthly Focus Heatmap):** Interactive `<` / `>` week paging up to 12 weeks (~90 days) with date-range headers in `FOCUS -> STATS`, plus a 4-tier botanical **Monthly Focus Heatmap** (`[HEAT]` toggle / `H` key) in Angler's Almanac with per-day minute readouts, event pips, and bottom legend bar.
 - **Maple Vale Roaming Wildlife Micro-Interactions (`src/renderer/maple_vale.rs`):** Clickable **Spotted Autumn Stag Deer** (`PetMapleDeer`) and **Red Fox** (`PetMapleFox`) across both Peek (`180×135`) and Expanded (`360×240`) with joyful mini-hops, `5×5` floating pixel hearts + golden sparkles, gentle chimes, and zero-stress off-cooldown bonuses (`+3C` + 35% Red Fox foraging material drop).
 
+### Feature 21 — "The Old Angler's Journal" (Guided 4-Chapter Story, Grandpa's Letters, Cozy Bundles & Fishpedia Habitat Clues)
+- **Guided 4-Chapter Main Story (`src/core/journal.rs` + `WORLD -> JOURNAL`):** Guides new players across `Cozy Riverbank` → `Bamboo Mist Gorge` → `Coral Cove` → `Maple Vale` (`BiomeAccess::StoryChapter { chapter }`) with 4 cozy objectives per chapter, 5 bilingual (EN/ID) **Grandpa's Letters** readable via a parchment reader overlay, subtle Break Haul note hint, Base Game Ending (*"Keeper of Codock Island"* + **Keeper's Crown** `hat_keeper_crown`), and `--unlock-all` QA flag.
+- **4 Manual-Donation Cozy Bundles (`WORLD -> BUNDLES`):** Stardew Community Center-style biome collections (16 slots total) with manual lock-safe lowest-grade-first `[DONATE]` consuming fish/materials from `BAG`, subtle `SAGE_LEAF` pip & `BND` badge in `BAG -> FISH` (zero forced auto-lock), 4 exclusive stat-free cosmetics (`bobber_lily`, `decor_teapot`, `bobber_shell`, `decor_maple_lamp` with Evening/Night glow), and Grand 4-Bundle Perfection reward (`outer_heritage` *Grandpa's Heritage Coat* rendered live on the Paper-Doll).
+- **Fishpedia Habitat Clues, Smart Retroactive Migration & Monotonic Cloud Merge:** Derives bilingual Time + Rain/Mist + Bait/Luck clues directly from `data/game_config.json` + `src/core/fishing.rs`; `base_discovered_fish_count()` isolates Base 100% (`36/36`) from future Expedition Postcard DLC (`StoryArcId::Expedition(BiomeId)`); `migrate_legacy_save_journal()` preserves all legacy unlocked/discovered biomes & backfills counters; `merge_monotonic_journal()` ensures multi-PC Drive Cloud Sync never loses journal or bundle progress (`147/147` sprites, 49/49 tests).
+
+### Feature 22 — Icon-First UI Overhaul, Expanded Hover Tooltips & Desktop Ergonomics
+- **33 Handcrafted Pure-Rust Mini Pixel Icons (`src/renderer/icons.rs`):** Strictly `Cozy Riverbank 24`, zero `#000000`, 0 heap allocations. Powers Stardew-style Active-Expands Top Nav (`28px` inactive icons / `74px` active icon+label), single-row 10-icon Wardrobe bar (`BAG -> STYLE`), icon-only Focus Play/Pause/Reset & Agenda Meet/Focus/Add, icon-only Soundscape Mixer (`Rain`/`Campfire`/`Wind`), Padlock + 1-click `[🎁 BND]` jump in `BAG -> FISH`, and `14×14` Rod/Boat/Basket icons in `SHOP -> STORE`.
+- **Expanded Hover Highlights, `IDC_HAND`, 150ms Tooltips, Wheel Scroll & Shortcuts (`src/platform/windows.rs` + `src/renderer/ui.rs`):** Unified `HONEY_GLOW` hover ring + 150ms bilingual pixel tooltip on every Expanded button, `WM_MOUSEWHEEL` scrolling across every dashboard list/grid, `1–5`/`Space`/`M`/`Esc` keyboard shortcuts, recessed non-clickable status pills vs. beveled buttons, and clickable Companion Card weather & shop shortcuts (`147/147` sprites, 50/50 tests).
+
+### Feature 23 — Release Pipeline, Embedded Si Kodock App Icon & One-Click Auto-Updater
+- **Embedded Multi-Size Si Kodock `.ico` (`scripts/make_app_icon.py` + `build.rs`):** Crisp `Cozy Riverbank 24` multi-resolution (`16..256`) Windows icon embedded into `codock.exe` via Windows SDK `rc.exe` with auto-synced `Cargo.toml` version metadata and Win32 `LoadIconW`.
+- **Non-Blocking GitHub Releases Auto-Updater (`src/updater/mod.rs`):** Uses existing `ureq` + `sha2` (0 extra crates) to check `zufarhandito/codock/releases/latest`, displays a cozy bilingual prompt (`[UPDATE NOW]` / `[MAYBE LATER]`), streams the portable ZIP with a real-time pixel progress bar + SHA-256 verification, and performs a safe detached `apply_update.cmd` swap + automatic relaunch without touching `%APPDATA%\codock\codock\save_data.json`.
+- **One-Command Release Automation (`"riliskan"`):** Includes `scripts/package_release.ps1`, `.github/workflows/release.yml`, `CHANGELOG.md`, `README.md`, and `.agents/skills/riliskan/SKILL.md` so pushing any `v*` tag builds, tests, packages `Codock-vX.Y.Z-windows-x64.zip` + `SHA256SUMS.txt`, and publishes to GitHub Releases (`147/147` sprites, 51/51 tests).
+
 ---
 
-## 6. Automated Test Suite (45/45 Passing in `src/main.rs`)
+## 6. Automated Test Suite (51/51 Passing in `src/main.rs`)
 
-All 45 unit tests run in `< 0.8s` via `cargo test`:
+All 51 unit tests run in `< 1s` via `cargo test`:
 1. `test_focus_timer_transition_and_bonus_coins`
 2. `test_weighted_fishing_rng_and_luck_distribution`
 3. `test_daily_market_deterministic_and_30_percent_bonus`
@@ -318,6 +334,12 @@ All 45 unit tests run in `< 0.8s` via `cargo test`:
 43. `test_feature21_almanac_ux_scroll_shortcuts_and_recurring_scope`
 44. `test_feature22_focus_history_week_paging_and_almanac_heatmap`
 45. `test_feature23_maple_vale_wildlife_pet_micro_interactions`
+46. `test_feature21_journal_chapter_progression_and_guided_biome_unlocks`
+47. `test_feature21_retroactive_migration_and_monotonic_cloud_merge`
+48. `test_feature21_cozy_bundles_manual_donation_lock_safety_and_rewards`
+49. `test_feature21_fishpedia_habitat_clues_base_isolation_and_hard_alpha`
+50. `test_feature22_icon_first_hover_tooltip_wheel_shortcuts_and_bundle_jump`
+51. `test_feature23_auto_updater_semver_sha256_script_and_ui_hard_alpha`
 
 ---
 
@@ -339,7 +361,8 @@ All 45 unit tests run in `< 0.8s` via `cargo test`:
 | `c43674e` | Features 13–16 | Procedural Cozy Audio Engine, 5-Pillar Menu UX (`FOCUS \| WORLD \| BAG \| SHOP \| SETUP`), Cozy Break Session Haul Card, and Modular Paper-Doll Wardrobe & Outfit Boutique (`124/124` sprites, 38/38 tests) |
 | `d3c00cd` | Feature 17 (World Map & RAM Opt) | Interactive `340×99` Global Archipelago World Map (`WORLD -> SPOTS`) with carved ridge mountains, scalloped forests, stepped cliffs, 5 rivers/ponds, live volumetric translucent clouds + sea shadows, smooth auto-pan, golden routes, anchored sailing ship, floating Spot Detail Drawer, plus zero-copy `dib.bits` scaling & `shrink_to_fit` RAM optimization (`5.65 MB` live private RAM, `125/125` sprites, 39/39 tests) |
 | `82005c5` | Feature 18 & 19 (Living Desktop & Maple Vale) | Cozy Living Desktop Pack (Focus Streak & 7-Day Weekly Chart, Campfire/Rain/Wind Mixer, Si Kodock Night Nap/Victory/Treasure, CPU Cozy Lighting) + Biome 4 Maple Vale tall asymmetrical `180×135` autumn village, Mirror Lake, 3 roaming wildlife creatures, 8 autumn species (`142/142` sprites, 41/41 tests) |
-| *(current)* | Feature 20 (Multi-Monitor, Almanac UX, Focus History & Maple Pets) | Multi-Monitor Edge Snapping (`EnumDisplayMonitors` + `GetMonitorInfoW` + `dock_monitor_origin` & unplug fallback), Angler's Almanac UX polish (zone-aware wheel scroll, `M`/`W`/`H`/`T`/`N`/`S`/`Shift+Tab`/`Up`/`Down`/DblClick, `[R]` recurring tags & upgraded scope modal), `FOCUS -> STATS` 12-week paging + Almanac Monthly Focus Heatmap, and clickable Maple Vale Stag Deer & Red Fox heart/sparkle micro-interactions (`142/142` sprites, 45/45 tests) |
+| `0e110ea` | Feature 20 (Multi-Monitor, Almanac UX, Focus History & Maple Pets) | Multi-Monitor Edge Snapping (`EnumDisplayMonitors` + `GetMonitorInfoW` + `dock_monitor_origin` & unplug fallback), Angler's Almanac UX polish (zone-aware wheel scroll, `M`/`W`/`H`/`T`/`N`/`S`/`Shift+Tab`/`Up`/`Down`/DblClick, `[R]` recurring tags & upgraded scope modal), `FOCUS -> STATS` 12-week paging + Almanac Monthly Focus Heatmap, and clickable Maple Vale Stag Deer & Red Fox heart/sparkle micro-interactions (`142/142` sprites, 45/45 tests) |
+| *(current)* | Feature 21 ("The Old Angler's Journal") | Guided 4-Chapter Main Story (`Cozy Riverbank` → `Maple Vale`), 5 bilingual Grandpa Letters & parchment reader overlay, 4 Manual-Donation Cozy Bundles (lock-safe, lowest-grade-first, `BAG -> FISH` `BND` badge), 5 new stat-free exclusive cosmetics (`hat_keeper_crown`, `outer_heritage`, `bobber_lily`, `bobber_shell`, `decor_teapot`, `decor_maple_lamp`), Fishpedia Habitat Clues, Smart Retroactive Migration, Monotonic Cloud Merge, `StoryArcId` DLC isolation & `--unlock-all` flag (`147/147` sprites, 49/49 tests) |
 
 ---
 
@@ -363,7 +386,10 @@ All 45 unit tests run in `< 0.8s` via `cargo test`:
 - [x] Feature 17 — Interactive Global Archipelago World Map (`WORLD -> SPOTS` full-width `340×99` hand-drawn atlas, carved ridge mountains, scalloped forests, stepped cliffs, 5 rivers/ponds, zero-alloc live volumetric translucent cumulus/cirrus clouds + soft sea shadows, smooth auto-pan, golden route highlight, anchored sailing ship, floating wooden Spot Detail Drawer, `125/125` sprites, 39/39 tests)
 - [x] Feature 18 — Cozy Living Desktop Pack (Focus Streak & 7-Day Weekly Pixel Chart in `FOCUS -> STATS`, Custom Cozy Soundscape Mixer `RAIN`/`FIRE` Campfire Crackle DSP/`WIND` in `SETUP -> GENERAL`, Si Kodock Living Taskbar Micro-Behaviors with Night `z Z` nap / Pomodoro victory hops / clickable taskbar treasures, CPU "Shader-Style" Cozy Lighting with dock & Lv.3 boat lantern glow / water reflection / shimmer / double-ring rain ripples, `125/125` sprites, 40/40 tests)
 - [x] Feature 19 — Biome 4: Maple Vale (*Lembah Maple*) (Tall asymmetrical `180×135` autumn village diorama with non-boxy organic edges, dynamic per-biome Peek height, real-time Mirror Autumn Lake reflections, 3 animated roaming wildlife creatures — Stag Deer, Red Fox & Mallard Duck — 8 native autumn species with `1.0×` Anti-P2W parity, Eastern Isle `MAPLE` pin on World Map, Maple Vale Smart Notch across all 4 edges & autumn procedural audio, `142/142` sprites, 41/41 tests)
-- [x] **Feature 20 — Multi-Monitor Edge Snapping, Angler's Almanac UX Polish, Extended Focus History & Maple Vale Wildlife Micro-Interactions (`EnumDisplayMonitors` multi-monitor docking + unplug fallback, Almanac zone-aware scroll + keyboard shortcuts + double-click + recurring scope modal, `FOCUS -> STATS` 12-week paging + Almanac Monthly Focus Heatmap, clickable Stag Deer & Red Fox heart/sparkle bonuses, `142/142` sprites, 45/45 tests)**
+- [x] Feature 20 — Multi-Monitor Edge Snapping, Angler's Almanac UX Polish, Extended Focus History & Maple Vale Wildlife Micro-Interactions (`EnumDisplayMonitors` multi-monitor docking + unplug fallback, Almanac zone-aware scroll + keyboard shortcuts + double-click + recurring scope modal, `FOCUS -> STATS` 12-week paging + Almanac Monthly Focus Heatmap, clickable Stag Deer & Red Fox heart/sparkle bonuses, `142/142` sprites, 45/45 tests)
+- [x] Feature 21 — "The Old Angler's Journal" (Guided 4-Chapter Main Story, 5 bilingual Grandpa Letters, 4 Manual-Donation Cozy Bundles, 5 new exclusive stat-free cosmetics, Fishpedia Habitat Clues, Smart Retroactive Migration, Monotonic Cloud Merge, Expedition Postcard DLC isolation & `--unlock-all` QA flag, `147/147` sprites, 49/49 tests)
+- [x] Feature 22 — Icon-First UI Overhaul, Expanded Hover Tooltips & Desktop Ergonomics (`src/renderer/icons.rs` 33 mini icons, Active-Expands Top Nav, single-row 10-icon Wardrobe bar, Expanded hover glow + `IDC_HAND` + 150ms tooltips, dashboard `WM_MOUSEWHEEL` scroll, `1–5`/`Space`/`M`/`Esc` shortcuts, `[🎁 BND]` 1-click jump, `147/147` sprites, 50/50 tests)
+- [x] **Feature 23 — Release Pipeline, Embedded Si Kodock App Icon & One-Click Auto-Updater (`assets/app_icon.ico` + `build.rs`, pure-Rust GitHub Releases updater with SHA-256 + progress bar + safe restart, `scripts/package_release.ps1`, `.github/workflows/release.yml`, `.agents/skills/riliskan/SKILL.md`, `147/147` sprites, 51/51 tests)**
 
 ### Backlog / Saved Future Ideas
 - [ ] **Biome 5+ Expansion & Quests:** Add future cozy spots (*Snowy Hot Spring*, *Moonlit Sakura Shrine*, or Steam Scenery DLC packs using `BiomeAccess::DlcEntitlement`) in the far-northeast cloud frontier (`???`) and optional Cozy Exploration Quests.

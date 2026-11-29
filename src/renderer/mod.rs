@@ -2,6 +2,7 @@ pub mod account_ui;
 pub mod almanac_ui;
 pub mod coral_cove;
 pub mod font;
+pub mod icons;
 pub mod maple_vale;
 pub mod notch_ui;
 pub mod palette;

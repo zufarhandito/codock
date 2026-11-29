@@ -598,6 +598,14 @@
       "fps": 0,
       "category": "prop"
     },
+    "hat_keeper_crown": {
+      "path": "sprites/props/hat_keeper_crown_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
     "bobber_duck": {
       "path": "sprites/props/bobber_duck_12x12.png",
       "frame_width": 12,
@@ -640,6 +648,38 @@
     },
     "decor_windchime": {
       "path": "sprites/props/decor_windchime_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
+    "bobber_lily": {
+      "path": "sprites/props/bobber_lily_12x12.png",
+      "frame_width": 12,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
+    "bobber_shell": {
+      "path": "sprites/props/bobber_shell_12x12.png",
+      "frame_width": 12,
+      "frame_height": 12,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
+    "decor_teapot": {
+      "path": "sprites/props/decor_teapot_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
+    "decor_maple_lamp": {
+      "path": "sprites/props/decor_maple_lamp_16x16.png",
       "frame_width": 16,
       "frame_height": 16,
       "frames": 2,

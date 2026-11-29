@@ -70,6 +70,8 @@ pub enum BiomeAccess {
     Starter,
     /// Open freely without unlock gate (ideal for evaluation / base-game open travel).
     FreeOpen,
+    /// Unlocked automatically upon completing the preceding Main Story Chapter (`chapter = 2..4`).
+    StoryChapter { chapter: u8 },
     /// Unlocked via in-game progression (boat level, discovered species, and/or coins).
     Unlockable {
         min_boat_level: u8,
@@ -140,7 +142,9 @@ impl BiomeDef {
     pub fn is_unlocked(&self, unlocked_ids: &[String], owned_dlc_app_ids: &[u32]) -> bool {
         match self.access {
             BiomeAccess::Starter | BiomeAccess::FreeOpen => true,
-            BiomeAccess::Unlockable { .. } => unlocked_ids.iter().any(|id| id == self.id.id()),
+            BiomeAccess::StoryChapter { .. } | BiomeAccess::Unlockable { .. } => {
+                unlocked_ids.iter().any(|id| id == self.id.id())
+            }
             BiomeAccess::DlcEntitlement { steam_app_id } => {
                 owned_dlc_app_ids.contains(&steam_app_id)
             }
@@ -178,6 +182,14 @@ impl BiomeDef {
             (BiomeAccess::Starter, Locale::Id) => "AWAL",
             (BiomeAccess::FreeOpen, Locale::En) => "OPEN",
             (BiomeAccess::FreeOpen, Locale::Id) => "BUKA",
+            (BiomeAccess::StoryChapter { chapter: 2 }, Locale::En) => "CH.1",
+            (BiomeAccess::StoryChapter { chapter: 2 }, Locale::Id) => "BAB 1",
+            (BiomeAccess::StoryChapter { chapter: 3 }, Locale::En) => "CH.2",
+            (BiomeAccess::StoryChapter { chapter: 3 }, Locale::Id) => "BAB 2",
+            (BiomeAccess::StoryChapter { chapter: 4 }, Locale::En) => "CH.3",
+            (BiomeAccess::StoryChapter { chapter: 4 }, Locale::Id) => "BAB 3",
+            (BiomeAccess::StoryChapter { .. }, Locale::En) => "STORY",
+            (BiomeAccess::StoryChapter { .. }, Locale::Id) => "CERITA",
             (BiomeAccess::Unlockable { .. }, Locale::En) => "UNLOCK",
             (BiomeAccess::Unlockable { .. }, Locale::Id) => "BUKA",
             (BiomeAccess::DlcEntitlement { .. }, Locale::En) => "DLC",
@@ -208,7 +220,7 @@ pub const BIOMES: [BiomeDef; 4] = [
     },
     BiomeDef {
         id: BiomeId::BambooMistGorge,
-        access: BiomeAccess::FreeOpen,
+        access: BiomeAccess::StoryChapter { chapter: 2 },
         is_base_game: true,
         economy_parity_mult: 1.0,
         ambient_mist: true,
@@ -227,7 +239,7 @@ pub const BIOMES: [BiomeDef; 4] = [
     },
     BiomeDef {
         id: BiomeId::CoralCove,
-        access: BiomeAccess::FreeOpen,
+        access: BiomeAccess::StoryChapter { chapter: 3 },
         is_base_game: true,
         economy_parity_mult: 1.0,
         ambient_mist: false,
@@ -246,7 +258,7 @@ pub const BIOMES: [BiomeDef; 4] = [
     },
     BiomeDef {
         id: BiomeId::MapleVale,
-        access: BiomeAccess::FreeOpen,
+        access: BiomeAccess::StoryChapter { chapter: 4 },
         is_base_game: true,
         economy_parity_mult: 1.0,
         ambient_mist: true,

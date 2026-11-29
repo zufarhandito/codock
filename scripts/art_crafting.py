@@ -623,3 +623,156 @@ def make_decor_windchime() -> Canvas:
         c.outline("ink_plum")
         frames.append(c)
     return assemble_strip(frames)
+
+
+# =============================================================================
+# 6. FEATURE 21 EXCLUSIVE JOURNAL & COZY BUNDLE COSMETICS (5 NEW SPRITES)
+# =============================================================================
+
+def make_hat_keeper_crown() -> Canvas:
+    """Grandpa's Golden Keeper Straw Crown with emerald laurel & honey-gold band (Finale Reward)."""
+    c = Canvas(16, 16)
+    # Tiny golden crown peak + emerald laurel buds on top
+    c.put(6, 3, "honey_glow")
+    c.put(8, 2, "cream_paper")
+    c.put(8, 3, "amber_gold")
+    c.put(10, 3, "honey_glow")
+    grid = [
+        "...SHHHHHHS...",
+        "..SSAAAAAAAS..",
+        "..HAAAAAAAAO..",
+        ".TTTTGHHGTTTT.",
+        "HHAAAAAAAAAOOC",
+        ".CCOOOOOOOOCC.",
+    ]
+    cmap = {
+        "H": "honey_glow",
+        "A": "amber_gold",
+        "O": "oak_warm",
+        "C": "cedar_base",
+        "S": "sage_leaf",
+        "G": "sprout_tip",
+        "T": "terracotta",
+    }
+    for dy, row in enumerate(grid):
+        for dx, ch in enumerate(row):
+            if ch != ".":
+                c.put(1 + dx, 5 + dy, cmap[ch])
+    c.put(0, 9, "honey_glow")
+    c.put(15, 9, "cedar_base")
+    c.outline("ink_plum")
+    return c
+
+
+def make_bobber_lily() -> Canvas:
+    """Blooming cream & honey River Lily floating on a vibrant sage lilypad (2 frames)."""
+    frames: List[Canvas] = []
+    for i in range(2):
+        c = Canvas(12, 12)
+        dy = i
+        c.hline(2, 8 + dy, 8, "pine_base")
+        c.hline(3, 7 + dy, 6, "sage_leaf")
+        c.put(4, 7 + dy, "sprout_tip")
+        # White/cream waterlily petals with golden stamen center
+        c.put(4, 4 + dy, "cream_paper")
+        c.put(7, 4 + dy, "cream_paper")
+        c.hline(3, 5 + dy, 6, "cream_paper")
+        c.put(5, 4 + dy, "honey_glow")
+        c.put(6, 4 + dy, "amber_gold")
+        c.put(5, 5 + dy, "amber_gold")
+        c.put(6, 5 + dy, "honey_glow")
+        c.hline(4, 6 + dy, 4, "parchment_mid")
+        c.outline("ink_plum")
+        c.hline(2, 10, 8, "water_foam")
+        frames.append(c)
+    return assemble_strip(frames)
+
+
+def make_bobber_shell() -> Canvas:
+    """Gleaming coral & pearl scallop shell bobber (Coral Cove Bundle, 2 frames)."""
+    frames: List[Canvas] = []
+    for i in range(2):
+        c = Canvas(12, 12)
+        dy = i
+        # Scallop shell fan
+        c.hline(4, 3 + dy, 4, "peach_skin")
+        c.hline(3, 4 + dy, 6, "coral_fish")
+        c.hline(3, 5 + dy, 6, "coral_fish")
+        c.put(5, 4 + dy, "cream_paper")  # gleaming pearl highlight
+        c.put(6, 5 + dy, "honey_glow")
+        c.hline(3, 6 + dy, 6, "terracotta")
+        c.hline(4, 7 + dy, 4, "soft_berry")
+        c.hline(5, 8 + dy, 2, "cedar_base")
+        c.outline("ink_plum")
+        c.hline(2, 10, 8, "water_foam")
+        frames.append(c)
+    return assemble_strip(frames)
+
+
+def make_decor_teapot() -> Canvas:
+    """Celadon/jade zen ceramic teapot with delicate rising tea steam (Bamboo Bundle, 2 frames)."""
+    frames: List[Canvas] = []
+    for i in range(2):
+        c = Canvas(16, 16)
+        # Bamboo wooden tea tray
+        c.hline(2, 14, 12, "cedar_base")
+        c.hline(3, 13, 10, "oak_warm")
+        # Rounded jade/sage teapot belly
+        c.hline(6, 6, 4, "sprout_tip")
+        c.put(7, 5, "amber_gold")  # tiny brass lid knob
+        c.put(8, 5, "oak_warm")
+        c.rect(4, 7, 8, 5, "sage_leaf")
+        c.rect(4, 7, 3, 4, "sprout_tip")
+        c.hline(5, 11, 6, "pine_base")
+        c.hline(6, 12, 4, "moss_shadow")
+        # Curved spout on left & woven bamboo handle on right
+        c.put(3, 8, "sprout_tip")
+        c.put(2, 7, "sage_leaf")
+        c.put(12, 8, "oak_warm")
+        c.put(13, 9, "cedar_base")
+        c.put(13, 10, "cedar_base")
+        c.put(12, 11, "cedar_base")
+        c.outline("ink_plum")
+        # Delicate steam wisps above spout
+        if i == 0:
+            c.put(2, 5, "cream_paper")
+            c.put(3, 3, "parchment_mid")
+            c.put(2, 2, "cream_paper")
+        else:
+            c.put(3, 5, "cream_paper")
+            c.put(2, 3, "parchment_mid")
+            c.put(3, 1, "cream_paper")
+        frames.append(c)
+    return assemble_strip(frames)
+
+
+def make_decor_maple_lamp() -> Canvas:
+    """Autumn maple wood pier lantern glowing warm honey-amber with crimson leaf trim (2 frames)."""
+    frames: List[Canvas] = []
+    for i in range(2):
+        c = Canvas(16, 16)
+        # Stone/cedar pedestal base
+        c.hline(4, 14, 8, "bark_dark")
+        c.hline(5, 13, 6, "cedar_base")
+        # Timber lantern pillars & glowing amber paper window
+        c.rect(5, 6, 6, 7, "cedar_base")
+        c.rect(6, 7, 4, 5, "amber_gold")
+        c.rect(7, 8, 2, 3, "honey_glow")
+        if i == 0:
+            c.put(7, 9, "cream_paper")
+            c.put(8, 8, "cream_paper")
+        else:
+            c.put(7, 8, "cream_paper")
+            c.put(8, 9, "honey_glow")
+        # Sloped autumn terracotta roof + golden maple leaf accent
+        c.hline(3, 5, 10, "terracotta")
+        c.hline(4, 4, 8, "coral_fish")
+        c.hline(6, 3, 4, "amber_gold")
+        c.put(7, 2, "honey_glow")
+        c.put(8, 2, "coral_fish")
+        # Tiny fallen crimson maple leaf resting on base
+        c.put(11, 12, "coral_fish")
+        c.put(12, 13, "terracotta")
+        c.outline("ink_plum")
+        frames.append(c)
+    return assemble_strip(frames)

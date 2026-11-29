@@ -155,9 +155,9 @@ pub fn render_tab_profile(
             palette::DENIM_COZY
         };
         let off_lbl = if state.sync_ui.mock_offline {
-            "NET:0"
+            "OFFLN"
         } else {
-            "NET:1"
+            "ONLN"
         };
         draw_button(
             fb,

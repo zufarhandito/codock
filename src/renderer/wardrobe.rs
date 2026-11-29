@@ -595,6 +595,31 @@ pub fn render_angler_paperdoll(
                 }
             }
         }
+        "outer_heritage" => {
+            // Grandpa's Deep Cedar & Honey-Gold Trimmed Heritage Coat (All 4 Bundles Perfection!)
+            let coat: [&str; 6] = [
+                "..H...H..",
+                ".OH.P.HO.",
+                ".OC.A.CK.",
+                ".OC.P.CK.",
+                "OOC.C.CKK",
+                "KKAAAAKKK",
+            ];
+            for (dy, row) in coat.iter().enumerate() {
+                for (dx, ch) in row.bytes().enumerate() {
+                    let col = match ch {
+                        b'H' => palette::HONEY_GLOW,
+                        b'A' => palette::AMBER_GOLD,
+                        b'O' => palette::OAK_WARM,
+                        b'C' => palette::CEDAR_BASE,
+                        b'K' => palette::BARK_DARK,
+                        b'P' => palette::CREAM_PAPER,
+                        _ => continue,
+                    };
+                    c.put(bx - 2 + dx as i32, by + 1 + dy as i32, col);
+                }
+            }
+        }
         _ => {
             // Default: Classic Denim Overalls (matches art_char.py!)
             let overalls: [&str; 6] = [
@@ -799,6 +824,7 @@ pub fn render_angler_paperdoll(
         "outer_raincoat" => (palette::AMBER_GOLD, palette::HONEY_GLOW),
         "outer_haori" => (palette::PINE_BASE, palette::SAGE_LEAF),
         "outer_cardigan" => (palette::SOFT_BERRY, palette::CORAL_FISH),
+        "outer_heritage" => (palette::CEDAR_BASE, palette::OAK_WARM),
         _ => (
             shirt.main,
             if shirt.striped {
@@ -1038,6 +1064,14 @@ pub fn draw_wardrobe_icon(
                 c.rect(7, 5, 2, 7, palette::CREAM_PAPER);
                 c.put(7, 7, palette::TERRACOTTA);
                 c.put(7, 10, palette::TERRACOTTA);
+            }
+            "outer_heritage" => {
+                c.rect(4, 4, 8, 9, palette::CEDAR_BASE);
+                c.rect(2, 5, 2, 5, palette::OAK_WARM);
+                c.rect(12, 5, 2, 5, palette::CEDAR_BASE);
+                c.rect(6, 4, 1, 9, palette::HONEY_GLOW);
+                c.rect(9, 4, 1, 9, palette::AMBER_GOLD);
+                c.hline(4, 12, 8, palette::AMBER_GOLD);
             }
             _ => {
                 // Denim Overalls

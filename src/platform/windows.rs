@@ -20,6 +20,7 @@ use crate::renderer::ui::{self, HitRect, UiAction};
 use crate::renderer::Framebuffer;
 use crate::storage;
 use crate::sync::{SyncCommand, SyncHandle};
+use crate::updater::UpdateHandle;
 use std::path::PathBuf;
 use std::ptr;
 use std::time::Instant;
@@ -39,14 +40,14 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
-    GetWindowLongPtrW, LoadCursorW, PostQuitMessage, RegisterClassExW, SetForegroundWindow,
-    SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW,
-    TranslateMessage, UpdateLayeredWindow, CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA,
-    HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, MSG, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SW_HIDE, SW_SHOW, ULW_ALPHA, WM_CHAR, WM_CLOSE, WM_COMMAND, WM_DESTROY,
-    WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_RBUTTONUP, WM_TIMER, WNDCLASSEXW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU,
+    GetWindowLongPtrW, LoadCursorW, LoadIconW, PostQuitMessage, RegisterClassExW, SetCursor,
+    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    SystemParametersInfoW, TranslateMessage, UpdateLayeredWindow, CS_DBLCLKS, CS_HREDRAW,
+    CS_VREDRAW, GWLP_USERDATA, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, IDC_HAND, MSG,
+    SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, ULW_ALPHA, WM_CHAR,
+    WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP, WM_SETCURSOR, WM_TIMER, WNDCLASSEXW,
+    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU,
 };
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -225,6 +226,7 @@ struct AppRuntime {
     assets: AssetBank,
     save_path: PathBuf,
     sync: SyncHandle,
+    updater: UpdateHandle,
     audio: AudioHandle,
     fb: Framebuffer,
     dib: DibSurface,
@@ -248,6 +250,36 @@ impl AppRuntime {
         self.audio.update(self.state.audio_snapshot());
         for ev in self.state.take_pending_sfx() {
             self.audio.play_sfx(ev);
+        }
+    }
+
+    fn pump_updater(&mut self) {
+        for st in self.updater.drain() {
+            self.state.apply_update_status(st);
+        }
+        if let Some(cmd) = self.state.pending_update_cmd.take() {
+            self.updater.send(cmd);
+        }
+        if let Some(staging_dir) = self.state.pending_restart_staging.take() {
+            self.flush_save(true);
+            if self.updater.mock_mode {
+                self.state.update_modal_open = false;
+                self.state.update_status = crate::updater::UpdateStatus::UpToDate;
+                self.state.set_toast("Mock Restart! Update applied cleanly.");
+                return;
+            }
+            match crate::updater::launch_staged_update_and_prepare_exit(
+                &storage::default_updates_dir(),
+                &staging_dir,
+            ) {
+                Ok(()) => unsafe {
+                    PostQuitMessage(0);
+                },
+                Err(err) => {
+                    self.state.apply_update_status(crate::updater::UpdateStatus::Error(err));
+                    self.state.update_modal_open = true;
+                }
+            }
         }
     }
 
@@ -339,7 +371,7 @@ impl AppRuntime {
     /// Returns `true` if the hovered action changed so caller can repaint immediately.
     fn update_hovered_button_from_cursor(&mut self) -> bool {
         let prev = self.state.hovered_action.clone();
-        if !self.state.hovered || self.dragging || self.state.ui_mode != UiMode::Minimized {
+        if !self.state.hovered || self.dragging {
             self.state.set_hovered_hit(None);
             return prev.is_some();
         }
@@ -780,6 +812,7 @@ impl AppRuntime {
             if let Some(open_new_event) = open_almanac_mode {
                 self.open_almanac(open_new_event);
             }
+            self.pump_updater();
             self.sync_audio();
             self.sync_adaptive_timer();
             self.render_and_present();
@@ -1115,6 +1148,7 @@ unsafe extern "system" fn wnd_proc(
             }
 
             let _ = app.drain_sync_events();
+            app.pump_updater();
             app.state.tick(dt);
             app.sync_audio();
             app.render_and_present();
@@ -1280,9 +1314,31 @@ unsafe extern "system" fn wnd_proc(
             }
             0
         }
+        WM_SETCURSOR => {
+            if (lparam & 0xFFFF) as u32 == 1 {
+                let cursor_id = if app.state.hovered_action.is_some() && !app.dragging {
+                    IDC_HAND
+                } else {
+                    IDC_ARROW
+                };
+                SetCursor(LoadCursorW(ptr::null_mut(), cursor_id));
+                return 1;
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_MOUSEWHEEL => {
+            let delta = ((wparam >> 16) as i16) as i32;
+            if delta != 0 && app.state.ui_mode == UiMode::Expanded {
+                let step = if delta > 0 { -1 } else { 1 };
+                if ui::handle_expanded_wheel(&mut app.state, step) {
+                    app.render_and_present();
+                }
+            }
+            0
+        }
         WM_KEYDOWN => {
+            let vk = wparam as u16;
             if app.state.ui_mode == UiMode::Expanded && app.state.task_input_focused {
-                let vk = wparam as u16;
                 if vk == VK_BACK {
                     app.state.task_input.pop();
                     app.render_and_present();
@@ -1297,6 +1353,13 @@ unsafe extern "system" fn wnd_proc(
                     app.state.task_input_focused = false;
                     app.render_and_present();
                 }
+            } else if app.state.ui_mode == UiMode::Expanded
+                && ui::handle_expanded_shortcut(&mut app.state, vk)
+            {
+                app.sync_audio();
+                app.sync_adaptive_timer();
+                app.flush_save(false);
+                app.render_and_present();
             }
             0
         }
@@ -1373,9 +1436,11 @@ pub fn run_windows_app(
     assets: AssetBank,
     save_path: PathBuf,
     sync: SyncHandle,
+    updater: UpdateHandle,
 ) -> Result<(), String> {
     unsafe {
         let hinstance = GetModuleHandleW(ptr::null());
+        let app_icon = LoadIconW(hinstance, 1usize as *const u16);
         let class_name = wide_null("CodockLayeredWidgetClass");
 
         let wc = WNDCLASSEXW {
@@ -1385,12 +1450,12 @@ pub fn run_windows_app(
             cbClsExtra: 0,
             cbWndExtra: 0,
             hInstance: hinstance,
-            hIcon: ptr::null_mut(),
+            hIcon: app_icon,
             hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
             hbrBackground: ptr::null_mut(),
             lpszMenuName: ptr::null(),
             lpszClassName: class_name.as_ptr(),
-            hIconSm: ptr::null_mut(),
+            hIconSm: app_icon,
         };
 
         if RegisterClassExW(&wc) == 0 {
@@ -1475,6 +1540,7 @@ pub fn run_windows_app(
             assets,
             save_path,
             sync,
+            updater,
             audio,
             fb: Framebuffer::new(init_lw, init_lh),
             dib: DibSurface::new(),

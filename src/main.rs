@@ -7,6 +7,7 @@ mod platform;
 mod renderer;
 mod storage;
 mod sync;
+mod updater;
 
 use assets::AssetBank;
 use core::config::{resolve_resource_root, GameConfig};
@@ -22,6 +23,8 @@ fn main() {
     let fast_demo = args.iter().any(|a| a == "--fast-demo");
     let mock_google = args.iter().any(|a| a == "--mock-google");
     let dump_preview = args.iter().any(|a| a == "--dump-preview");
+    let unlock_all = args.iter().any(|a| a == "--unlock-all");
+    let mock_update = args.iter().any(|a| a == "--mock-update");
 
     let root = resolve_resource_root();
     let cfg = GameConfig::load(&root);
@@ -32,6 +35,7 @@ fn main() {
 
     let mut state = GameState::new(cfg, save.clone(), fast_demo, locale);
     state.sync_ui.mock_mode = mock_google;
+    state.unlock_all_biomes = unlock_all;
 
     if dump_preview {
         dump_rust_ui_previews(&root, &assets, &mut state);
@@ -40,6 +44,7 @@ fn main() {
 
     let db_path = storage::default_sync_db_path(mock_google);
     let avatar_dir = storage::default_avatar_dir();
+    let updates_dir = storage::default_updates_dir();
     let sync_handle = SyncHandle::spawn(
         root,
         db_path,
@@ -49,8 +54,9 @@ fn main() {
         state.sync_feature_flags(),
         mock_google,
     );
+    let update_handle = updater::UpdateHandle::spawn(updates_dir, mock_update);
 
-    if let Err(err) = platform::run_app(state, assets, save_path, sync_handle) {
+    if let Err(err) = platform::run_app(state, assets, save_path, sync_handle, update_handle) {
         eprintln!("Codock error: {err}");
     }
 }
@@ -92,6 +98,7 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     let preview_dir = root.join("preview");
 
     // Start preview captures from a clean deterministic state so local save.json never shifts previews
+    state.unlock_all_biomes = true;
     state.save.active_biome = core::biome::BiomeId::CozyRiverbank.id().to_string();
     state.save.settings.sound_enabled = true;
     state.save.settings.ambient_volume = 65;
@@ -1117,6 +1124,111 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     });
     renderer::almanac_ui::render_almanac(&mut alm_fb, assets, state, &alm_state, &mut alm_hits);
     save_fb_png_2x(&alm_fb, &preview_dir.join("rust_almanac_recurring_2x.png"));
+
+    // 17. Feature 21 — "The Old Angler's Journal" Previews (Journal, Grandpa Letter, Bundles, Habitat Clues & Locked Map Drawer)
+    let mut j_save = core::state::SaveData::default();
+    j_save.rod_level = 2;
+    j_save.boat_level = 1;
+    j_save.stats.completed_sessions = 2;
+    j_save.stats.total_focus_minutes = 55;
+    j_save.stats.frog_blessings = 1;
+    for fid in ["fish_carp", "fish_bluegill", "fish_trout", "fish_loach", "fish_catfish"] {
+        j_save.collection.insert(
+            fid.to_string(),
+            core::state::CollectionEntry {
+                caught_count: 2,
+                max_weight_g: 750,
+                best_grade: 2,
+            },
+        );
+    }
+    j_save.basket.push(core::state::BasketItem {
+        item_id: "fish_carp".to_string(),
+        weight_g: 480,
+        grade: 1,
+        locked: false,
+    });
+    j_save.basket.push(core::state::BasketItem {
+        item_id: "fish_trout".to_string(),
+        weight_g: 910,
+        grade: 2,
+        locked: false,
+    });
+    j_save.materials.insert("mat_river_moss".to_string(), 4);
+    j_save.journal.donated_bundle_slots.push("bnd_river:0".to_string());
+    j_save.journal.migrated_v1 = true;
+
+    let mut j_state = GameState::new(state.cfg.clone(), j_save, false, Locale::En);
+    j_state.ui_mode = UiMode::Expanded;
+    j_state.active_tab = ActiveTab::World;
+    j_state.world_sub_view = core::state::WorldSubView::Journal;
+    j_state.journal_selected_chapter = 0;
+    j_state.save.settings.time_mode = "day".to_string();
+    j_state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_world_journal_2x.png"));
+
+    // Grandpa's Letter Parchment Reader Overlay
+    j_state.open_story_letter("letter_ch1_intro");
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_world_letter_2x.png"));
+    j_state.close_story_letter();
+
+    // Cozy Bundles Pane (Riverbank Heritage with 1 donated + Trout ready to donate!)
+    j_state.world_sub_view = core::state::WorldSubView::Bundles;
+    j_state.bundle_selected_idx = 0;
+    j_state.bundle_selected_slot = 1; // fish_trout ready to donate
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_world_bundles_2x.png"));
+
+    // Fishpedia Habitat Clues (Riverbank page 2 showing undiscovered eel/turtle/koi/arowana/golden_carp/spirit_koi clues!)
+    j_state.world_sub_view = core::state::WorldSubView::Fishpedia;
+    j_state.log_biome_filter = core::biome::BiomeId::CozyRiverbank;
+    j_state.log_page = 1;
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_fishpedia_clues_2x.png"));
+
+    // Locked Biome Spot Drawer on World Map (Bamboo Gorge locked -> [OPEN JOURNAL] CTA!)
+    j_state.world_sub_view = core::state::WorldSubView::Spots;
+    j_state.select_world_biome(core::biome::BiomeId::BambooMistGorge);
+    j_state.snap_world_map_pan();
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_world_map_locked_2x.png"));
+
+    // Feature 22 — Expanded Hover Highlight + 150ms Tooltip preview on Wardrobe 10-icon strip
+    j_state.active_tab = ActiveTab::Bag;
+    j_state.bag_sub_view = core::state::BagSubView::Gear;
+    j_state.wardrobe_tab = core::state::WardrobeTab::Slot(core::wardrobe::WardrobeSlot::Outer);
+    j_state.hovered = true;
+    j_state.hovered_action = Some(ui::UiAction::SetWardrobeTab(core::state::WardrobeTab::Gear));
+    j_state.hovered_action_timer = 0.25;
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_expanded_tooltip_2x.png"));
+    j_state.hovered = false;
+    j_state.hovered_action = None;
+
+    // Feature 23 — Auto-Updater Modal Previews (Available, Downloading Progress & Ready To Restart!)
+    j_state.active_tab = ActiveTab::Setup;
+    j_state.update_status = updater::UpdateStatus::Available(updater::mock_update_info());
+    j_state.update_modal_open = true;
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_update_available_2x.png"));
+
+    j_state.update_status = updater::UpdateStatus::Downloading {
+        version: "0.1.1".to_string(),
+        downloaded: 2_180_000,
+        total: 3_580_000,
+    };
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_update_progress_2x.png"));
+
+    j_state.update_status = updater::UpdateStatus::ReadyToRestart {
+        version: "0.1.1".to_string(),
+        staging_dir: std::path::PathBuf::from("mock_staging"),
+    };
+    ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_update_ready_2x.png"));
+    j_state.update_modal_open = false;
 }
 
 #[cfg(test)]
@@ -1266,8 +1378,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            142,
-            "All 142 modular sprites (125 prior + 17 Biome 4 Maple Vale fish/wildlife/scenery/notch) must load"
+            147,
+            "All 147 modular sprites (142 prior + 5 Feature 21 Journal/Bundle exclusive cosmetics) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -2115,10 +2227,11 @@ mod tests {
         assert_eq!((hy, hh), (0, BOTTOM_PROMENADE_H as i32));
 
         // Autonomous taskbar frog hops across the taskbar over time
+        // (allow up to 20s sim time in case Si Kodock starts with a cozy croak/nap behavior)
         let start_x = state.dock.taskbar_frog.x;
         let mut saw_jump = false;
         let mut max_dx = 0.0f64;
-        for _ in 0..120 {
+        for _ in 0..400 {
             state.tick(0.05);
             if state.dock.taskbar_frog.y_lift > 1.0 {
                 saw_jump = true;
@@ -2495,6 +2608,7 @@ mod tests {
 
         let cfg = GameConfig::embedded_default();
         let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.unlock_all_biomes = true;
 
         // Start Focus timer & tick 12 seconds
         state.toggle_focus();
@@ -2551,6 +2665,7 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         let cfg = GameConfig::load(&root);
         let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.unlock_all_biomes = true;
 
         let mut fb = Framebuffer::new(360, 240);
         let mut hits = Vec::new();
@@ -2693,6 +2808,7 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         let cfg = GameConfig::load(&root);
         let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.unlock_all_biomes = true;
 
         // 1. Sailing to Coral Cove is FreeOpen, preserves active Focus timer, and roundtrips cleanly
         state.toggle_focus();
@@ -3309,6 +3425,7 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         let cfg = GameConfig::load(&root);
         let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.unlock_all_biomes = true;
 
         let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
         let mut hits = Vec::new();
@@ -3545,6 +3662,7 @@ mod tests {
 
         // 2. Dynamic per-biome Peek height (180x135 for Maple Vale vs 180x90 for Riverbank)
         let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        state.unlock_all_biomes = true;
         state.ui_mode = UiMode::Minimized;
         state.save.settings.dock_edge = DockEdge::Floating;
         state.save.settings.notch_auto_hide = false;
@@ -3910,6 +4028,7 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         let cfg = GameConfig::load(&root);
         let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.unlock_all_biomes = true;
 
         assert!(state.sail_to_biome(BiomeId::MapleVale));
         state.ui_mode = UiMode::Minimized;
@@ -3966,5 +4085,653 @@ mod tests {
         state.tick(0.5);
         assert!(state.maple_deer_react_timer < 2.0);
         assert!(state.maple_fox_react_timer < 2.0);
+    }
+
+    // =========================================================================
+    // Feature 21 Tests — "The Old Angler's Journal" (Story, Letters, Bundles & Clues)
+    // =========================================================================
+
+    #[test]
+    fn test_feature21_journal_chapter_progression_and_guided_biome_unlocks() {
+        use crate::core::biome::BiomeId;
+        use crate::core::journal;
+        use crate::core::state::CollectionEntry;
+
+        let root = resolve_resource_root();
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+
+        // 1. Fresh player starts on Cozy Riverbank; Chapters 2..4 biomes are guided & locked
+        assert!(state.is_biome_unlocked(BiomeId::CozyRiverbank));
+        assert!(!state.is_biome_unlocked(BiomeId::BambooMistGorge));
+        assert!(!state.is_biome_unlocked(BiomeId::CoralCove));
+        assert!(!state.is_biome_unlocked(BiomeId::MapleVale));
+        assert!(!state.sail_to_biome(BiomeId::BambooMistGorge));
+        assert!(
+            state.journal_has_notification() && state.world_has_notification(),
+            "Unread intro Grandpa Letter must illuminate the WORLD/JOURNAL notification dot"
+        );
+
+        // --unlock-all flag grants QA access without mutating SaveData.unlocked_biomes
+        state.unlock_all_biomes = true;
+        assert!(state.is_biome_unlocked(BiomeId::MapleVale));
+        state.unlock_all_biomes = false;
+        assert!(!state.is_biome_unlocked(BiomeId::MapleVale));
+
+        // 2. Complete Ch.1 objectives -> claim unlocks Bamboo Mist Gorge + rewards + Letter #2
+        assert!(!state.claim_story_chapter("ch1_riverbank"));
+        state.save.stats.completed_sessions = 2;
+        state.save.rod_level = 2;
+        state.save.stats.frog_blessings = 1;
+        for fid in ["fish_carp", "fish_bluegill", "fish_trout", "fish_loach", "fish_catfish"] {
+            state.save.collection.insert(
+                fid.to_string(),
+                CollectionEntry {
+                    caught_count: 1,
+                    max_weight_g: 500,
+                    best_grade: 1,
+                },
+            );
+        }
+        assert!(journal::is_chapter_ready_to_claim(
+            &state,
+            journal::find_chapter("ch1_riverbank").unwrap()
+        ));
+        let coins0 = state.save.coins;
+        assert!(state.claim_story_chapter("ch1_riverbank"));
+        assert!(!state.claim_story_chapter("ch1_riverbank"), "Anti double-claim");
+        assert_eq!(state.save.coins, coins0 + 50);
+        assert!(state.bait_count("bait_moss") >= 3);
+        assert!(state.is_biome_unlocked(BiomeId::BambooMistGorge));
+        assert_eq!(
+            state.journal_letter_modal.as_deref(),
+            Some("letter_ch2_bamboo"),
+            "Claiming Ch.1 opens Grandpa's Letter #2"
+        );
+
+        // 3. Complete Ch.2 -> unlocks Coral Cove
+        for fid in [
+            "fish_bamboo_minnow",
+            "fish_jade_goby",
+            "fish_emerald_perch",
+            "fish_mist_loach",
+            "fish_gorge_crab",
+        ] {
+            state.save.collection.insert(
+                fid.to_string(),
+                CollectionEntry {
+                    caught_count: 1,
+                    max_weight_g: 500,
+                    best_grade: 1,
+                },
+            );
+        }
+        state.save.journal.orders_claimed_total = 3;
+        state.save.journal.items_crafted_total = 2;
+        state.save.boat_level = 2;
+        assert!(state.claim_story_chapter("ch2_bamboo"));
+        assert!(state.is_biome_unlocked(BiomeId::CoralCove));
+        assert!(state.material_count("mat_river_pearl") >= 2);
+
+        // 4. Complete Ch.3 -> unlocks Maple Vale
+        for fid in [
+            "fish_clownfish",
+            "fish_blue_tang",
+            "fish_butterflyfish",
+            "fish_reef_crab",
+            "fish_reef_squid",
+            "fish_seahorse",
+        ] {
+            state.save.collection.insert(
+                fid.to_string(),
+                CollectionEntry {
+                    caught_count: 1,
+                    max_weight_g: 500,
+                    best_grade: 2,
+                },
+            );
+        }
+        state.save.journal.trophy_catches_total = 5;
+        state.save.unlocked_gear.push("charm_frog_bell".to_string());
+        state.save.boat_level = 3;
+        assert!(state.claim_story_chapter("ch3_coral"));
+        assert!(state.is_biome_unlocked(BiomeId::MapleVale));
+
+        // 5. Complete Ch.4 -> Base Finale ("Keeper of Codock Island") + Keeper Crown + Finale Letter!
+        for fid in [
+            "fish_maple_minnow",
+            "fish_amber_bitterling",
+            "fish_copper_loach",
+            "fish_crimson_perch",
+            "fish_autumn_crayfish",
+            "fish_golden_medaka",
+            "fish_ember_koi",
+        ] {
+            state.save.collection.insert(
+                fid.to_string(),
+                CollectionEntry {
+                    caught_count: 1,
+                    max_weight_g: 1500,
+                    best_grade: 3,
+                },
+            );
+        }
+        state.save.journal.petted_maple_deer = true;
+        state.save.journal.petted_maple_fox = true;
+        state.save.stats.total_focus_minutes = 600;
+        state.save.journal.claimed_bundles.push("bnd_river".to_string());
+        state.save.journal.claimed_bundles.push("bnd_bamboo".to_string());
+        assert!(state.claim_story_chapter("ch4_maple"));
+        assert!(journal::is_base_story_complete(&state.save));
+        assert!(state.is_gear_unlocked("hat_keeper_crown"));
+        assert_eq!(state.save.equipped_hat, "hat_keeper_crown");
+        assert_eq!(state.journal_letter_modal.as_deref(), Some("letter_finale"));
+    }
+
+    #[test]
+    fn test_feature21_retroactive_migration_and_monotonic_cloud_merge() {
+        use crate::core::biome::BiomeId;
+        use crate::core::journal;
+
+        let root = resolve_resource_root();
+        let cfg = GameConfig::load(&root);
+
+        // Simulate a pre-Feature-21 legacy JSON save (stripping `journal` field completely!)
+        let mut seed = SaveData::default();
+        seed.coins = 420;
+        seed.rod_level = 2;
+        seed.boat_level = 2;
+        seed.active_biome = "coral_cove".to_string();
+        seed.unlocked_biomes = vec!["cozy_riverbank".to_string()];
+        seed.unlocked_gear = vec!["charm_frog_bell".to_string(), "bobber_duck".to_string()];
+        seed.collection.insert(
+            "fish_carp".to_string(),
+            core::state::CollectionEntry {
+                caught_count: 3,
+                max_weight_g: 740,
+                best_grade: 3,
+            },
+        );
+        seed.collection.insert(
+            "fish_arowana".to_string(),
+            core::state::CollectionEntry {
+                caught_count: 2,
+                max_weight_g: 2100,
+                best_grade: 2,
+            },
+        );
+        seed.collection.insert(
+            "fish_crimson_perch".to_string(),
+            core::state::CollectionEntry {
+                caught_count: 1,
+                max_weight_g: 900,
+                best_grade: 2,
+            },
+        );
+        seed.daily_orders = vec![core::state::DailyOrder {
+            id: "ord1".to_string(),
+            kind: core::state::DailyOrderKind::CatchTrophyOrRare,
+            target: 1,
+            progress: 1,
+            reward_coins: 25,
+            reward_bait_id: "bait_moss".to_string(),
+            reward_bait_qty: 2,
+            claimed: true,
+        }];
+        let mut val = serde_json::to_value(&seed).unwrap();
+        val.as_object_mut().unwrap().remove("journal");
+        let legacy_save: SaveData = serde_json::from_value(val)
+            .expect("Legacy JSON without journal field must deserialize cleanly");
+        assert!(!legacy_save.journal.migrated_v1);
+
+        let state = GameState::new(cfg, legacy_save, false, Locale::En);
+        assert!(state.save.journal.migrated_v1);
+        // Active biome & biome with discovered fish MUST remain unlocked (zero player lock-out!)
+        assert!(state.is_biome_unlocked(BiomeId::CoralCove));
+        assert!(state.is_biome_unlocked(BiomeId::MapleVale));
+        // Lifetime counters backfilled cleanly
+        assert!(state.save.journal.trophy_catches_total >= 3);
+        assert!(state.save.journal.rare_or_mythic_catches_total >= 2);
+        assert!(state.save.journal.items_crafted_total >= 2);
+        assert!(state.save.journal.orders_claimed_total >= 1);
+        // Intro letter remains unread so returning veteran can still read Grandpa's story!
+        assert!(journal::is_letter_unread(
+            &state.save,
+            journal::find_letter("letter_ch1_intro").unwrap()
+        ));
+
+        // Monotonic Cloud Save Merge: newer cloud save NEVER drops locally donated bundle slots or read letters!
+        let mut local = SaveData::default();
+        local.updated_at = 1000;
+        local.journal.read_letters.push("letter_ch1_intro".to_string());
+        local.journal.donated_bundle_slots.push("bnd_river:0".to_string());
+        local.journal.orders_claimed_total = 4;
+
+        let mut cloud = SaveData::default();
+        cloud.updated_at = 2000;
+        cloud.coins = 300;
+        cloud.journal.claimed_chapters.push("ch1_riverbank".to_string());
+        cloud.journal.orders_claimed_total = 2;
+
+        let dir = std::env::temp_dir().join("codock_f21_monotonic_merge_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let save_path = dir.join("save_data.json");
+        storage::write_save_atomic(&save_path, &local).unwrap();
+        apply_cloud_save_with_backup(&save_path, &cloud).unwrap();
+        let merged = storage::load_save(&save_path);
+        assert_eq!(merged.coins, 300);
+        assert!(merged.journal.claimed_chapters.contains(&"ch1_riverbank".to_string()));
+        assert!(merged.journal.read_letters.contains(&"letter_ch1_intro".to_string()));
+        assert!(merged.journal.donated_bundle_slots.contains(&"bnd_river:0".to_string()));
+        assert_eq!(merged.journal.orders_claimed_total, 4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_feature21_cozy_bundles_manual_donation_lock_safety_and_rewards() {
+        use crate::core::journal;
+        use crate::core::state::BasketItem;
+
+        let root = resolve_resource_root();
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+
+        // 1. Subtle bag hint only flags species for unlocked incomplete bundles
+        assert!(state.is_item_needed_by_bundle("fish_carp"));
+        assert!(state.is_item_needed_by_bundle("fish_trout"));
+        assert!(
+            !state.is_item_needed_by_bundle("fish_clownfish"),
+            "Locked Coral Cove bundle must not nag fresh players in Riverbank"
+        );
+
+        // 2. Strict Trophy Lock safety: locked fish is NEVER consumed by donation!
+        state.save.basket.push(BasketItem {
+            item_id: "fish_trout".to_string(),
+            weight_g: 1200,
+            grade: 3,
+            locked: true,
+        });
+        assert!(!state.donate_bundle_slot("bnd_river", 1));
+        assert_eq!(state.save.basket.len(), 1);
+        assert!(!state.is_bundle_slot_donated("bnd_river", 1));
+
+        // 3. Lowest-grade unlocked fish is donated first; higher-grade Trophy stays untouched!
+        state.save.basket.push(BasketItem {
+            item_id: "fish_trout".to_string(),
+            weight_g: 1050,
+            grade: 3,
+            locked: false,
+        });
+        state.save.basket.push(BasketItem {
+            item_id: "fish_trout".to_string(),
+            weight_g: 420,
+            grade: 1,
+            locked: false,
+        });
+        assert!(state.donate_bundle_slot("bnd_river", 1));
+        assert!(state.is_bundle_slot_donated("bnd_river", 1));
+        assert!(!state.is_item_needed_by_bundle("fish_trout"));
+        assert_eq!(state.save.basket.len(), 2);
+        assert!(
+            state.save.basket.iter().all(|b| b.grade == 3),
+            "Donation must consume the lowest-grade 1* fish and keep both 3* trophies intact"
+        );
+
+        // 4. Complete remaining 3 Riverbank slots -> auto-awards River Lily Float + 60C + 2 Firefly!
+        state.save.basket.push(BasketItem {
+            item_id: "fish_carp".to_string(),
+            weight_g: 400,
+            grade: 1,
+            locked: false,
+        });
+        state.save.basket.push(BasketItem {
+            item_id: "fish_eel".to_string(),
+            weight_g: 600,
+            grade: 1,
+            locked: false,
+        });
+        state.add_material("mat_river_moss", 3);
+        let coins0 = state.save.coins;
+        assert!(state.donate_bundle_slot("bnd_river", 0));
+        assert!(state.donate_bundle_slot("bnd_river", 2));
+        assert!(state.donate_bundle_slot("bnd_river", 3));
+        assert!(state.is_bundle_claimed("bnd_river"));
+        assert_eq!(state.material_count("mat_river_moss"), 0);
+        assert_eq!(state.save.coins, coins0 + 60);
+        assert!(state.is_gear_unlocked("bobber_lily"));
+        assert_eq!(state.save.equipped_bobber, "bobber_lily");
+
+        // 5. Complete all 4 Bundles -> Grand Perfection Reward (`outer_heritage` Grandpa's Coat)!
+        state.unlock_all_biomes = true;
+        for b in &journal::COZY_BUNDLES[1..] {
+            for (slot_i, sl) in b.slots.iter().enumerate() {
+                match sl.kind {
+                    journal::BundleItemKind::Fish { item_id } => {
+                        state.save.basket.push(BasketItem {
+                            item_id: item_id.to_string(),
+                            weight_g: 500,
+                            grade: 1,
+                            locked: false,
+                        });
+                    }
+                    journal::BundleItemKind::Material { mat_id, qty } => {
+                        state.add_material(mat_id, qty);
+                    }
+                }
+                assert!(state.donate_bundle_slot(b.id, slot_i));
+            }
+            assert!(state.is_bundle_claimed(b.id));
+            assert!(state.is_gear_unlocked(b.reward_gear_id));
+        }
+        assert!(state.save.journal.grand_bundle_claimed);
+        assert!(state.is_gear_unlocked(journal::GRAND_BUNDLE_REWARD_GEAR));
+        assert_eq!(state.save.equipped_outer, journal::GRAND_BUNDLE_REWARD_GEAR);
+    }
+
+    #[test]
+    fn test_feature21_fishpedia_habitat_clues_base_isolation_and_hard_alpha() {
+        use crate::core::biome::BiomeId;
+        use crate::core::journal;
+        use crate::core::state::{ActiveTab, BagSubView, BasketItem, UiMode, WorldSubView};
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+
+        // 1. Habitat clues accurately reflect time_bonus + fishing.rs rain/mist rules (EN + ID)
+        let eel = cfg.find_item("fish_eel").unwrap();
+        let (eel_en1, _) = journal::habitat_clue(eel, Locale::En);
+        let (eel_id1, _) = journal::habitat_clue(eel, Locale::Id);
+        assert!(eel_en1.contains("Night") && eel_en1.contains("Rain"));
+        assert!(eel_id1.contains("Malam") && eel_id1.contains("Hujan"));
+
+        let ember = cfg.find_item("fish_ember_koi").unwrap();
+        let (emb_en1, emb_en2) = journal::habitat_clue(ember, Locale::En);
+        assert_eq!(emb_en1, "Misty");
+        assert!(emb_en2.contains("Star"));
+
+        let arowana = cfg.find_item("fish_arowana").unwrap();
+        let (aro_en1, _) = journal::habitat_clue(arowana, Locale::En);
+        assert!(aro_en1.contains("Evening") && aro_en1.contains("Mist"));
+
+        let carp = cfg.find_item("fish_carp").unwrap();
+        let (carp_en1, carp_en2) = journal::habitat_clue(carp, Locale::En);
+        assert_eq!(carp_en1, "Any time");
+        assert_eq!(carp_en2, "Any bait");
+
+        // 2. Base completion count isolates base-game 36 species cleanly
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        assert_eq!(state.base_discovered_fish_count(), (0, 36));
+        state.save.basket.push(BasketItem {
+            item_id: "fish_carp".to_string(),
+            weight_g: 420,
+            grade: 1,
+            locked: false,
+        });
+
+        // 3. Render every new Feature 21 UI view & verify interactive HitRects + strict binary alpha (0/255)
+        let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+        state.ui_mode = UiMode::Expanded;
+
+        // 3a. WORLD -> SPOTS locked Bamboo Gorge drawer exposes [OPEN JOURNAL]
+        state.active_tab = ActiveTab::World;
+        state.world_sub_view = WorldSubView::Spots;
+        state.select_world_biome(BiomeId::BambooMistGorge);
+        state.snap_world_map_pan();
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::OpenJournal));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 3b. Clicking [OPEN JOURNAL] lands on WORLD -> JOURNAL
+        apply_ui_action(&mut state, UiAction::OpenJournal);
+        assert_eq!(state.world_sub_view, WorldSubView::Journal);
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits
+            .iter()
+            .any(|h| h.action == UiAction::OpenStoryLetter("letter_ch1_intro".to_string())));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 3c. Opening Grandpa's Letter modal blocks underlying pane clicks and exposes [CLOSE]
+        apply_ui_action(
+            &mut state,
+            UiAction::OpenStoryLetter("letter_ch1_intro".to_string()),
+        );
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::CloseStoryLetter));
+        assert!(
+            !hits.iter().any(|h| h.action == UiAction::SelectJournalChapter(1)),
+            "Letter reader modal must prevent click-through to underlying chapter tabs"
+        );
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+        apply_ui_action(&mut state, UiAction::CloseStoryLetter);
+
+        // 3d. WORLD -> BUNDLES exposes manual [DONATE] for ready Carp slot
+        state.world_sub_view = WorldSubView::Bundles;
+        state.bundle_selected_idx = 0;
+        state.bundle_selected_slot = 0;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits
+            .iter()
+            .any(|h| h.action == UiAction::DonateBundleSlot("bnd_river".to_string(), 0)));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 3e. WORLD -> FISHPEDIA & BAG -> FISH (with BND hint) preserve strict hard binary alpha
+        state.world_sub_view = WorldSubView::Fishpedia;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        state.active_tab = ActiveTab::Bag;
+        state.bag_sub_view = BagSubView::Fish;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+    }
+
+    #[test]
+    fn test_feature22_icon_first_hover_tooltip_wheel_shortcuts_and_bundle_jump() {
+        use crate::core::biome::BiomeId;
+        use crate::core::state::{
+            ActiveTab, BagSubView, BasketItem, FocusSubView, ShopSubView, UiMode, WardrobeTab,
+            WorldSubView,
+        };
+        use crate::core::wardrobe::WardrobeSlot;
+        use crate::renderer::ui::{
+            self, apply_ui_action, handle_expanded_shortcut, handle_expanded_wheel, UiAction,
+        };
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        state.ui_mode = UiMode::Expanded;
+        state.save.basket.push(BasketItem {
+            item_id: "fish_trout".to_string(),
+            weight_g: 720,
+            grade: 2,
+            locked: false,
+        });
+
+        // 1. BAG -> FISH exposes 1-click [BND] jump shortcut straight to Trout's Riverbank Bundle slot!
+        state.active_tab = ActiveTab::Bag;
+        state.bag_sub_view = BagSubView::Fish;
+        let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits
+            .iter()
+            .any(|h| h.action == UiAction::OpenBundleForFish("fish_trout".to_string())));
+        apply_ui_action(&mut state, UiAction::OpenBundleForFish("fish_trout".to_string()));
+        assert_eq!(state.active_tab, ActiveTab::World);
+        assert_eq!(state.world_sub_view, WorldSubView::Bundles);
+        assert_eq!(state.bundle_selected_idx, 0);
+        assert_eq!(state.bundle_selected_slot, 1);
+
+        // 2. Dashboard mouse wheel scrolls Fishpedia, Focus Stats, Outfit Boutique, and Wardrobe!
+        state.world_sub_view = WorldSubView::Fishpedia;
+        state.log_page = 0;
+        assert!(handle_expanded_wheel(&mut state, 1));
+        assert_eq!(state.log_page, 1);
+
+        state.active_tab = ActiveTab::FocusTasks;
+        state.focus_sub_view = FocusSubView::Stats;
+        assert!(handle_expanded_wheel(&mut state, 1));
+        assert_eq!(state.stats_week_offset, 1);
+
+        state.active_tab = ActiveTab::Shop;
+        state.shop_sub_view = ShopSubView::Outfit;
+        assert!(handle_expanded_wheel(&mut state, 1));
+        assert_eq!(state.outfit_scroll, 1);
+
+        // 3. Keyboard shortcuts: 1..5 switch tabs, Space toggles focus, M toggles audio, Esc layers cleanly
+        assert!(handle_expanded_shortcut(&mut state, 0x33)); // '3' -> Bag
+        assert_eq!(state.active_tab, ActiveTab::Bag);
+        assert!(handle_expanded_shortcut(&mut state, 0x32)); // '2' -> World
+        assert_eq!(state.active_tab, ActiveTab::World);
+        let run0 = state.timer.running;
+        assert!(handle_expanded_shortcut(&mut state, 0x20)); // Space
+        assert_ne!(state.timer.running, run0);
+        let snd0 = state.save.settings.sound_enabled;
+        assert!(handle_expanded_shortcut(&mut state, 0x4D)); // 'M'
+        assert_ne!(state.save.settings.sound_enabled, snd0);
+
+        // Esc layered dismiss: Letter modal -> Spot drawer -> Minimize
+        state.open_story_letter("letter_ch1_intro");
+        state.select_world_biome(BiomeId::BambooMistGorge);
+        assert!(handle_expanded_shortcut(&mut state, 0x1B));
+        assert!(state.journal_letter_modal.is_none());
+        assert!(state.world_map_card_open);
+        assert!(handle_expanded_shortcut(&mut state, 0x1B));
+        assert!(!state.world_map_card_open);
+        assert_eq!(state.ui_mode, UiMode::Expanded);
+        assert!(handle_expanded_shortcut(&mut state, 0x1B));
+        assert_eq!(state.ui_mode, UiMode::Minimized);
+
+        // 4. Expanded hover highlight + 150ms tooltip on Wardrobe 10-icon strip preserves strict hard binary alpha!
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::Bag;
+        state.bag_sub_view = BagSubView::Gear;
+        state.wardrobe_tab = WardrobeTab::Slot(WardrobeSlot::Outer);
+        state.hovered = true;
+        state.hovered_action = Some(UiAction::SetWardrobeTab(WardrobeTab::Gear));
+        state.hovered_action_timer = 0.25;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(
+                chunk[3] == 0 || chunk[3] == 255,
+                "Expanded hover tooltip must strictly preserve hard binary alpha"
+            );
+        }
+    }
+
+    #[test]
+    fn test_feature23_auto_updater_semver_sha256_script_and_ui_hard_alpha() {
+        use crate::core::state::{ActiveTab, UiMode};
+        use crate::renderer::ui::{self, apply_ui_action, UiAction};
+        use crate::updater::{
+            build_apply_update_script, is_newer_version, mock_update_info,
+            parse_github_release_json, parse_semver, parse_sha256_for_asset, UpdateStatus,
+        };
+        use std::path::Path;
+
+        // 1. Semver parsing & comparison
+        assert_eq!(parse_semver("v0.1.0"), Some((0, 1, 0)));
+        assert_eq!(parse_semver("0.2.1-beta"), Some((0, 2, 1)));
+        assert!(is_newer_version("0.1.0", "v0.1.1"));
+        assert!(is_newer_version("0.1.9", "v0.2.0"));
+        assert!(!is_newer_version("0.1.0", "v0.1.0"));
+        assert!(!is_newer_version("0.2.0", "v0.1.9"));
+
+        // 2. GitHub release JSON parser & SHA256SUMS matching
+        let gh_json = r###"{
+            "tag_name": "v0.2.0",
+            "body": "## What's New\n- Cozy lantern glow\n- Bug fixes",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+                {
+                    "name": "Codock-v0.2.0-windows-x64.zip",
+                    "browser_download_url": "https://github.com/zufarhandito/codock/releases/download/v0.2.0/Codock-v0.2.0-windows-x64.zip",
+                    "size": 3600000
+                },
+                {
+                    "name": "SHA256SUMS.txt",
+                    "browser_download_url": "https://github.com/zufarhandito/codock/releases/download/v0.2.0/SHA256SUMS.txt",
+                    "size": 98
+                }
+            ]
+        }"###;
+        let info = parse_github_release_json(gh_json, "0.1.0")
+            .unwrap()
+            .expect("v0.2.0 must be detected as newer than 0.1.0");
+        assert_eq!(info.version, "0.2.0");
+        assert_eq!(info.asset_name, "Codock-v0.2.0-windows-x64.zip");
+        assert!(info.sha256_url.is_some());
+        assert!(parse_github_release_json(gh_json, "0.2.0").unwrap().is_none());
+
+        let sha_sample = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789  Codock-v0.2.0-windows-x64.zip\n";
+        assert_eq!(
+            parse_sha256_for_asset(sha_sample, "Codock-v0.2.0-windows-x64.zip").as_deref(),
+            Some("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789")
+        );
+
+        // 3. Apply script waits for PID, backs up codock.exe, copies assets & data, and relaunches
+        let script = build_apply_update_script(Path::new("C:\\stg"), Path::new("C:\\Codock"), 4242);
+        assert!(script.contains("PID=4242"));
+        assert!(script.contains("codock.exe.bak"));
+        assert!(script.contains("start \"\" \"%DST%\\codock.exe\""));
+
+        // 4. UI state machine & strict binary alpha across Available -> Downloading -> ReadyToRestart
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::Setup;
+
+        state.apply_update_status(UpdateStatus::Available(mock_update_info()));
+        assert!(state.update_modal_open);
+        let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::StartUpdateDownload));
+        assert!(hits.iter().any(|h| h.action == UiAction::DismissUpdateModal));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // Click UPDATE NOW -> queues download command & renders Downloading progress bar
+        apply_ui_action(&mut state, UiAction::StartUpdateDownload);
+        assert!(state.pending_update_cmd.is_some());
+        assert!(matches!(state.update_status, UpdateStatus::Downloading { .. }));
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // ReadyToRestart -> exposes RESTART NOW & queues staging path cleanly
+        state.apply_update_status(UpdateStatus::ReadyToRestart {
+            version: "0.1.1".to_string(),
+            staging_dir: std::path::PathBuf::from("mock_staging"),
+        });
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::RestartToApplyUpdate));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+        apply_ui_action(&mut state, UiAction::RestartToApplyUpdate);
+        assert!(state.pending_restart_staging.is_some());
     }
 }

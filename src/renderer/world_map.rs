@@ -1399,6 +1399,10 @@ fn render_spot_detail_drawer(
 
     // Vibe / unlock requirement line
     let info_line = match b.access {
+        BiomeAccess::StoryChapter { chapter } if !unlocked => match state.locale {
+            i18n::Locale::En => format!("Finish Ch.{} in JOURNAL", chapter.saturating_sub(1)),
+            i18n::Locale::Id => format!("Tamat Bab {} di JURNAL", chapter.saturating_sub(1)),
+        },
         BiomeAccess::Unlockable {
             min_boat_level,
             min_unique_fish,
@@ -1440,6 +1444,19 @@ fn render_spot_detail_drawer(
             palette::INK_PLUM,
             hits,
             UiAction::SailBiome(selected_biome),
+        );
+    } else if matches!(b.access, BiomeAccess::StoryChapter { .. }) {
+        draw_button(
+            fb,
+            btn_x,
+            btn_y,
+            btn_w,
+            15,
+            s.journal_open_btn,
+            palette::AMBER_GOLD,
+            palette::INK_PLUM,
+            hits,
+            UiAction::OpenJournal,
         );
     } else if let BiomeAccess::Unlockable { coin_cost, .. } = b.access {
         let can = b.can_unlock(

@@ -63,6 +63,8 @@ pub enum WardrobeSource {
     Shop(u32),
     /// Craftable with passive river materials inside BAG -> CRAFT -> STYLE.
     Craft,
+    /// Exclusive stat-free reward unlocked via The Old Angler's Journal & Cozy Bundles.
+    Journal,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -321,6 +323,15 @@ pub const WARDROBE_ITEMS: &[WardrobeItemDef] = &[
         desc_id: "Kupluk rajut hangat berpom-pom.",
         source: WardrobeSource::Craft,
     },
+    WardrobeItemDef {
+        id: "hat_keeper_crown",
+        slot: WardrobeSlot::Hat,
+        name_en: "Keeper Crown",
+        name_id: "Mahkota Penjaga",
+        desc_en: "Story Finale reward: golden laurel hat.",
+        desc_id: "Hadiah Tamat: topi mahkota emas kakek.",
+        source: WardrobeSource::Journal,
+    },
     // =========================================================================
     // 4. SHIRTS & SLEEVES (6 styles: 1 Starter, 4 Shop, 1 Craft)
     // =========================================================================
@@ -434,6 +445,15 @@ pub const WARDROBE_ITEMS: &[WardrobeItemDef] = &[
         desc_en: "Pine & sage haori with cream trim.",
         desc_id: "Jaket haori hijau bambu berlis krem.",
         source: WardrobeSource::Craft,
+    },
+    WardrobeItemDef {
+        id: "outer_heritage",
+        slot: WardrobeSlot::Outer,
+        name_en: "Grandpa Coat",
+        name_id: "Mantel Kakek",
+        desc_en: "All 4 Bundles reward: golden-trim coat.",
+        desc_id: "Hadiah 4 Bundle: mantel warisan kakek.",
+        source: WardrobeSource::Journal,
     },
     // =========================================================================
     // 6. SCARVES & NECKWEAR (5 styles: 2 Starter incl. None, 2 Shop, 1 Craft)

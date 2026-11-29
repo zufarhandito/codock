@@ -10,6 +10,7 @@ use crate::core::dock::{DockEdge, DockState};
 use crate::core::economy;
 use crate::core::fishing::{CatchOutcome, FishingMachine, FishingPhase};
 use crate::core::i18n::Locale;
+use crate::core::journal::{self, JournalSaveData};
 use crate::core::timer::{FocusTimer, TimerEvent, TimerMode, TimerPhase};
 use crate::core::wardrobe::{self, AnglerAppearance, OutfitFilter, WardrobeSlot};
 use crate::renderer::palette;
@@ -128,6 +129,8 @@ pub enum FocusSubView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorldSubView {
     Spots,
+    Journal,
+    Bundles,
     Fishpedia,
 }
 
@@ -478,6 +481,9 @@ pub struct SaveData {
     /// Explicitly unlocked progression biome IDs (future-ready for Unlockable/Expedition gates).
     #[serde(default = "biome::default_unlocked_biomes")]
     pub unlocked_biomes: Vec<String>,
+    /// Feature 21: "The Old Angler's Journal" story chapters, Grandpa letters & manual Cozy Bundles.
+    #[serde(default)]
+    pub journal: JournalSaveData,
 }
 
 impl Default for SaveData {
@@ -533,6 +539,7 @@ impl Default for SaveData {
             equipped_boots: default_boots_str(),
             active_biome: biome::default_biome_id(),
             unlocked_biomes: biome::default_unlocked_biomes(),
+            journal: JournalSaveData::default(),
         }
     }
 }
@@ -854,6 +861,11 @@ pub struct GameState {
     pub world_selected_biome: BiomeId,
     pub world_map_card_open: bool,
     pub world_map_pan_x: f32,
+    pub journal_selected_chapter: usize,
+    pub journal_letter_modal: Option<String>,
+    pub bundle_selected_idx: usize,
+    pub bundle_selected_slot: usize,
+    pub unlock_all_biomes: bool,
     pub log_biome_filter: BiomeId,
     pub biome_transition_timer: f64,
     /// Owned Steam DLC App IDs (populated by Steamworks bridge when DLC biomes are introduced).
@@ -871,6 +883,11 @@ pub struct GameState {
     pub featured_fish_id: String,
     pub session_tracker: SessionHaulTracker,
     pub session_haul: Option<SessionHaulSummary>,
+    pub update_status: crate::updater::UpdateStatus,
+    pub update_modal_open: bool,
+    pub update_dismissed_version: Option<String>,
+    pub pending_update_cmd: Option<crate::updater::UpdateCommand>,
+    pub pending_restart_staging: Option<std::path::PathBuf>,
     pub pending_sfx: Vec<SfxEvent>,
     pub rng: fastrand::Rng,
 }
@@ -987,6 +1004,11 @@ impl GameState {
                 save.unlocked_biomes.push(b_id);
             }
         }
+        let migrated_journal = journal::migrate_legacy_save_journal(&mut save, &cfg);
+        let init_chapter = journal::STORY_CHAPTERS
+            .iter()
+            .position(|c| !journal::is_chapter_claimed(&save, c.id))
+            .unwrap_or(journal::STORY_CHAPTERS.len().saturating_sub(1));
         let active_biome = BiomeId::from_id(&save.active_biome);
         save.active_biome = active_biome.id().to_string();
         let owned_dlc_app_ids: Vec<u32> = Vec::new();
@@ -1066,6 +1088,11 @@ impl GameState {
             world_selected_biome: active_biome,
             world_map_card_open: false,
             world_map_pan_x: 0.0,
+            journal_selected_chapter: init_chapter,
+            journal_letter_modal: None,
+            bundle_selected_idx: 0,
+            bundle_selected_slot: 0,
+            unlock_all_biomes: false,
             log_biome_filter: active_biome,
             biome_transition_timer: 0.0,
             owned_dlc_app_ids,
@@ -1081,13 +1108,95 @@ impl GameState {
             active_meeting_title: None,
             auto_started_events: HashSet::new(),
             cal_hook_accum: 0.0,
-            dirty_save: false,
+            dirty_save: migrated_journal,
             today_date: today,
             featured_fish_id: featured,
             session_tracker: SessionHaulTracker::default(),
             session_haul: None,
+            update_status: crate::updater::UpdateStatus::Idle,
+            update_modal_open: false,
+            update_dismissed_version: None,
+            pending_update_cmd: None,
+            pending_restart_staging: None,
             pending_sfx: Vec::new(),
             rng,
+        }
+    }
+
+    /// Handle status updates emitted by the background `UpdateHandle` thread.
+    pub fn apply_update_status(&mut self, status: crate::updater::UpdateStatus) {
+        use crate::updater::UpdateStatus;
+        match &status {
+            UpdateStatus::Available(info) => {
+                let already_dismissed =
+                    self.update_dismissed_version.as_deref() == Some(info.version.as_str());
+                if !already_dismissed && !self.meeting_stealth_active {
+                    self.update_modal_open = true;
+                    let msg = match self.locale {
+                        Locale::En => format!("Update v{} available!", info.version),
+                        Locale::Id => format!("Update v{} tersedia!", info.version),
+                    };
+                    self.set_toast(msg);
+                }
+            }
+            UpdateStatus::ReadyToRestart { version, .. } => {
+                self.update_modal_open = true;
+                self.push_sfx(SfxEvent::FocusComplete);
+                let msg = match self.locale {
+                    Locale::En => format!("Update v{} ready! Restart Codock.", version),
+                    Locale::Id => format!("Update v{} siap! Restart Codock.", version),
+                };
+                self.set_toast(msg);
+            }
+            UpdateStatus::UpToDate => {
+                let msg = match self.locale {
+                    Locale::En => format!("Codock v{} is up to date!", crate::updater::CURRENT_VERSION),
+                    Locale::Id => format!("Codock v{} sudah versi terbaru!", crate::updater::CURRENT_VERSION),
+                };
+                self.set_toast(msg);
+            }
+            UpdateStatus::Error(err) => {
+                self.set_toast(err.clone());
+            }
+            _ => {}
+        }
+        self.update_status = status;
+    }
+
+    pub fn request_check_updates(&mut self) {
+        self.update_dismissed_version = None;
+        self.update_status = crate::updater::UpdateStatus::Checking;
+        self.pending_update_cmd = Some(crate::updater::UpdateCommand::CheckNow { manual: true });
+        self.set_toast(match self.locale {
+            Locale::En => "Checking for updates...",
+            Locale::Id => "Memeriksa update...",
+        });
+    }
+
+    pub fn start_update_download(&mut self) {
+        if let crate::updater::UpdateStatus::Available(info) = self.update_status.clone() {
+            self.update_modal_open = true;
+            self.update_status = crate::updater::UpdateStatus::Downloading {
+                version: info.version.clone(),
+                downloaded: 0,
+                total: info.size_bytes,
+            };
+            self.pending_update_cmd = Some(crate::updater::UpdateCommand::StartDownload(info));
+        }
+    }
+
+    pub fn dismiss_update_modal(&mut self) {
+        if let crate::updater::UpdateStatus::Available(info) = &self.update_status {
+            self.update_dismissed_version = Some(info.version.clone());
+        }
+        self.update_modal_open = false;
+    }
+
+    pub fn request_restart_to_apply_update(&mut self) {
+        if let crate::updater::UpdateStatus::ReadyToRestart { staging_dir, .. } =
+            self.update_status.clone()
+        {
+            self.pending_restart_staging = Some(staging_dir);
         }
     }
 
@@ -1572,6 +1681,8 @@ impl GameState {
                 _ => "Worm",
             };
             self.add_material("mat_river_pearl", 1);
+            self.save.journal.orders_claimed_total =
+                self.save.journal.orders_claimed_total.saturating_add(1);
             self.external_sparkle_timer = 2.0;
             self.push_sfx(SfxEvent::CoinClink);
             self.set_toast(format!(
@@ -1755,6 +1866,8 @@ impl GameState {
                 self.set_toast(format!("Crafted & Equipped {}!", rcp.name(self.locale)));
             }
         }
+        self.save.journal.items_crafted_total =
+            self.save.journal.items_crafted_total.saturating_add(1);
         self.push_sfx(SfxEvent::CoinClink);
         self.dirty_save = true;
         true
@@ -1953,6 +2066,10 @@ impl GameState {
         if self.meeting_stealth_active || self.active_biome() != BiomeId::MapleVale {
             return false;
         }
+        if !self.save.journal.petted_maple_deer {
+            self.save.journal.petted_maple_deer = true;
+            self.dirty_save = true;
+        }
         self.maple_deer_react_timer = 2.2;
         self.push_sfx(SfxEvent::CoinClink);
         if self.maple_deer_cooldown <= 0.0 {
@@ -1981,6 +2098,10 @@ impl GameState {
     pub fn pet_maple_fox(&mut self) -> bool {
         if self.meeting_stealth_active || self.active_biome() != BiomeId::MapleVale {
             return false;
+        }
+        if !self.save.journal.petted_maple_fox {
+            self.save.journal.petted_maple_fox = true;
+            self.dirty_save = true;
         }
         self.maple_fox_react_timer = 2.2;
         self.push_sfx(SfxEvent::CoinClink);
@@ -2397,6 +2518,9 @@ impl GameState {
     }
 
     pub fn is_biome_unlocked(&self, biome: BiomeId) -> bool {
+        if self.unlock_all_biomes {
+            return true;
+        }
         biome
             .def()
             .is_unlocked(&self.save.unlocked_biomes, &self.owned_dlc_app_ids)
@@ -2405,9 +2529,322 @@ impl GameState {
     pub fn unlocked_biome_ids(&self) -> Vec<String> {
         biome::BIOMES
             .iter()
-            .filter(|b| b.is_unlocked(&self.save.unlocked_biomes, &self.owned_dlc_app_ids))
+            .filter(|b| self.is_biome_unlocked(b.id))
             .map(|b| b.id.id().to_string())
             .collect()
+    }
+
+    /// Base-game Fishpedia completion `(discovered, total)` strictly counting `is_base_game == true`
+    /// biomes so optional paid DLC expansions never block 100% base completion!
+    pub fn base_discovered_fish_count(&self) -> (usize, usize) {
+        let mut disc = 0usize;
+        let mut tot = 0usize;
+        for b in biome::BIOMES.iter().filter(|b| b.is_base_game) {
+            for it in self.cfg.fish_for_biome(b.id.id()) {
+                tot += 1;
+                if self
+                    .save
+                    .collection
+                    .get(&it.id)
+                    .map(|e| e.caught_count > 0)
+                    .unwrap_or(false)
+                {
+                    disc += 1;
+                }
+            }
+        }
+        (disc, tot)
+    }
+
+    // -------------------------------------------------------------------------
+    // Feature 21: "The Old Angler's Journal" (Main Story, Letters & Cozy Bundles)
+    // -------------------------------------------------------------------------
+
+    pub fn open_story_letter(&mut self, letter_id: &str) {
+        let Some(letter) = journal::find_letter(letter_id) else {
+            return;
+        };
+        if !journal::is_letter_unlocked(&self.save, letter) {
+            return;
+        }
+        if !self.save.journal.read_letters.iter().any(|id| id == letter_id) {
+            self.save.journal.read_letters.push(letter_id.to_string());
+            self.dirty_save = true;
+        }
+        self.journal_letter_modal = Some(letter_id.to_string());
+    }
+
+    pub fn close_story_letter(&mut self) {
+        self.journal_letter_modal = None;
+    }
+
+    pub fn claim_story_chapter(&mut self, chapter_id: &str) -> bool {
+        let Some(ch) = journal::find_chapter(chapter_id) else {
+            return false;
+        };
+        if !journal::is_chapter_ready_to_claim(self, ch) {
+            return false;
+        }
+        self.save.journal.claimed_chapters.push(ch.id.to_string());
+        self.save.coins = self.save.coins.saturating_add(ch.reward_coins);
+        if ch.reward_bait_qty > 0 {
+            *self
+                .save
+                .bait_counts
+                .entry(ch.reward_bait_id.to_string())
+                .or_insert(0) += ch.reward_bait_qty;
+        }
+        if let Some((mat_id, qty)) = ch.reward_material {
+            self.add_material(mat_id, qty);
+        }
+        if let Some(gear_id) = ch.reward_gear_id {
+            if !self.save.unlocked_gear.iter().any(|x| x == gear_id) {
+                self.save.unlocked_gear.push(gear_id.to_string());
+            }
+            self.equip_gear_internal(gear_id);
+        }
+        if let Some(next_biome) = ch.unlocks_biome {
+            let bid = next_biome.id().to_string();
+            if !self.save.unlocked_biomes.contains(&bid) {
+                self.save.unlocked_biomes.push(bid);
+            }
+            // Advance selected chapter tab cleanly to the next chapter
+            self.journal_selected_chapter = (ch.chapter_num as usize).min(journal::STORY_CHAPTERS.len() - 1);
+        }
+        // Automatically open the newly unlocked Grandpa Letter as the warm reward moment!
+        self.open_story_letter(ch.reward_letter_id);
+        self.external_sparkle_timer = 2.6;
+        self.push_sfx(SfxEvent::FocusComplete);
+        let msg = match (self.locale, ch.unlocks_biome) {
+            (Locale::En, Some(nb)) => format!(
+                "Chapter {} complete! Unlocked {}!",
+                ch.chapter_num,
+                nb.def().name(Locale::En)
+            ),
+            (Locale::Id, Some(nb)) => format!(
+                "Bab {} selesai! {} terbuka!",
+                ch.chapter_num,
+                nb.def().name(Locale::Id)
+            ),
+            (Locale::En, None) => "Finale Complete! Keeper of Codock Island!".to_string(),
+            (Locale::Id, None) => "Cerita Tamat! Penjaga Pulau Codock!".to_string(),
+        };
+        self.set_toast(msg);
+        self.dirty_save = true;
+        true
+    }
+
+    pub fn is_bundle_unlocked(&self, bundle: &journal::CozyBundleDef) -> bool {
+        self.is_biome_unlocked(bundle.biome)
+    }
+
+    pub fn is_bundle_slot_donated(&self, bundle_id: &str, slot_idx: usize) -> bool {
+        let key = format!("{}:{}", bundle_id, slot_idx);
+        self.save
+            .journal
+            .donated_bundle_slots
+            .iter()
+            .any(|k| k == &key)
+    }
+
+    pub fn bundle_donated_count(&self, bundle_id: &str) -> usize {
+        (0..4)
+            .filter(|&i| self.is_bundle_slot_donated(bundle_id, i))
+            .count()
+    }
+
+    pub fn is_bundle_claimed(&self, bundle_id: &str) -> bool {
+        self.save
+            .journal
+            .claimed_bundles
+            .iter()
+            .any(|id| id == bundle_id)
+    }
+
+    /// Returns `(unlocked_available, locked_available, ready_to_donate)` for a bundle slot.
+    pub fn bundle_slot_availability(&self, slot: &journal::BundleSlotDef) -> (u32, u32, bool) {
+        match slot.kind {
+            journal::BundleItemKind::Fish { item_id } => {
+                let mut unlocked = 0u32;
+                let mut locked = 0u32;
+                for b in &self.save.basket {
+                    if b.item_id == item_id {
+                        if b.locked {
+                            locked += 1;
+                        } else {
+                            unlocked += 1;
+                        }
+                    }
+                }
+                (unlocked, locked, unlocked >= 1)
+            }
+            journal::BundleItemKind::Material { mat_id, qty } => {
+                let have = self.material_count(mat_id);
+                (have, 0, have >= qty)
+            }
+        }
+    }
+
+    /// Manual item donation from the player's Bag into a Cozy Bundle slot (consumes the item).
+    /// Prefers the lowest star-grade & lightest unlocked fish first; never consumes locked trophies!
+    pub fn donate_bundle_slot(&mut self, bundle_id: &str, slot_idx: usize) -> bool {
+        let Some(bundle) = journal::find_bundle(bundle_id) else {
+            return false;
+        };
+        if !self.is_bundle_unlocked(bundle) || slot_idx >= bundle.slots.len() {
+            return false;
+        }
+        if self.is_bundle_slot_donated(bundle_id, slot_idx) {
+            return false;
+        }
+        let slot = bundle.slots[slot_idx];
+        match slot.kind {
+            journal::BundleItemKind::Fish { item_id } => {
+                let best_idx = self
+                    .save
+                    .basket
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| b.item_id == item_id && !b.locked)
+                    .min_by_key(|(_, b)| (b.effective_grade(), b.weight_g))
+                    .map(|(i, _)| i);
+                let Some(remove_idx) = best_idx else {
+                    let has_locked = self
+                        .save
+                        .basket
+                        .iter()
+                        .any(|b| b.item_id == item_id && b.locked);
+                    if has_locked {
+                        self.set_toast(match self.locale {
+                            Locale::En => "Fish is LOCKED! Unlock in BAG first.",
+                            Locale::Id => "Ikan DIKUNCI! Buka kunci di TAS dulu.",
+                        });
+                    }
+                    return false;
+                };
+                self.save.basket.remove(remove_idx);
+                if self.selected_basket_idx >= self.save.basket.len() && !self.save.basket.is_empty()
+                {
+                    self.selected_basket_idx = self.save.basket.len() - 1;
+                }
+            }
+            journal::BundleItemKind::Material { mat_id, qty } => {
+                if self.material_count(mat_id) < qty {
+                    return false;
+                }
+                if let Some(entry) = self.save.materials.get_mut(mat_id) {
+                    *entry = entry.saturating_sub(qty);
+                    if *entry == 0 {
+                        self.save.materials.remove(mat_id);
+                    }
+                }
+            }
+        }
+
+        self.save
+            .journal
+            .donated_bundle_slots
+            .push(bundle.slot_key(slot_idx));
+        self.push_sfx(SfxEvent::CoinClink);
+
+        // Auto-claim Bundle reward as soon as all 4 slots are donated!
+        if self.bundle_donated_count(bundle.id) >= 4 && !self.is_bundle_claimed(bundle.id) {
+            self.save.journal.claimed_bundles.push(bundle.id.to_string());
+            self.save.coins = self.save.coins.saturating_add(bundle.reward_coins);
+            *self
+                .save
+                .bait_counts
+                .entry(bundle.reward_bait_id.to_string())
+                .or_insert(0) += bundle.reward_bait_qty;
+            if !self.save.unlocked_gear.iter().any(|x| x == bundle.reward_gear_id) {
+                self.save
+                    .unlocked_gear
+                    .push(bundle.reward_gear_id.to_string());
+            }
+            self.equip_gear_internal(bundle.reward_gear_id);
+            self.external_sparkle_timer = 2.4;
+            self.push_sfx(SfxEvent::FocusComplete);
+
+            // Check Grand 4-Bundle Perfection reward!
+            if self.save.journal.claimed_bundles.len() >= journal::COZY_BUNDLES.len()
+                && !self.save.journal.grand_bundle_claimed
+            {
+                self.save.journal.grand_bundle_claimed = true;
+                if !self
+                    .save
+                    .unlocked_gear
+                    .iter()
+                    .any(|x| x == journal::GRAND_BUNDLE_REWARD_GEAR)
+                {
+                    self.save
+                        .unlocked_gear
+                        .push(journal::GRAND_BUNDLE_REWARD_GEAR.to_string());
+                }
+                self.equip_gear_internal(journal::GRAND_BUNDLE_REWARD_GEAR);
+                self.set_toast(match self.locale {
+                    Locale::En => "ALL 4 BUNDLES DONE! Grandpa's Coat unlocked!",
+                    Locale::Id => "4 BUNDLE SELESAI! Mantel Warisan Kakek terbuka!",
+                });
+            } else {
+                self.set_toast(match self.locale {
+                    Locale::En => format!("Bundle Complete! {}", bundle.reward_label(Locale::En)),
+                    Locale::Id => format!("Bundle Selesai! {}", bundle.reward_label(Locale::Id)),
+                });
+            }
+        } else {
+            self.set_toast(match self.locale {
+                Locale::En => format!("Donated to {}!", bundle.name(Locale::En)),
+                Locale::Id => format!("Diserahkan ke {}!", bundle.name(Locale::Id)),
+            });
+        }
+        self.dirty_save = true;
+        true
+    }
+
+    /// Subtle Stardew-style hint for `BAG -> FISH`: true when an unlocked incomplete Bundle
+    /// wants this fish species (player still decides manually whether to lock, donate, or sell!).
+    pub fn is_item_needed_by_bundle(&self, item_id: &str) -> bool {
+        self.find_bundle_slot_for_fish(item_id).is_some()
+    }
+
+    /// Returns `(bundle_idx, slot_idx)` for the first unlocked incomplete Bundle slot wanting `item_id`.
+    pub fn find_bundle_slot_for_fish(&self, item_id: &str) -> Option<(usize, usize)> {
+        for (bi, b) in journal::COZY_BUNDLES.iter().enumerate() {
+            if !self.is_bundle_unlocked(b) {
+                continue;
+            }
+            for (si, s) in b.slots.iter().enumerate() {
+                if !self.is_bundle_slot_donated(b.id, si)
+                    && matches!(s.kind, journal::BundleItemKind::Fish { item_id: req } if req == item_id)
+                {
+                    return Some((bi, si));
+                }
+            }
+        }
+        None
+    }
+
+    pub fn bundles_has_donatable(&self) -> bool {
+        journal::COZY_BUNDLES.iter().any(|b| {
+            self.is_bundle_unlocked(b)
+                && b.slots.iter().enumerate().any(|(i, s)| {
+                    !self.is_bundle_slot_donated(b.id, i) && self.bundle_slot_availability(s).2
+                })
+        })
+    }
+
+    pub fn journal_has_notification(&self) -> bool {
+        let unread = journal::STORY_LETTERS
+            .iter()
+            .any(|l| journal::is_letter_unread(&self.save, l));
+        let claimable = journal::STORY_CHAPTERS
+            .iter()
+            .any(|c| journal::is_chapter_ready_to_claim(self, c));
+        unread || claimable
+    }
+
+    pub fn world_has_notification(&self) -> bool {
+        self.journal_has_notification() || self.bundles_has_donatable()
     }
 
     pub fn discovered_fish_in_biome(&self, biome: BiomeId) -> usize {
@@ -2527,6 +2964,7 @@ impl GameState {
             .count()
     }
 
+    #[allow(dead_code)]
     pub fn discovered_fish_species_count(&self) -> usize {
         self.cfg
             .items
@@ -2543,6 +2981,7 @@ impl GameState {
             .count()
     }
 
+    #[allow(dead_code)]
     pub fn total_fish_species_count(&self) -> usize {
         self.cfg.items.iter().filter(|it| it.is_fish).count()
     }
@@ -2588,6 +3027,17 @@ impl GameState {
 
     pub fn handle_catch(&mut self, outcome: CatchOutcome) {
         let is_rare = matches!(outcome.rarity.as_str(), "Rare" | "Mythic");
+        if outcome.grade >= 2 {
+            self.save.journal.trophy_catches_total =
+                self.save.journal.trophy_catches_total.saturating_add(1);
+        }
+        if is_rare {
+            self.save.journal.rare_or_mythic_catches_total = self
+                .save
+                .journal
+                .rare_or_mythic_catches_total
+                .saturating_add(1);
+        }
         self.push_sfx(SfxEvent::Catch {
             stars: outcome.grade,
             is_rare,

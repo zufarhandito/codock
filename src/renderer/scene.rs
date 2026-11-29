@@ -2128,7 +2128,7 @@ pub fn draw_equipped_bobber(
     tod: TimeOfDay,
 ) {
     match equipped_bobber {
-        "bobber_duck" | "bobber_lotus" => {
+        "bobber_duck" | "bobber_lotus" | "bobber_lily" | "bobber_shell" => {
             let sheet = assets.get(equipped_bobber);
             fb.blit_sprite(
                 sheet,
@@ -2192,7 +2192,14 @@ pub fn draw_equipped_dock_decor(
         _ => 1.35 * wind,
     };
     let frame = ((t * speed) as usize) % sheet.frames.max(1);
-    fb.blit_sprite(sheet, frame, dx, dy, Some(tod));
+    let tint = if equipped_decor == "decor_maple_lamp"
+        && matches!(tod, TimeOfDay::Evening | TimeOfDay::Night)
+    {
+        None
+    } else {
+        Some(tod)
+    };
+    fb.blit_sprite(sheet, frame, dx, dy, tint);
 }
 
 #[inline]

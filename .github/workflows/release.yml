@@ -1,0 +1,76 @@
+name: Release Codock (Windows x64)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC & Windows SDK (for rc.exe icon embedding)
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run full automated unit test suite
+        run: cargo test
+
+      - name: Build optimized release binary (with embedded Si Kodock .ico)
+        run: cargo build --release
+
+      - name: Package portable Windows x64 ZIP & SHA256SUMS
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $tag = "${{ github.ref_name }}"
+          }
+          $ver = $tag.TrimStart('v', 'V')
+          ./scripts/package_release.ps1 -Version $ver
+
+      - name: Extract release notes for this tag from CHANGELOG.md
+        id: notes
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart('v', 'V')
+          $body = "Cozy Codock release $tag — portable Windows x64 build with verified SHA-256 auto-update support."
+          if (Test-Path "CHANGELOG.md") {
+            $raw = Get-Content "CHANGELOG.md" -Raw
+            $pattern = "(?ms)^## \[$([regex]::Escape($ver))\].*?(?=^## \[|\z)"
+            if ($raw -match $pattern) {
+              $body = $Matches[0].Trim()
+            }
+          }
+          Set-Content -Path "dist/RELEASE_NOTES.md" -Value $body -Encoding UTF8
+          Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.notes.outputs.tag }}
+          name: "Codock ${{ steps.notes.outputs.tag }}"
+          body_path: dist/RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          files: |
+            dist/Codock-*-windows-x64.zip
+            dist/SHA256SUMS.txt

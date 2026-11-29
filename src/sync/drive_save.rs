@@ -69,12 +69,18 @@ pub fn decide_cloud_merge(local: &SaveData, cloud: &SaveData) -> CloudMergeDecis
 
 /// Backup existing local `save_data.json` as `save_data.backup.json` before replacing with cloud save.
 pub fn apply_cloud_save_with_backup(save_path: &Path, cloud: &SaveData) -> Result<(), String> {
+    let mut merged = cloud.clone();
     if save_path.exists() {
         let backup_path = save_path.with_file_name("save_data.backup.json");
         std::fs::copy(save_path, &backup_path)
             .map_err(|e| format!("Failed to create save_data.backup.json: {e}"))?;
+        if let Ok(raw) = std::fs::read_to_string(save_path) {
+            if let Ok(local_save) = serde_json::from_str::<SaveData>(&raw) {
+                crate::core::journal::merge_monotonic_journal(&mut merged, &local_save);
+            }
+        }
     }
-    storage::write_save_atomic(save_path, cloud)
+    storage::write_save_atomic(save_path, &merged)
 }
 
 #[derive(Debug, Deserialize)]
