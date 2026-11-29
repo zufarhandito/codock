@@ -116,6 +116,9 @@ pub enum UiAction {
     QuickHook,
     ManualCast,
     ClickFrog,
+    PetMapleDeer,
+    PetMapleFox,
+    CycleStatsWeek(i32),
     CycleLogPage(i32),
     SelectWorldBiome(BiomeId),
     CloseWorldSpotCard,
@@ -911,12 +914,17 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
                 &badge,
                 palette::INK_PLUM,
             );
-            render_focus_stats_subview(fb, state, s);
+            render_focus_stats_subview(fb, state, s, hits);
         }
     }
 }
 
-fn render_focus_stats_subview(fb: &mut Framebuffer, state: &GameState, s: &'static i18n::Strings) {
+fn render_focus_stats_subview(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    hits: &mut Vec<HitRect>,
+) {
     let bars = state.weekly_focus_bars();
     let week_total: u32 = bars.iter().map(|(_, m, _)| *m).sum();
     let streak = state.current_focus_streak();
@@ -997,10 +1005,66 @@ fn render_focus_stats_subview(fb: &mut Framebuffer, state: &GameState, s: &'stat
         ((max_m + 29) / 30) * 30
     };
 
-    font::draw_text_clipped(fb, 128, 65, 158, s.weekly_chart_title, palette::CEDAR_BASE);
-    let ceil_lbl = format!("{}m", ceil_m);
+    // Interactive week-paging header: [<] [LAST 7D / Nov 15-21] [>] ... [60m]
+    let can_prev = state.stats_week_offset < 12;
+    let can_next = state.stats_week_offset > 0;
+    draw_button(
+        fb,
+        126,
+        64,
+        12,
+        11,
+        "<",
+        if can_prev {
+            palette::PARCHMENT_MID
+        } else {
+            palette::CREAM_PAPER
+        },
+        if can_prev {
+            palette::INK_PLUM
+        } else {
+            palette::MUTED_STONE
+        },
+        hits,
+        UiAction::CycleStatsWeek(-1),
+    );
+    let range_lbl = state.weekly_focus_range_label();
+    let rlw = font::measure_text(&range_lbl);
+    font::draw_text_clipped(
+        fb,
+        140 + ((76 - rlw) / 2).max(0),
+        66,
+        76,
+        &range_lbl,
+        if state.stats_week_offset == 0 {
+            palette::BARK_DARK
+        } else {
+            palette::DENIM_COZY
+        },
+    );
+    draw_button(
+        fb,
+        218,
+        64,
+        12,
+        11,
+        ">",
+        if can_next {
+            palette::PARCHMENT_MID
+        } else {
+            palette::CREAM_PAPER
+        },
+        if can_next {
+            palette::INK_PLUM
+        } else {
+            palette::MUTED_STONE
+        },
+        hits,
+        UiAction::CycleStatsWeek(1),
+    );
+    let ceil_lbl = format!("max {}m", ceil_m);
     let clw = font::measure_text(&ceil_lbl);
-    font::draw_text(fb, 344 - clw, 65, &ceil_lbl, palette::MUTED_STONE);
+    font::draw_text(fb, 344 - clw, 66, &ceil_lbl, palette::MUTED_STONE);
 
     // Chart plot area (y=77..125 -> 48px bar height, baseline at y=126)
     let plot_top = 82;
@@ -4653,6 +4717,15 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         }
         UiAction::ClickFrog => {
             state.click_frog();
+        }
+        UiAction::PetMapleDeer => {
+            state.pet_maple_deer();
+        }
+        UiAction::PetMapleFox => {
+            state.pet_maple_fox();
+        }
+        UiAction::CycleStatsWeek(delta) => {
+            state.cycle_stats_week(delta);
         }
         UiAction::CycleLogPage(delta) => {
             state.cycle_log_page(delta);

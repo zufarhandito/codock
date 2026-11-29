@@ -340,6 +340,8 @@ pub struct SettingsData {
     pub dock_edge: DockEdge,
     #[serde(default = "default_dock_ratio_permille")]
     pub dock_ratio_permille: u16,
+    #[serde(default)]
+    pub dock_monitor_origin: Option<[i32; 2]>,
     #[serde(default = "default_true")]
     pub notch_auto_hide: bool,
     #[serde(default = "default_true")]
@@ -387,6 +389,7 @@ impl Default for SettingsData {
             break_minutes: 5,
             dock_edge: DockEdge::Bottom,
             dock_ratio_permille: default_dock_ratio_permille(),
+            dock_monitor_origin: None,
             notch_auto_hide: true,
             google_calendar_enabled: true,
             google_tasks_enabled: true,
@@ -843,6 +846,11 @@ pub struct GameState {
     pub task_scroll: usize,
     pub agenda_scroll: usize,
     pub log_page: usize,
+    pub stats_week_offset: u32,
+    pub maple_deer_react_timer: f64,
+    pub maple_deer_cooldown: f64,
+    pub maple_fox_react_timer: f64,
+    pub maple_fox_cooldown: f64,
     pub world_selected_biome: BiomeId,
     pub world_map_card_open: bool,
     pub world_map_pan_x: f32,
@@ -1050,6 +1058,11 @@ impl GameState {
             task_scroll: 0,
             agenda_scroll: 0,
             log_page: 0,
+            stats_week_offset: 0,
+            maple_deer_react_timer: 0.0,
+            maple_deer_cooldown: 0.0,
+            maple_fox_react_timer: 0.0,
+            maple_fox_cooldown: 0.0,
             world_selected_biome: active_biome,
             world_map_card_open: false,
             world_map_pan_x: 0.0,
@@ -1117,9 +1130,22 @@ impl GameState {
         )
     }
 
+    #[allow(dead_code)]
     pub fn set_dock_edge(&mut self, edge: DockEdge, ratio: f32) {
         self.save.settings.dock_edge = edge;
         self.save.settings.set_dock_ratio(ratio);
+        self.dirty_save = true;
+    }
+
+    pub fn set_dock_edge_on_monitor(
+        &mut self,
+        edge: DockEdge,
+        ratio: f32,
+        monitor_origin: Option<[i32; 2]>,
+    ) {
+        self.save.settings.dock_edge = edge;
+        self.save.settings.set_dock_ratio(ratio);
+        self.save.settings.dock_monitor_origin = monitor_origin;
         self.dirty_save = true;
     }
 
@@ -1303,24 +1329,36 @@ impl GameState {
         streak
     }
 
-    /// Returns the last 7 calendar days ending at `self.today_date` as `(day_short_label, minutes, is_today)`.
-    pub fn weekly_focus_bars(&self) -> Vec<(&'static str, u32, bool)> {
+    /// Returns recorded focus minutes for `YYYY-MM-DD`, gracefully falling back to
+    /// `focus_stamps * 25` for pre-Feature-18 days.
+    pub fn focus_minutes_for_day(&self, date_key: &str) -> u32 {
+        self.save
+            .daily_focus_minutes
+            .get(date_key)
+            .copied()
+            .unwrap_or_else(|| self.save.focus_stamps.get(date_key).copied().unwrap_or(0) * 25)
+    }
+
+    /// Navigate the `FOCUS -> STATS` weekly chart (`delta < 0` goes back in history,
+    /// `delta > 0` returns toward the current week, up to 12 weeks / ~90 days).
+    pub fn cycle_stats_week(&mut self, delta: i32) {
+        let cur = self.stats_week_offset as i32;
+        let next = (cur - delta).clamp(0, 12);
+        self.stats_week_offset = next as u32;
+    }
+
+    /// Returns a 7-day window ending `week_offset * 7` days before `self.today_date`
+    /// as `(day_short_label, minutes, is_today)`.
+    pub fn weekly_focus_bars_for_offset(&self, week_offset: u32) -> Vec<(&'static str, u32, bool)> {
         use chrono::Datelike;
         let today = chrono::NaiveDate::parse_from_str(&self.today_date, "%Y-%m-%d")
             .unwrap_or_else(|_| chrono::Local::now().date_naive());
+        let anchor = today - chrono::Duration::days((week_offset.min(12) as i64) * 7);
         let mut out = Vec::with_capacity(7);
         for offset in (0..=6).rev() {
-            let d = today - chrono::Duration::days(offset);
+            let d = anchor - chrono::Duration::days(offset);
             let key = d.format("%Y-%m-%d").to_string();
-            let mins = self
-                .save
-                .daily_focus_minutes
-                .get(&key)
-                .copied()
-                .unwrap_or_else(|| {
-                    // Graceful fallback for pre-Feature-18 days that only recorded `focus_stamps`
-                    self.save.focus_stamps.get(&key).copied().unwrap_or(0) * 25
-                });
+            let mins = self.focus_minutes_for_day(&key);
             let wd = match (d.weekday(), self.locale) {
                 (chrono::Weekday::Mon, Locale::En) => "Mo",
                 (chrono::Weekday::Tue, Locale::En) => "Tu",
@@ -1337,9 +1375,77 @@ impl GameState {
                 (chrono::Weekday::Sat, Locale::Id) => "Sb",
                 (chrono::Weekday::Sun, Locale::Id) => "Mg",
             };
-            out.push((wd, mins, offset == 0));
+            out.push((wd, mins, d == today));
         }
         out
+    }
+
+    /// Returns the currently viewed 7-day window in `FOCUS -> STATS`.
+    pub fn weekly_focus_bars(&self) -> Vec<(&'static str, u32, bool)> {
+        self.weekly_focus_bars_for_offset(self.stats_week_offset)
+    }
+
+    /// Compact ASCII date-range label for the currently viewed week in `FOCUS -> STATS`.
+    pub fn weekly_focus_range_label(&self) -> String {
+        use chrono::Datelike;
+        if self.stats_week_offset == 0 {
+            return match self.locale {
+                Locale::En => "LAST 7D".to_string(),
+                Locale::Id => "7 HARI".to_string(),
+            };
+        }
+        let today = chrono::NaiveDate::parse_from_str(&self.today_date, "%Y-%m-%d")
+            .unwrap_or_else(|_| chrono::Local::now().date_naive());
+        let end_d = today - chrono::Duration::days((self.stats_week_offset.min(12) as i64) * 7);
+        let start_d = end_d - chrono::Duration::days(6);
+        let mon = |m: u32| -> &'static str {
+            match m {
+                1 => "Jan",
+                2 => "Feb",
+                3 => "Mar",
+                4 => "Apr",
+                5 => "May",
+                6 => "Jun",
+                7 => "Jul",
+                8 => "Aug",
+                9 => "Sep",
+                10 => "Oct",
+                11 => "Nov",
+                _ => "Dec",
+            }
+        };
+        if start_d.month() == end_d.month() {
+            format!("{} {}-{}", mon(start_d.month()), start_d.day(), end_d.day())
+        } else {
+            format!(
+                "{} {}-{} {}",
+                mon(start_d.month()),
+                start_d.day(),
+                mon(end_d.month()),
+                end_d.day()
+            )
+        }
+    }
+
+    /// Returns `(total_minutes, active_days, total_stamps)` for a given calendar month.
+    pub fn monthly_focus_summary(&self, year: i32, month: u32) -> (u32, u32, u32) {
+        let mut total_mins = 0u32;
+        let mut active_days = 0u32;
+        let mut total_stamps = 0u32;
+        for day in 1..=31u32 {
+            let Some(d) = NaiveDate::from_ymd_opt(year, month, day) else {
+                break;
+            };
+            let key = d.format("%Y-%m-%d").to_string();
+            let mins = self.focus_minutes_for_day(&key);
+            let st = self.save.focus_stamps.get(&key).copied().unwrap_or(0);
+            if mins > 0 {
+                total_mins = total_mins.saturating_add(mins);
+                active_days += 1;
+            }
+            total_stamps = total_stamps.saturating_add(st);
+        }
+        (total_mins, active_days, total_stamps)
     }
 
     /// Collect a cozy treasure discovered by Si Kodock on the Bottom Taskbar Promenade!
@@ -1839,6 +1945,77 @@ impl GameState {
         self.set_toast(format!("Si Kodock! +15% Luck({}x) +5C", bless_catches));
         self.dirty_save = true;
         true
+    }
+
+    /// Click the roaming Spotted Autumn Stag Deer in Maple Vale for a cozy heart/sparkle reaction
+    /// and a gentle zero-stress flavor bonus (`+3C` when off cooldown).
+    pub fn pet_maple_deer(&mut self) -> bool {
+        if self.meeting_stealth_active || self.active_biome() != BiomeId::MapleVale {
+            return false;
+        }
+        self.maple_deer_react_timer = 2.2;
+        self.push_sfx(SfxEvent::CoinClink);
+        if self.maple_deer_cooldown <= 0.0 {
+            self.maple_deer_cooldown = if self.timer.fast_demo { 6.0 } else { 45.0 };
+            self.save.coins = self.save.coins.saturating_add(3);
+            self.external_sparkle_timer = self.external_sparkle_timer.max(1.4);
+            let msg = match self.locale {
+                Locale::En => "Autumn Stag nods warmly! +3C",
+                Locale::Id => "Rusa Maple menyapa hangat! +3C",
+            };
+            self.set_toast(msg);
+            self.dirty_save = true;
+            true
+        } else {
+            let msg = match self.locale {
+                Locale::En => "Autumn Stag looks peaceful!",
+                Locale::Id => "Rusa Maple tampak tenang!",
+            };
+            self.set_toast(msg);
+            false
+        }
+    }
+
+    /// Click the roaming Red Fox in Maple Vale for a playful hop, heart/sparkle reaction,
+    /// and a gentle zero-stress flavor bonus (`+3C` + 35% chance for a cozy foraging material!).
+    pub fn pet_maple_fox(&mut self) -> bool {
+        if self.meeting_stealth_active || self.active_biome() != BiomeId::MapleVale {
+            return false;
+        }
+        self.maple_fox_react_timer = 2.2;
+        self.push_sfx(SfxEvent::CoinClink);
+        if self.maple_fox_cooldown <= 0.0 {
+            self.maple_fox_cooldown = if self.timer.fast_demo { 6.0 } else { 45.0 };
+            self.save.coins = self.save.coins.saturating_add(3);
+            self.external_sparkle_timer = self.external_sparkle_timer.max(1.4);
+            let bonus_mat = if self.rng.f64() < 0.35 {
+                let mat_id = if self.rng.bool() {
+                    "mat_driftwood"
+                } else {
+                    "mat_river_moss"
+                };
+                self.add_material(mat_id, 1);
+                crafting::find_material(mat_id).map(|m| m.name(self.locale))
+            } else {
+                None
+            };
+            let msg = match (self.locale, bonus_mat) {
+                (Locale::En, Some(m)) => format!("Red Fox shares +1 {} +3C!", m),
+                (Locale::Id, Some(m)) => format!("Rubah Merah bawa +1 {} +3C!", m),
+                (Locale::En, None) => "Red Fox wags happily! +3C".to_string(),
+                (Locale::Id, None) => "Rubah Merah melompat senang! +3C".to_string(),
+            };
+            self.set_toast(msg);
+            self.dirty_save = true;
+            true
+        } else {
+            let msg = match self.locale {
+                Locale::En => "Red Fox trots happily!",
+                Locale::Id => "Rubah Merah tampak ceria!",
+            };
+            self.set_toast(msg);
+            false
+        }
     }
 
     pub fn item_display_name<'a>(&'a self, item_id: &'a str) -> &'a str {
@@ -2628,6 +2805,18 @@ impl GameState {
         }
         if self.biome_transition_timer > 0.0 {
             self.biome_transition_timer = (self.biome_transition_timer - dt).max(0.0);
+        }
+        if self.maple_deer_react_timer > 0.0 {
+            self.maple_deer_react_timer = (self.maple_deer_react_timer - dt).max(0.0);
+        }
+        if self.maple_deer_cooldown > 0.0 {
+            self.maple_deer_cooldown = (self.maple_deer_cooldown - dt).max(0.0);
+        }
+        if self.maple_fox_react_timer > 0.0 {
+            self.maple_fox_react_timer = (self.maple_fox_react_timer - dt).max(0.0);
+        }
+        if self.maple_fox_cooldown > 0.0 {
+            self.maple_fox_cooldown = (self.maple_fox_cooldown - dt).max(0.0);
         }
 
         // Smooth camera pan easing for the Global Archipelago World Map

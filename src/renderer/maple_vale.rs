@@ -206,6 +206,52 @@ fn draw_line_clipped(
     }
 }
 
+/// Crisp 5x5 pixel heart + twinkling sparkles floating upward when the user pets
+/// the Maple Vale Stag Deer or Red Fox (strictly hard binary alpha, clipped to `[min_y, max_y)`).
+fn draw_wildlife_heart_burst(
+    fb: &mut Framebuffer,
+    cx: i32,
+    base_y_pos: i32,
+    react_timer: f64,
+    min_y: i32,
+    max_y: i32,
+) {
+    let elapsed = (2.2 - react_timer).clamp(0.0, 2.2);
+    let lift = (elapsed * 5.2).round() as i32;
+    let sway = ((elapsed * 5.5).sin() * 1.6).round() as i32;
+    let hx = cx + sway - 2;
+    let hy = base_y_pos - lift;
+
+    const HEART: [&str; 5] = [
+        ".#.#.",
+        "#H#C#",
+        "#CCC#",
+        ".#C#.",
+        "..#..",
+    ];
+    for (dy, row) in HEART.iter().enumerate() {
+        for (dx, ch) in row.chars().enumerate() {
+            let col = match ch {
+                '#' => palette::INK_PLUM,
+                'C' => palette::CORAL_FISH,
+                'H' => palette::HONEY_GLOW,
+                _ => continue,
+            };
+            put_clipped(fb, hx + dx as i32, hy + dy as i32, col, min_y, max_y);
+        }
+    }
+
+    // Two twinkling golden sparkles flanking the rising heart
+    let blink = ((elapsed * 8.0) as usize) % 2 == 0;
+    let sp1 = if blink { palette::CREAM_PAPER } else { palette::HONEY_GLOW };
+    let sp2 = if blink { palette::HONEY_GLOW } else { palette::AMBER_GOLD };
+    put_clipped(fb, hx - 3, hy + 1, sp1, min_y, max_y);
+    put_clipped(fb, hx + 7, hy + 2, sp2, min_y, max_y);
+    if elapsed < 1.5 {
+        put_clipped(fb, hx + 2, hy - 2, sp2, min_y, max_y);
+    }
+}
+
 /// Render the full Maple Vale biome diorama (`180x135` tall in Peek, or cleanly cropped lower
 /// `180x90` lakeside slice in Expanded `360x240` mode).
 #[allow(clippy::too_many_arguments)]
@@ -519,17 +565,35 @@ pub fn render_maple_vale_diorama(
         let drinking = deer_cycle >= 20.2 && deer_cycle <= 23.4;
         (18, false, if drinking { 3 } else { 1 })
     };
+    let deer_hop = if state.maple_deer_react_timer > 1.85 { -2 } else { 0 };
+    let deer_px = ox + deer_x;
+    let deer_py = base_y + 73 + deer_hop;
     blit_clipped(
         fb,
         deer_sheet,
         deer_frame,
-        ox + deer_x,
-        base_y + 73,
+        deer_px,
+        deer_py,
         Some(tod),
         deer_flip,
         min_y,
         max_y,
     );
+    if deer_py + 16 > min_y && deer_py < max_y {
+        let hit_y = deer_py.max(min_y);
+        let hit_h = ((deer_py + 20).min(max_y) - hit_y).max(6);
+        hits.push(HitRect::new(deer_px, hit_y, 20, hit_h, UiAction::PetMapleDeer));
+    }
+    if state.maple_deer_react_timer > 0.0 {
+        draw_wildlife_heart_burst(
+            fb,
+            deer_px + 10,
+            deer_py - 2,
+            state.maple_deer_react_timer,
+            min_y,
+            max_y,
+        );
+    }
 
     // 3b. Cozy Red Fox trotting playfully along the right lakeside lodges & timber pier!
     let fox_sheet = assets.get("wildlife_autumn_fox");
@@ -552,17 +616,41 @@ pub fn render_maple_vale_diorama(
     } else {
         (132, true, 3)
     };
+    let fox_hop = if state.maple_fox_react_timer > 1.85 {
+        -3
+    } else if state.maple_fox_react_timer > 1.55 {
+        -1
+    } else {
+        0
+    };
+    let fox_px = ox + fox_x;
+    let fox_py = base_y + 81 + fox_hop;
     blit_clipped(
         fb,
         fox_sheet,
         fox_frame,
-        ox + fox_x,
-        base_y + 81,
+        fox_px,
+        fox_py,
         Some(tod),
         fox_flip,
         min_y,
         max_y,
     );
+    if fox_py + 12 > min_y && fox_py < max_y {
+        let hit_y = fox_py.max(min_y);
+        let hit_h = ((fox_py + 14).min(max_y) - hit_y).max(6);
+        hits.push(HitRect::new(fox_px, hit_y, 16, hit_h, UiAction::PetMapleFox));
+    }
+    if state.maple_fox_react_timer > 0.0 {
+        draw_wildlife_heart_burst(
+            fb,
+            fox_px + 8,
+            fox_py - 2,
+            state.maple_fox_react_timer,
+            min_y,
+            max_y,
+        );
+    }
 
     // 3c. Gliding Autumn Mallard Duck paddling across the clear right-center mirror lake!
     let duck_sheet = assets.get("wildlife_autumn_duck");

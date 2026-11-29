@@ -3,8 +3,8 @@
 use crate::assets::AssetBank;
 use crate::audio::AudioHandle;
 use crate::core::dock::{
-    bottom_deck_hover_rect, compute_dock_ratio, compute_window_pos_for_edge, detect_drop_edge,
-    DockEdge, SnapSlide, WorkArea,
+    bottom_deck_hover_rect, compute_dock_ratio, compute_window_pos_for_edge,
+    detect_drop_edge_multi, resolve_monitor_by_origin, DockEdge, SnapSlide, WorkArea,
 };
 use crate::core::state::{GameState, UiMode};
 use crate::platform::tray::{
@@ -16,7 +16,6 @@ use crate::renderer::almanac_ui::{
     self, AlmanacAction, AlmanacHitRect, AlmanacModal, AlmanacState, AlmanacView, ALMANAC_H,
     ALMANAC_W,
 };
-use crate::renderer::scene::{MIN_H, MIN_W};
 use crate::renderer::ui::{self, HitRect, UiAction};
 use crate::renderer::Framebuffer;
 use crate::storage;
@@ -24,16 +23,19 @@ use crate::sync::{SyncCommand, SyncHandle};
 use std::path::PathBuf;
 use std::ptr;
 use std::time::Instant;
-use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows_sys::Win32::Foundation::{
+    BOOL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
+};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
-    AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION,
-    DIB_RGB_COLORS, HBITMAP, HDC,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDC,
+    GetMonitorInfoW, MonitorFromWindow, ReleaseDC, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC, HMONITOR,
+    MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_ESCAPE,
-    VK_LEFT, VK_RETURN, VK_RIGHT, VK_TAB,
+    GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK,
+    VK_DOWN, VK_ESCAPE, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
@@ -55,7 +57,7 @@ fn wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-fn work_area_rect() -> RECT {
+fn primary_work_area_rect() -> RECT {
     let mut rc = RECT {
         left: 0,
         top: 0,
@@ -68,14 +70,59 @@ fn work_area_rect() -> RECT {
     rc
 }
 
-fn work_area() -> WorkArea {
-    let rc = work_area_rect();
+fn rect_to_work_area(rc: RECT) -> WorkArea {
     WorkArea {
         left: rc.left,
         top: rc.top,
         right: rc.right,
         bottom: rc.bottom,
     }
+}
+
+fn primary_work_area() -> WorkArea {
+    rect_to_work_area(primary_work_area_rect())
+}
+
+unsafe extern "system" fn enum_monitors_proc(
+    hmon: HMONITOR,
+    _hdc: HDC,
+    _lprc: *mut RECT,
+    lparam: LPARAM,
+) -> BOOL {
+    let out = &mut *(lparam as *mut Vec<WorkArea>);
+    let mut info: MONITORINFO = std::mem::zeroed();
+    info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+    if GetMonitorInfoW(hmon, &mut info) != 0 {
+        out.push(rect_to_work_area(info.rcWork));
+    }
+    1
+}
+
+/// Enumerate work areas of all connected monitors (handles negative virtual-desktop coordinates).
+fn enumerate_monitors() -> Vec<WorkArea> {
+    let mut monitors = Vec::with_capacity(4);
+    unsafe {
+        let ptr = &mut monitors as *mut Vec<WorkArea> as LPARAM;
+        EnumDisplayMonitors(ptr::null_mut(), ptr::null(), Some(enum_monitors_proc), ptr);
+    }
+    if monitors.is_empty() {
+        monitors.push(primary_work_area());
+    }
+    monitors
+}
+
+fn work_area_for_hwnd(hwnd: HWND) -> WorkArea {
+    unsafe {
+        let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if !hmon.is_null() {
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if GetMonitorInfoW(hmon, &mut info) != 0 {
+                return rect_to_work_area(info.rcWork);
+            }
+        }
+    }
+    primary_work_area()
 }
 
 struct DibSurface {
@@ -183,6 +230,7 @@ struct AppRuntime {
     dib: DibSurface,
     hits: Vec<HitRect>,
     almanac: Option<AlmanacWindow>,
+    active_work: WorkArea,
     float_x: i32,
     float_y: i32,
     dragging: bool,
@@ -204,10 +252,18 @@ impl AppRuntime {
     }
 
     fn sync_promenade_width(&mut self) {
-        let work = work_area();
+        if !self.dragging {
+            let monitors = enumerate_monitors();
+            let primary = primary_work_area();
+            self.active_work = resolve_monitor_by_origin(
+                self.state.save.settings.dock_monitor_origin,
+                &monitors,
+                primary,
+            );
+        }
         self.state
             .dock
-            .set_promenade_width_from_work(work.width(), self.state.save.settings.scale);
+            .set_promenade_width_from_work(self.active_work.width(), self.state.save.settings.scale);
     }
 
     fn logical_size(&self) -> (u32, u32) {
@@ -219,7 +275,7 @@ impl AppRuntime {
         let s = self.state.save.settings.scale.clamp(1, 3) as i32;
         let w = (lw as i32) * s;
         let h = (lh as i32) * s;
-        let work = work_area();
+        let work = self.active_work;
 
         if self.dragging {
             return (self.float_x, self.float_y, w, h);
@@ -234,7 +290,7 @@ impl AppRuntime {
             self.state.save.settings.notch_auto_hide,
             self.state.ui_mode,
         ) {
-            // Full-monitor transparent taskbar promenade anchored flush on top of Windows taskbar
+            // Full-monitor transparent taskbar promenade anchored flush on top of this monitor's taskbar
             return (work.left, work.bottom - h, w, h);
         }
         if edge.is_docked() {
@@ -242,8 +298,7 @@ impl AppRuntime {
             let (x, y) = compute_window_pos_for_edge(edge, ratio, w, h, work);
             (x, y, w, h)
         } else {
-            let x = self.float_x.clamp(work.left, (work.right - w).max(work.left));
-            let y = self.float_y.clamp(work.top, (work.bottom - h).max(work.top));
+            let (x, y) = work.clamp_window_pos(self.float_x, self.float_y, w, h);
             (x, y, w, h)
         }
     }
@@ -457,9 +512,12 @@ impl AppRuntime {
     }
 
     fn reset_position(&mut self) {
-        self.state.set_dock_edge(DockEdge::Bottom, 0.90);
+        self.active_work = primary_work_area();
+        self.state
+            .set_dock_edge_on_monitor(DockEdge::Bottom, 0.90, None);
         self.state.dock.snap_slide = None;
         self.state.dock.force_reveal();
+        self.sync_promenade_width();
         let (wx, wy, _, _) = self.window_rect();
         self.float_x = wx;
         self.float_y = wy;
@@ -475,7 +533,7 @@ impl AppRuntime {
                     win.ui_state.open_new_event(&self.state, today, None);
                 } else {
                     win.ui_state.notice =
-                        Some("Connect Google in USER tab to sync events".to_string());
+                        Some("Connect Google in SETUP -> ACCOUNT to sync events".to_string());
                 }
             }
             let hwnd = win.hwnd;
@@ -494,15 +552,16 @@ impl AppRuntime {
             if self.state.sync_ui.is_connected() {
                 ui_state.open_new_event(&self.state, today, None);
             } else {
-                ui_state.notice = Some("Connect Google in USER tab to sync events".to_string());
+                ui_state.notice =
+                    Some("Connect Google in SETUP -> ACCOUNT to sync events".to_string());
             }
         }
 
         let ww = (ALMANAC_W * ui_state.scale) as i32;
         let wh = (ALMANAC_H * ui_state.scale) as i32;
-        let rc = work_area_rect();
-        let pos_x = rc.left + ((rc.right - rc.left) - ww) / 2;
-        let pos_y = rc.top + ((rc.bottom - rc.top) - wh) / 2;
+        let rc = self.active_work;
+        let pos_x = rc.left + (rc.width() - ww) / 2;
+        let pos_y = rc.top + (rc.height() - wh) / 2;
 
         let class_name = wide_null(ALMANAC_CLASS_NAME);
         let title = wide_null("Codock - Angler's Almanac");
@@ -677,9 +736,10 @@ impl AppRuntime {
             if let Some(win) = &mut self.almanac {
                 let ww = (ALMANAC_W * win.ui_state.scale) as i32;
                 let wh = (ALMANAC_H * win.ui_state.scale) as i32;
-                let rc = work_area_rect();
-                win.pos_x = win.pos_x.clamp(rc.left, (rc.right - ww).max(rc.left));
-                win.pos_y = win.pos_y.clamp(rc.top, (rc.bottom - wh).max(rc.top));
+                let rc = work_area_for_hwnd(win.hwnd);
+                let (cx, cy) = rc.clamp_window_pos(win.pos_x, win.pos_y, ww, wh);
+                win.pos_x = cx;
+                win.pos_y = cy;
             }
         }
 
@@ -738,11 +798,14 @@ impl AppRuntime {
         if self.state.ui_mode == UiMode::Minimized && self.state.dock.reveal < 0.8 {
             // Dragging directly from collapsed Notch/Tab -> pop full diorama centered under cursor
             let s = self.state.save.settings.scale.clamp(1, 3) as i32;
-            let fw = (MIN_W as i32) * s;
-            let fh = (MIN_H as i32) * s;
-            let work = work_area();
-            self.float_x = (pt.x - fw / 2).clamp(work.left, (work.right - fw).max(work.left));
-            self.float_y = (pt.y - fh / 2).clamp(work.top, (work.bottom - fh).max(work.top));
+            let (pw, ph) = self.state.active_biome().peek_dimensions();
+            let fw = (pw as i32) * s;
+            let fh = (ph as i32) * s;
+            let (cx, cy) = self
+                .active_work
+                .clamp_window_pos(pt.x - fw / 2, pt.y - fh / 2, fw, fh);
+            self.float_x = cx;
+            self.float_y = cy;
         } else {
             self.float_x = wx;
             self.float_y = wy;
@@ -786,6 +849,38 @@ unsafe extern "system" fn almanac_wnd_proc(
             app.handle_almanac_click(x, y);
             0
         }
+        WM_LBUTTONDBLCLK => {
+            let (x, y) = lparam_xy(lparam);
+            let dbl_date = app.almanac.as_ref().and_then(|win| {
+                if win.ui_state.modal.is_some() {
+                    return None;
+                }
+                let s = win.ui_state.scale.clamp(1, 2) as i32;
+                let lx = x / s;
+                let ly = y / s;
+                win.hits.iter().rev().find(|hr| hr.contains(lx, ly)).and_then(|hr| {
+                    if let AlmanacAction::SelectDate(d) = hr.action {
+                        Some(d)
+                    } else {
+                        None
+                    }
+                })
+            });
+            if let Some(d) = dbl_date {
+                if let Some(win) = &mut app.almanac {
+                    let outcome = almanac_ui::apply_almanac_action(
+                        &mut app.state,
+                        &mut win.ui_state,
+                        AlmanacAction::NewEventOn(d, None),
+                    );
+                    for cmd in outcome.commands {
+                        app.sync.send(cmd);
+                    }
+                }
+                app.render_and_present_almanac();
+            }
+            0
+        }
         WM_MOUSEMOVE => {
             let dragging = app.almanac.as_ref().map(|w| w.dragging).unwrap_or(false);
             if dragging {
@@ -812,19 +907,16 @@ unsafe extern "system" fn almanac_wnd_proc(
             let delta = ((wparam >> 16) as i16) as i32;
             if delta != 0 {
                 let step = if delta > 0 { -1 } else { 1 };
-                let is_week_no_modal = app
-                    .almanac
-                    .as_ref()
-                    .map(|w| w.ui_state.modal.is_none() && w.ui_state.view == AlmanacView::Week)
-                    .unwrap_or(false);
-                if is_week_no_modal {
-                    if let Some(win) = &mut app.almanac {
-                        let _ = almanac_ui::apply_almanac_action(
-                            &mut app.state,
-                            &mut win.ui_state,
-                            AlmanacAction::ScrollWeekHours(step),
-                        );
-                    }
+                let (sx, sy) = lparam_xy(lparam);
+                let changed = if let Some(win) = &mut app.almanac {
+                    let s = win.ui_state.scale.clamp(1, 2) as i32;
+                    let lx = (sx - win.pos_x) / s;
+                    let ly = (sy - win.pos_y) / s;
+                    almanac_ui::handle_almanac_wheel(&mut app.state, &mut win.ui_state, lx, ly, step)
+                } else {
+                    false
+                };
+                if changed {
                     app.render_and_present_almanac();
                 }
             }
@@ -832,13 +924,33 @@ unsafe extern "system" fn almanac_wnd_proc(
         }
         WM_CHAR => {
             if let Some(ch) = char::from_u32(wparam as u32) {
-                let changed = app
+                let has_modal = app
                     .almanac
-                    .as_mut()
-                    .map(|w| almanac_ui::handle_almanac_char(&mut w.ui_state, ch))
+                    .as_ref()
+                    .map(|w| w.ui_state.modal.is_some())
                     .unwrap_or(false);
-                if changed {
-                    app.render_and_present_almanac();
+                if has_modal {
+                    let changed = app
+                        .almanac
+                        .as_mut()
+                        .map(|w| almanac_ui::handle_almanac_char(&mut w.ui_state, ch))
+                        .unwrap_or(false);
+                    if changed {
+                        app.render_and_present_almanac();
+                    }
+                } else if let Some(win) = &mut app.almanac {
+                    if let Some(outcome) =
+                        almanac_ui::handle_almanac_shortcut(&mut app.state, &mut win.ui_state, ch)
+                    {
+                        for cmd in outcome.commands {
+                            app.sync.send(cmd);
+                        }
+                        app.render_and_present_almanac();
+                        if outcome.redraw_main_widget {
+                            app.render_and_present();
+                            app.flush_save(false);
+                        }
+                    }
                 }
             }
             0
@@ -855,10 +967,17 @@ unsafe extern "system" fn almanac_wnd_proc(
                     app.render_and_present_almanac();
                 }
             } else if vk == VK_TAB {
+                let shift = (GetKeyState(VK_SHIFT as i32) as u16 & 0x8000) != 0;
                 let changed = app
                     .almanac
                     .as_mut()
-                    .map(|w| almanac_ui::handle_almanac_tab(&mut w.ui_state))
+                    .map(|w| {
+                        if shift {
+                            almanac_ui::handle_almanac_shift_tab(&mut w.ui_state)
+                        } else {
+                            almanac_ui::handle_almanac_tab(&mut w.ui_state)
+                        }
+                    })
                     .unwrap_or(false);
                 if changed {
                     app.render_and_present_almanac();
@@ -918,19 +1037,43 @@ unsafe extern "system" fn almanac_wnd_proc(
                         app.close_almanac();
                     }
                 }
-            } else if vk == VK_LEFT || vk == VK_RIGHT {
+            } else if vk == VK_LEFT || vk == VK_RIGHT || vk == VK_PRIOR || vk == VK_NEXT {
                 let no_modal = app
                     .almanac
                     .as_ref()
                     .map(|w| w.ui_state.modal.is_none())
                     .unwrap_or(false);
                 if no_modal {
-                    let delta = if vk == VK_LEFT { -1 } else { 1 };
+                    let delta = if vk == VK_LEFT || vk == VK_PRIOR { -1 } else { 1 };
                     if let Some(win) = &mut app.almanac {
                         let _ = almanac_ui::apply_almanac_action(
                             &mut app.state,
                             &mut win.ui_state,
                             AlmanacAction::StepPeriod(delta),
+                        );
+                    }
+                    app.render_and_present_almanac();
+                }
+            } else if vk == VK_UP || vk == VK_DOWN {
+                let view_no_modal = app.almanac.as_ref().and_then(|w| {
+                    if w.ui_state.modal.is_none() {
+                        Some(w.ui_state.view)
+                    } else {
+                        None
+                    }
+                });
+                if let Some(view) = view_no_modal {
+                    let action = match (view, vk == VK_UP) {
+                        (AlmanacView::Month, true) => AlmanacAction::MoveSelectedDay(-7),
+                        (AlmanacView::Month, false) => AlmanacAction::MoveSelectedDay(7),
+                        (AlmanacView::Week, true) => AlmanacAction::ScrollWeekHours(-1),
+                        (AlmanacView::Week, false) => AlmanacAction::ScrollWeekHours(1),
+                    };
+                    if let Some(win) = &mut app.almanac {
+                        let _ = almanac_ui::apply_almanac_action(
+                            &mut app.state,
+                            &mut win.ui_state,
+                            action,
                         );
                     }
                     app.render_and_present_almanac();
@@ -989,7 +1132,18 @@ unsafe extern "system" fn wnd_proc(
                 app.float_x = app.drag_start_pos.0 + (pt.x - app.drag_start_cursor.x);
                 app.float_y = app.drag_start_pos.1 + (pt.y - app.drag_start_cursor.y);
                 let (_, _, ww, wh) = app.window_rect();
-                let preview = detect_drop_edge(app.float_x, app.float_y, ww, wh, work_area());
+                let monitors = enumerate_monitors();
+                let (target_work, preview) = detect_drop_edge_multi(
+                    app.float_x,
+                    app.float_y,
+                    ww,
+                    wh,
+                    pt.x,
+                    pt.y,
+                    &monitors,
+                    app.active_work,
+                );
+                app.active_work = target_work;
                 app.state.dock.drag_preview_edge = Some(preview);
                 app.render_and_present();
                 return 0;
@@ -1040,8 +1194,20 @@ unsafe extern "system" fn wnd_proc(
         WM_LBUTTONUP => {
             if app.dragging {
                 let (_, _, ww, wh) = app.window_rect();
-                let work = work_area();
-                let edge = detect_drop_edge(app.float_x, app.float_y, ww, wh, work);
+                let mut pt = POINT { x: 0, y: 0 };
+                GetCursorPos(&mut pt);
+                let monitors = enumerate_monitors();
+                let (work, edge) = detect_drop_edge_multi(
+                    app.float_x,
+                    app.float_y,
+                    ww,
+                    wh,
+                    pt.x,
+                    pt.y,
+                    &monitors,
+                    app.active_work,
+                );
+                app.active_work = work;
 
                 app.dragging = false;
                 app.state.dock.dragging = false;
@@ -1050,7 +1216,9 @@ unsafe extern "system" fn wnd_proc(
 
                 if edge.is_docked() {
                     let ratio = compute_dock_ratio(edge, app.float_x, app.float_y, ww, wh, work);
-                    app.state.set_dock_edge(edge, ratio);
+                    app.state
+                        .set_dock_edge_on_monitor(edge, ratio, Some(work.origin()));
+                    app.sync_promenade_width();
                     // Compute final revealed window size & snapped position for smooth SnapSlide!
                     let (lw, lh) = app.logical_size();
                     let s = app.state.save.settings.scale.clamp(1, 3) as i32;
@@ -1064,13 +1232,11 @@ unsafe extern "system" fn wnd_proc(
                     app.float_x = tx;
                     app.float_y = ty;
                 } else {
-                    app.state.set_dock_edge(DockEdge::Floating, 0.90);
-                    app.float_x = app
-                        .float_x
-                        .clamp(work.left, (work.right - ww).max(work.left));
-                    app.float_y = app
-                        .float_y
-                        .clamp(work.top, (work.bottom - wh).max(work.top));
+                    app.state
+                        .set_dock_edge_on_monitor(DockEdge::Floating, 0.90, Some(work.origin()));
+                    let (cx, cy) = work.clamp_window_pos(app.float_x, app.float_y, ww, wh);
+                    app.float_x = cx;
+                    app.float_y = cy;
                     app.state.dock.snap_slide = None;
                 }
 
@@ -1234,7 +1400,7 @@ pub fn run_windows_app(
         let almanac_class_name = wide_null(ALMANAC_CLASS_NAME);
         let almanac_wc = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
-            style: CS_HREDRAW | CS_VREDRAW,
+            style: CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
             lpfnWndProc: Some(almanac_wnd_proc),
             cbClsExtra: 0,
             cbWndExtra: 0,
@@ -1259,7 +1425,13 @@ pub fn run_windows_app(
             };
 
         let title = wide_null("Codock");
-        let work = work_area();
+        let monitors = enumerate_monitors();
+        let primary = primary_work_area();
+        let work = resolve_monitor_by_origin(
+            state.save.settings.dock_monitor_origin,
+            &monitors,
+            primary,
+        );
         state
             .dock
             .set_promenade_width_from_work(work.width(), state.save.settings.scale);
@@ -1308,6 +1480,7 @@ pub fn run_windows_app(
             dib: DibSurface::new(),
             hits: Vec::with_capacity(64),
             almanac: None,
+            active_work: work,
             float_x: init_x,
             float_y: init_y,
             dragging: false,

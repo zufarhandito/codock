@@ -108,6 +108,122 @@ impl WorkArea {
     pub fn height(self) -> i32 {
         (self.bottom - self.top).max(1)
     }
+
+    pub fn origin(self) -> [i32; 2] {
+        [self.left, self.top]
+    }
+
+    pub fn contains_point(self, px: i32, py: i32) -> bool {
+        px >= self.left && px < self.right && py >= self.top && py < self.bottom
+    }
+
+    /// Squared Euclidean distance from `(px, py)` to the nearest point inside this work area
+    /// (`0` if the point is inside). Used for multi-monitor nearest fallback (e.g. cursor on taskbar).
+    pub fn distance_sq_to_point(self, px: i32, py: i32) -> i64 {
+        let dx = if px < self.left {
+            (self.left - px) as i64
+        } else if px >= self.right {
+            (px - (self.right - 1)) as i64
+        } else {
+            0
+        };
+        let dy = if py < self.top {
+            (self.top - py) as i64
+        } else if py >= self.bottom {
+            (py - (self.bottom - 1)) as i64
+        } else {
+            0
+        };
+        dx * dx + dy * dy
+    }
+
+    pub fn clamp_window_pos(self, wx: i32, wy: i32, ww: i32, wh: i32) -> (i32, i32) {
+        let x = wx.clamp(self.left, (self.right - ww).max(self.left));
+        let y = wy.clamp(self.top, (self.bottom - wh).max(self.top));
+        (x, y)
+    }
+}
+
+/// Select the monitor containing `(px, py)`, or the nearest monitor if the point lies slightly
+/// outside all work areas (for example, over a taskbar or display border).
+pub fn select_monitor_for_point(px: i32, py: i32, monitors: &[WorkArea]) -> Option<WorkArea> {
+    if monitors.is_empty() {
+        return None;
+    }
+    if let Some(&m) = monitors.iter().find(|m| m.contains_point(px, py)) {
+        return Some(m);
+    }
+    monitors
+        .iter()
+        .copied()
+        .min_by_key(|m| m.distance_sq_to_point(px, py))
+}
+
+/// Select the monitor with the largest overlap area with the window rectangle, falling back to
+/// the monitor nearest the window center if completely outside.
+#[allow(dead_code)]
+pub fn select_monitor_for_rect(
+    wx: i32,
+    wy: i32,
+    ww: i32,
+    wh: i32,
+    monitors: &[WorkArea],
+) -> Option<WorkArea> {
+    if monitors.is_empty() {
+        return None;
+    }
+    let rx2 = wx + ww;
+    let ry2 = wy + wh;
+    let mut best: Option<(i64, WorkArea)> = None;
+    for &m in monitors {
+        let ox = (rx2.min(m.right) - wx.max(m.left)).max(0) as i64;
+        let oy = (ry2.min(m.bottom) - wy.max(m.top)).max(0) as i64;
+        let area = ox * oy;
+        if area > 0 && best.map(|(ba, _)| area > ba).unwrap_or(true) {
+            best = Some((area, m));
+        }
+    }
+    best.map(|(_, m)| m)
+        .or_else(|| select_monitor_for_point(wx + ww / 2, wy + wh / 2, monitors))
+}
+
+/// Resolve a persisted `dock_monitor_origin` (`[left, top]`) against the live monitor list.
+/// Gracefully falls back to `primary` if an external display was disconnected.
+pub fn resolve_monitor_by_origin(
+    saved_origin: Option<[i32; 2]>,
+    monitors: &[WorkArea],
+    primary: WorkArea,
+) -> WorkArea {
+    let Some([ox, oy]) = saved_origin else {
+        return primary;
+    };
+    if let Some(&exact) = monitors.iter().find(|m| m.left == ox && m.top == oy) {
+        return exact;
+    }
+    // Tolerate slight taskbar/DPI work-area shifts on the same physical monitor
+    if let Some(&containing) = monitors.iter().find(|m| m.contains_point(ox + 16, oy + 16)) {
+        return containing;
+    }
+    primary
+}
+
+/// Multi-monitor magnetic edge detection: identifies the monitor under the cursor (or dragged
+/// window) and evaluates magnetic snapping against that monitor's work area.
+pub fn detect_drop_edge_multi(
+    wx: i32,
+    wy: i32,
+    ww: i32,
+    wh: i32,
+    cursor_x: i32,
+    cursor_y: i32,
+    monitors: &[WorkArea],
+    fallback: WorkArea,
+) -> (WorkArea, DockEdge) {
+    let target = select_monitor_for_point(cursor_x, cursor_y, monitors)
+        .or_else(|| select_monitor_for_rect(wx, wy, ww, wh, monitors))
+        .unwrap_or(fallback);
+    let edge = detect_drop_edge(wx, wy, ww, wh, target);
+    (target, edge)
 }
 
 #[derive(Debug, Clone)]

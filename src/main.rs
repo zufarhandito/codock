@@ -1052,6 +1052,71 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
     blit_fb(&mut msheet, &tmp_fb, 10, 98);
     save_fb_png_2x(&msheet, &preview_dir.join("rust_maple_vale_notch_2x.png"));
+
+    // 16. Feature 20–23 Previews: Maple Vale Petted Wildlife Hearts, Almanac Monthly Focus Heatmap & Recurring Scope Modal
+    state.save.active_biome = core::biome::BiomeId::MapleVale.id().to_string();
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.save.settings.dock_edge = core::dock::DockEdge::Floating;
+    state.save.settings.notch_auto_hide = false;
+    state.ui_mode = UiMode::Minimized;
+    state.hovered = false;
+    state.anim_time = 4.2;
+    state.maple_deer_react_timer = 1.95;
+    state.maple_fox_react_timer = 1.85;
+    ui::render_app(&mut mv_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&mv_fb, &preview_dir.join("rust_maple_vale_wildlife_pet_2x.png"));
+    state.maple_deer_react_timer = 0.0;
+    state.maple_fox_react_timer = 0.0;
+
+    // Angler's Almanac Monthly Focus Heatmap + Recurring Scope Modal Previews
+    let today_d = chrono::Local::now().date_naive();
+    for (days_ago, mins, stamps) in [
+        (0, 75u32, 3u32),
+        (1, 135, 5),
+        (2, 40, 2),
+        (3, 18, 1),
+        (5, 95, 3),
+        (7, 50, 2),
+        (9, 125, 4),
+        (12, 25, 1),
+    ] {
+        let dk = (today_d - chrono::Duration::days(days_ago))
+            .format("%Y-%m-%d")
+            .to_string();
+        state.save.daily_focus_minutes.insert(dk.clone(), mins);
+        state.save.focus_stamps.insert(dk, stamps);
+    }
+    let mut alm_fb = Framebuffer::new(renderer::almanac_ui::ALMANAC_W, renderer::almanac_ui::ALMANAC_H);
+    let mut alm_hits = Vec::new();
+    let mut alm_state = renderer::almanac_ui::AlmanacState::new(2);
+    alm_state.heatmap_mode = true;
+    renderer::almanac_ui::render_almanac(&mut alm_fb, assets, state, &alm_state, &mut alm_hits);
+    save_fb_png_2x(&alm_fb, &preview_dir.join("rust_almanac_heatmap_2x.png"));
+
+    alm_state.heatmap_mode = false;
+    alm_state.modal = Some(renderer::almanac_ui::AlmanacModal::RecurringConfirm {
+        draft: renderer::almanac_ui::EventEditorDraft {
+            is_new: false,
+            local_id: "rec_demo".to_string(),
+            google_event_id: Some("g_rec_1".to_string()),
+            recurring_event_id: Some("g_series_1".to_string()),
+            etag: None,
+            hangout_link: None,
+            calendar_id: "primary".to_string(),
+            read_only: false,
+            title: "Daily Standup".to_string(),
+            date_str: today_d.format("%Y-%m-%d").to_string(),
+            all_day: false,
+            start_time: "09:30".to_string(),
+            end_time: "10:00".to_string(),
+            description: String::new(),
+            focused_field: renderer::almanac_ui::EditorField::Title,
+        },
+        is_delete: false,
+    });
+    renderer::almanac_ui::render_almanac(&mut alm_fb, assets, state, &alm_state, &mut alm_hits);
+    save_fb_png_2x(&alm_fb, &preview_dir.join("rust_almanac_recurring_2x.png"));
 }
 
 #[cfg(test)]
@@ -3562,5 +3627,344 @@ mod tests {
         }
         let peak = pcm.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
         assert!(peak > 150, "Maple Vale procedural soundscape must produce audible stereo audio");
+    }
+
+    #[test]
+    fn test_feature20_multi_monitor_edge_snapping_and_unplug_fallback() {
+        use crate::core::dock::{
+            compute_dock_ratio, compute_window_pos_for_edge, detect_drop_edge_multi,
+            resolve_monitor_by_origin, select_monitor_for_point, DockEdge, WorkArea,
+            TOP_RIGHT_SAFE_MARGIN_PX,
+        };
+
+        // Virtual desktop: Left vertical/1080p monitor (negative X), Primary 1080p, Right 2560p ultrawide
+        let left_mon = WorkArea {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1040,
+        };
+        let primary = WorkArea {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1040,
+        };
+        let right_ultra = WorkArea {
+            left: 1920,
+            top: 0,
+            right: 4480,
+            bottom: 1400,
+        };
+        let monitors = [left_mon, primary, right_ultra];
+
+        // 1. Snapping on negative-X left monitor (Top-Right must respect left_mon's own right edge!)
+        let (work, edge) =
+            detect_drop_edge_multi(-420, 12, 360, 180, -240, 30, &monitors, primary);
+        assert_eq!(work, left_mon);
+        assert_eq!(edge, DockEdge::Top);
+        let ratio = compute_dock_ratio(edge, -420, 12, 360, 180, work);
+        let (sx, sy) = compute_window_pos_for_edge(edge, ratio, 360, 180, work);
+        assert_eq!(sy, left_mon.top);
+        assert!(
+            sx + 360 <= left_mon.right - TOP_RIGHT_SAFE_MARGIN_PX,
+            "Top-Right safety margin must apply on secondary negative-X monitor"
+        );
+
+        // 2. Dragging across shared seam into right ultrawide monitor snaps to right_ultra Left edge
+        let (work2, edge2) =
+            detect_drop_edge_multi(1860, 420, 360, 180, 1940, 480, &monitors, primary);
+        assert_eq!(work2, right_ultra);
+        assert_eq!(edge2, DockEdge::Left);
+        let (lx, _) = compute_window_pos_for_edge(edge2, 0.5, 360, 180, work2);
+        assert_eq!(lx, 1920);
+
+        // 3. Floating inside right ultrawide stays clamped to right_ultra, NOT primary
+        let (work3, edge3) =
+            detect_drop_edge_multi(2600, 400, 360, 180, 2780, 490, &monitors, primary);
+        assert_eq!(work3, right_ultra);
+        assert_eq!(edge3, DockEdge::Floating);
+        let (cx, cy) = work3.clamp_window_pos(2600, 400, 360, 180);
+        assert_eq!((cx, cy), (2600, 400));
+
+        // 4. Cursor slightly below work area (over taskbar on right_ultra) picks nearest monitor
+        assert_eq!(select_monitor_for_point(3000, 1430, &monitors), Some(right_ultra));
+
+        // 5. Persisting dock_monitor_origin restores cleanly & falls back to primary if unplugged
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        state.set_dock_edge_on_monitor(DockEdge::Bottom, 0.8, Some(right_ultra.origin()));
+        assert_eq!(state.save.settings.dock_monitor_origin, Some([1920, 0]));
+        assert_eq!(
+            resolve_monitor_by_origin(state.save.settings.dock_monitor_origin, &monitors, primary),
+            right_ultra
+        );
+        // Simulate unplugging right ultrawide -> graceful fallback to primary!
+        let remaining = [left_mon, primary];
+        assert_eq!(
+            resolve_monitor_by_origin(state.save.settings.dock_monitor_origin, &remaining, primary),
+            primary
+        );
+        // Bottom Promenade width adapts to ultrawide monitor width
+        state.dock.set_promenade_width_from_work(right_ultra.width(), 2);
+        assert_eq!(state.dock.promenade_logical_w, 1280);
+    }
+
+    #[test]
+    fn test_feature21_almanac_ux_scroll_shortcuts_and_recurring_scope() {
+        use crate::renderer::almanac_ui::{
+            self, AlmanacAction, AlmanacModal, AlmanacState, AlmanacView, EditorField, ALMANAC_H,
+            ALMANAC_W,
+        };
+        use crate::sync::db::CalendarRow;
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        state.sync_ui.account = Some(crate::sync::GoogleAccountView {
+            sub: "u_alm".to_string(),
+            email: "a@b.com".to_string(),
+            display_name: "Angler".to_string(),
+            avatar_rgba_24x24: None,
+            granted_scopes: GrantedScopes::default(),
+            last_sync_at: None,
+        });
+        for i in 0..6 {
+            state.sync_ui.calendars.push(CalendarRow {
+                calendar_id: format!("cal_{i}"),
+                account_sub: "u_alm".to_string(),
+                summary: format!("Cal {i}"),
+                background_color: Some("#73A675".to_string()),
+                is_primary: i == 0,
+                is_visible: true,
+                access_role: "owner".to_string(),
+            });
+        }
+        let today = chrono::Local::now().date_naive();
+        for i in 0..6 {
+            let st = format!("{}T{:02}:00:00+07:00", today.format("%Y-%m-%d"), 8 + i);
+            let en = format!("{}T{:02}:30:00+07:00", today.format("%Y-%m-%d"), 8 + i);
+            state.sync_ui.events.push(CalendarEventRow {
+                local_id: format!("ev_{i}"),
+                google_event_id: Some(format!("gev_{i}")),
+                recurring_event_id: if i == 0 {
+                    Some("rec_series_1".to_string())
+                } else {
+                    None
+                },
+                account_sub: "u_alm".to_string(),
+                calendar_id: "cal_0".to_string(),
+                summary: format!("Standup {i}"),
+                description: None,
+                location: None,
+                start_iso: st,
+                end_iso: en,
+                is_all_day: false,
+                status: "confirmed".to_string(),
+                hangout_link: None,
+                etag: None,
+                updated_at: None,
+                is_dirty: false,
+            });
+        }
+
+        let mut alm = AlmanacState::new(2);
+        let init_month = alm.display_month;
+
+        // 1. Zone-aware wheel scroll: Calendars, Day Inspector, Month Grid & Week Grid
+        assert!(almanac_ui::handle_almanac_wheel(&mut state, &mut alm, 40, 100, 1));
+        assert_eq!(alm.cal_scroll, 1);
+        assert!(almanac_ui::handle_almanac_wheel(&mut state, &mut alm, 40, 200, 1));
+        assert_eq!(alm.day_ev_scroll, 1);
+        assert!(almanac_ui::handle_almanac_wheel(&mut state, &mut alm, 220, 120, 1));
+        assert_ne!(alm.display_month, init_month);
+
+        // 2. Single-key shortcuts (T -> Today, W -> Week, Wheel -> Week Hours, H -> Heatmap, M -> Month, N -> New)
+        assert!(almanac_ui::handle_almanac_shortcut(&mut state, &mut alm, 't').is_some());
+        assert_eq!(alm.selected_date, today);
+        assert!(almanac_ui::handle_almanac_shortcut(&mut state, &mut alm, 'w').is_some());
+        assert_eq!(alm.view, AlmanacView::Week);
+        let h0 = alm.week_start_hour;
+        assert!(almanac_ui::handle_almanac_wheel(&mut state, &mut alm, 220, 120, 1));
+        assert_eq!(alm.week_start_hour, h0 + 1);
+        assert!(almanac_ui::handle_almanac_shortcut(&mut state, &mut alm, 'h').is_some());
+        assert!(alm.heatmap_mode);
+        assert_eq!(alm.view, AlmanacView::Month);
+
+        // 3. Shift+Tab reverse editor cycling
+        assert!(almanac_ui::handle_almanac_shortcut(&mut state, &mut alm, 'n').is_some());
+        assert!(matches!(alm.modal, Some(AlmanacModal::Editor(_))));
+        assert!(almanac_ui::handle_almanac_shift_tab(&mut alm));
+        if let Some(AlmanacModal::Editor(d)) = &alm.modal {
+            assert_eq!(d.focused_field, EditorField::Description);
+        } else {
+            panic!("Expected editor modal");
+        }
+        almanac_ui::apply_almanac_action(&mut state, &mut alm, AlmanacAction::ModalCancel);
+
+        // 4. Recurring single-instance vs series UX & clear scope notice + strict hard binary alpha
+        almanac_ui::apply_almanac_action(&mut state, &mut alm, AlmanacAction::EditEvent("ev_0".to_string()));
+        almanac_ui::apply_almanac_action(&mut state, &mut alm, AlmanacAction::ModalSave);
+        assert!(matches!(alm.modal, Some(AlmanacModal::RecurringConfirm { is_delete: false, .. })));
+
+        let mut fb = Framebuffer::new(ALMANAC_W, ALMANAC_H);
+        let mut hits = Vec::new();
+        almanac_ui::render_almanac(&mut fb, &bank, &state, &alm, &mut hits);
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        let out = almanac_ui::apply_almanac_action(
+            &mut state,
+            &mut alm,
+            AlmanacAction::RecurringConfirm {
+                apply_to_series: false,
+            },
+        );
+        assert!(!out.commands.is_empty());
+        assert!(alm
+            .notice
+            .as_deref()
+            .unwrap_or("")
+            .contains("occurrence only"));
+    }
+
+    #[test]
+    fn test_feature22_focus_history_week_paging_and_almanac_heatmap() {
+        use crate::core::state::{ActiveTab, FocusSubView, UiMode};
+        use crate::renderer::almanac_ui::{self, AlmanacAction, AlmanacState, ALMANAC_H, ALMANAC_W};
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+
+        let today = chrono::NaiveDate::parse_from_str(&state.today_date, "%Y-%m-%d").unwrap();
+        let last_wk_day = (today - chrono::Duration::days(8))
+            .format("%Y-%m-%d")
+            .to_string();
+        state.record_focus_minute_for_day(&state.today_date.clone(), 45);
+        state.record_focus_minute_for_day(&last_wk_day, 130);
+
+        // 1. Weekly Focus Chart Paging in FOCUS -> STATS
+        assert_eq!(state.stats_week_offset, 0);
+        assert_eq!(state.weekly_focus_bars()[6].1, 45);
+        assert_eq!(state.weekly_focus_range_label(), "LAST 7D");
+
+        apply_ui_action(&mut state, UiAction::CycleStatsWeek(-1));
+        assert_eq!(state.stats_week_offset, 1);
+        let prev_bars = state.weekly_focus_bars();
+        assert!(
+            prev_bars.iter().any(|(_, m, _)| *m == 130),
+            "Paging back 1 week must show the 130m day recorded 8 days ago"
+        );
+        assert!(
+            prev_bars.iter().all(|(_, _, is_t)| !*is_t),
+            "Past week bars must not be marked as today"
+        );
+        assert_ne!(state.weekly_focus_range_label(), "LAST 7D");
+
+        // Clamped safely at 0 when stepping forward past current week
+        apply_ui_action(&mut state, UiAction::CycleStatsWeek(5));
+        assert_eq!(state.stats_week_offset, 0);
+
+        let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::FocusTasks;
+        state.focus_sub_view = FocusSubView::Stats;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::CycleStatsWeek(-1)));
+        assert!(hits.iter().any(|h| h.action == UiAction::CycleStatsWeek(1)));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 2. Monthly Focus Summary & Almanac Heatmap Toggle
+        use chrono::Datelike;
+        let (m_mins, m_days, _) = state.monthly_focus_summary(today.year(), today.month());
+        assert!(m_mins >= 45 && m_days >= 1);
+
+        let mut alm = AlmanacState::new(2);
+        almanac_ui::apply_almanac_action(&mut state, &mut alm, AlmanacAction::ToggleHeatmap);
+        assert!(alm.heatmap_mode);
+        let mut afb = Framebuffer::new(ALMANAC_W, ALMANAC_H);
+        let mut ahits = Vec::new();
+        almanac_ui::render_almanac(&mut afb, &bank, &state, &alm, &mut ahits);
+        assert!(ahits.iter().any(|h| h.action == AlmanacAction::ToggleHeatmap));
+        for chunk in afb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+    }
+
+    #[test]
+    fn test_feature23_maple_vale_wildlife_pet_micro_interactions() {
+        use crate::core::biome::BiomeId;
+        use crate::core::dock::DockEdge;
+        use crate::core::state::UiMode;
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+
+        assert!(state.sail_to_biome(BiomeId::MapleVale));
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = DockEdge::Floating;
+        state.save.settings.notch_auto_hide = false;
+        state.anim_time = 4.2;
+
+        // 1. Both Stag Deer & Red Fox expose clickable HitRects in Maple Vale Peek (180x135)
+        let mut mv_fb = Framebuffer::new(180, 135);
+        let mut hits = Vec::new();
+        ui::render_app(&mut mv_fb, &bank, &state, &mut hits);
+        assert!(
+            hits.iter().any(|h| h.action == UiAction::PetMapleDeer),
+            "Stag Deer must be clickable in Maple Vale"
+        );
+        assert!(
+            hits.iter().any(|h| h.action == UiAction::PetMapleFox),
+            "Red Fox must be clickable in Maple Vale"
+        );
+
+        // 2. Petting Stag Deer grants +3C off cooldown & activates heart/sparkle animation
+        let coins0 = state.save.coins;
+        apply_ui_action(&mut state, UiAction::PetMapleDeer);
+        assert_eq!(state.save.coins, coins0 + 3);
+        assert!(state.maple_deer_react_timer > 2.0);
+        assert!(state.maple_deer_cooldown > 0.0);
+        // Petting again during cooldown still plays heart animation without coin farming!
+        apply_ui_action(&mut state, UiAction::PetMapleDeer);
+        assert_eq!(state.save.coins, coins0 + 3);
+        assert!(state.maple_deer_react_timer > 2.0);
+
+        // 3. Petting Red Fox grants +3C off cooldown & activates heart/sparkle hop
+        let coins1 = state.save.coins;
+        apply_ui_action(&mut state, UiAction::PetMapleFox);
+        assert_eq!(state.save.coins, coins1 + 3);
+        assert!(state.maple_fox_react_timer > 2.0);
+
+        // 4. Render with active heart/sparkle bursts in both Peek (180x135) and Expanded (360x240) -> strict binary alpha!
+        ui::render_app(&mut mv_fb, &bank, &state, &mut hits);
+        for chunk in mv_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        state.ui_mode = UiMode::Expanded;
+        let mut exp_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::PetMapleDeer));
+        assert!(hits.iter().any(|h| h.action == UiAction::PetMapleFox));
+        for chunk in exp_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 5. Timers decay cleanly on tick
+        state.tick(0.5);
+        assert!(state.maple_deer_react_timer < 2.0);
+        assert!(state.maple_fox_react_timer < 2.0);
     }
 }

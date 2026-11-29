@@ -19,7 +19,7 @@ pub const ALMANAC_W: u32 = 432;
 pub const ALMANAC_H: u32 = 286;
 
 const WEEK_VISIBLE_HOURS: u32 = 11;
-const WEEK_HOUR_H: i32 = 20;
+const WEEK_HOUR_H: i32 = 19;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlmanacView {
@@ -67,6 +67,7 @@ pub enum AlmanacModal {
 #[derive(Debug, Clone)]
 pub struct AlmanacState {
     pub view: AlmanacView,
+    pub heatmap_mode: bool,
     pub display_year: i32,
     pub display_month: u32,
     pub selected_date: NaiveDate,
@@ -83,6 +84,7 @@ impl AlmanacState {
         let today = Local::now().date_naive();
         Self {
             view: AlmanacView::Month,
+            heatmap_mode: false,
             display_year: today.year(),
             display_month: today.month(),
             selected_date: today,
@@ -234,7 +236,9 @@ impl AlmanacState {
 pub enum AlmanacAction {
     Close,
     SetView(AlmanacView),
+    ToggleHeatmap,
     StepPeriod(i32),
+    MoveSelectedDay(i64),
     JumpToday,
     NewEventOn(NaiveDate, Option<u32>),
     SyncNow,
@@ -629,16 +633,57 @@ pub fn render_almanac(
         AlmanacView::Week => render_week_schedule(fb, state, almanac, hits),
     }
 
-    // Subtle toast/conflict bar at bottom if present
-    if let Some(toast) = almanac
-        .notice
-        .as_deref()
-        .or(state.toast_text.as_deref())
-    {
-        if almanac.modal.is_none() {
+    // Bottom status bar: active toast/notice, OR Focus Heatmap Legend, OR subtle shortcut hints
+    if almanac.modal.is_none() {
+        if let Some(toast) = almanac.notice.as_deref().or(state.toast_text.as_deref()) {
             fb.fill_rect(114, 268, 310, 12, palette::BARK_DARK);
             fb.stroke_rect(114, 268, 310, 12, palette::INK_PLUM);
             font::draw_text_clipped(fb, 118, 271, 302, toast, palette::HONEY_GLOW);
+        } else if almanac.heatmap_mode && almanac.view == AlmanacView::Month {
+            let (m_mins, m_days, _) =
+                state.monthly_focus_summary(almanac.display_year, almanac.display_month);
+            fb.fill_rect(114, 268, 310, 12, palette::PARCHMENT_MID);
+            fb.stroke_rect(114, 268, 310, 12, palette::CEDAR_BASE);
+            font::draw_text(fb, 118, 271, "HEAT:", palette::BARK_DARK);
+            let tiers = [
+                (palette::CREAM_PAPER, "0"),
+                (palette::HONEY_GLOW, "1m"),
+                (palette::SPROUT_TIP, "25m"),
+                (palette::SAGE_LEAF, "1h"),
+                (palette::PINE_BASE, "2h+"),
+            ];
+            let mut lx = 152;
+            for (col, lbl) in tiers {
+                fb.fill_rect(lx, 271, 6, 6, col);
+                fb.stroke_rect(lx, 271, 6, 6, palette::INK_PLUM);
+                font::draw_text(fb, lx + 8, 271, lbl, palette::BARK_DARK);
+                lx += 10 + font::measure_text(lbl) + 4;
+            }
+            let sum_lbl = if m_mins >= 60 {
+                format!("{}h{:02}m ({}d)", m_mins / 60, m_mins % 60, m_days)
+            } else {
+                format!("{}m ({}d)", m_mins, m_days)
+            };
+            let sw = font::measure_text(&sum_lbl);
+            font::draw_text_clipped(
+                fb,
+                (420 - sw).max(lx + 4),
+                271,
+                (420 - lx).max(20),
+                &sum_lbl,
+                palette::PINE_BASE,
+            );
+        } else {
+            fb.fill_rect(114, 268, 310, 12, palette::PARCHMENT_MID);
+            fb.stroke_rect(114, 268, 310, 12, palette::CEDAR_BASE);
+            font::draw_text_clipped(
+                fb,
+                118,
+                271,
+                302,
+                "M:Mon W:Wk H:Heat T:Today N:New | Wheel:Scroll",
+                palette::CEDAR_BASE,
+            );
         }
     }
 
@@ -810,22 +855,32 @@ fn render_sidebar(
         AlmanacAction::StepPeriod(1),
     );
 
-    let month_prefix = format!("{:04}-{:02}-", almanac.display_year, almanac.display_month);
-    let month_stamps: u32 = state
-        .save
-        .focus_stamps
-        .iter()
-        .filter(|(k, _)| k.starts_with(&month_prefix))
-        .map(|(_, v)| *v)
-        .sum();
-    draw_focus_stamp(fb, 11, 47);
-    font::draw_text_clipped(
+    let (month_mins, _month_days, month_stamps) =
+        state.monthly_focus_summary(almanac.display_year, almanac.display_month);
+    draw_focus_stamp(fb, 9, 48);
+    let m_summary = if month_mins >= 60 {
+        format!("{}h{:02}", month_mins / 60, month_mins % 60)
+    } else if month_mins > 0 {
+        format!("{}m", month_mins)
+    } else {
+        format!("{}s", month_stamps)
+    };
+    font::draw_text_clipped(fb, 19, 48, 42, &m_summary, palette::BARK_DARK);
+    draw_btn(
         fb,
-        22,
-        47,
-        82,
-        &format!("Stamps: {}", month_stamps),
-        palette::BARK_DARK,
+        64,
+        45,
+        40,
+        14,
+        "HEAT",
+        if almanac.heatmap_mode {
+            palette::SAGE_LEAF
+        } else {
+            palette::CREAM_PAPER
+        },
+        palette::INK_PLUM,
+        hits,
+        AlmanacAction::ToggleHeatmap,
     );
 
     // -------------------------------------------------------------------------
@@ -958,7 +1013,12 @@ fn render_sidebar(
             fb.fill_rect(9, ry, 96, 19, palette::CREAM_PAPER);
             fb.stroke_rect(9, ry, 96, 19, palette::CEDAR_BASE);
             fb.fill_rect(10, ry + 1, 3, 17, ev.color);
-            font::draw_text_clipped(fb, 16, ry + 2, 86, &ev.time_label, palette::CEDAR_BASE);
+            let time_tag = if ev.row.recurring_event_id.is_some() {
+                format!("{} [R]", ev.time_label)
+            } else {
+                ev.time_label.clone()
+            };
+            font::draw_text_clipped(fb, 16, ry + 2, 86, &time_tag, palette::CEDAR_BASE);
             let title = if state.meeting_stealth_active {
                 "[Event]"
             } else {
@@ -1001,21 +1061,38 @@ fn render_sidebar(
         }
     }
 
-    // Selected Day Focus Stamps badge
+    // Selected Day Focus Minutes & Stamps badge
     let key = almanac.selected_date.format("%Y-%m-%d").to_string();
     let stamps = state.save.focus_stamps.get(&key).copied().unwrap_or(0);
-    if stamps > 0 && day_events.len() <= 4 {
+    let day_mins = state.focus_minutes_for_day(&key);
+    if (stamps > 0 || day_mins > 0) && day_events.len() <= 4 {
         fb.fill_rect(9, 261, 96, 15, palette::HONEY_GLOW);
         fb.stroke_rect(9, 261, 96, 15, palette::OAK_WARM);
         draw_focus_stamp(fb, 12, 265);
-        font::draw_text_clipped(
-            fb,
-            23,
-            265,
-            80,
-            &format!("{} Focus Stamp", stamps),
-            palette::BARK_DARK,
-        );
+        let focus_badge = if day_mins >= 60 {
+            format!("{}h{:02}m ({}*)", day_mins / 60, day_mins % 60, stamps)
+        } else if day_mins > 0 {
+            format!("{}m ({}*)", day_mins, stamps)
+        } else {
+            format!("{} Focus Stamp", stamps)
+        };
+        font::draw_text_clipped(fb, 23, 265, 80, &focus_badge, palette::BARK_DARK);
+    }
+}
+
+fn heatmap_cell_bg(mins: u32, in_month: bool) -> [u8; 4] {
+    match mins {
+        0 => {
+            if in_month {
+                palette::CREAM_PAPER
+            } else {
+                palette::PARCHMENT_MID
+            }
+        }
+        1..=24 => palette::HONEY_GLOW,
+        25..=59 => palette::SPROUT_TIP,
+        60..=119 => palette::SAGE_LEAF,
+        _ => palette::PINE_BASE,
     }
 }
 
@@ -1027,9 +1104,9 @@ fn render_month_grid(
 ) {
     let grid_x = 115;
     let col_w = 44;
-    let row_h = 40;
+    let row_h = 38;
     let header_y = 24;
-    let grid_y = 39;
+    let grid_y = 38;
 
     // Weekday Header Strip (7 x 44 = 308px)
     const DAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -1040,10 +1117,10 @@ fn render_month_grid(
         } else {
             palette::PARCHMENT_MID
         };
-        fb.fill_rect(cx, header_y, col_w, 14, bg);
-        fb.stroke_rect(cx, header_y, col_w, 14, palette::CEDAR_BASE);
+        fb.fill_rect(cx, header_y, col_w, 13, bg);
+        fb.stroke_rect(cx, header_y, col_w, 13, palette::CEDAR_BASE);
         let tw = font::measure_text(lbl);
-        font::draw_text(fb, cx + (col_w - tw) / 2, header_y + 4, lbl, palette::BARK_DARK);
+        font::draw_text(fb, cx + (col_w - tw) / 2, header_y + 3, lbl, palette::BARK_DARK);
     }
 
     let today = Local::now().date_naive();
@@ -1058,8 +1135,13 @@ fn render_month_grid(
         let in_month = date.month() == almanac.display_month;
         let is_today = *date == today;
         let is_selected = *date == almanac.selected_date;
+        let dkey = date.format("%Y-%m-%d").to_string();
+        let day_mins = state.focus_minutes_for_day(&dkey);
+        let stamps = state.save.focus_stamps.get(&dkey).copied().unwrap_or(0);
 
-        let cell_bg = if is_today {
+        let cell_bg = if almanac.heatmap_mode {
+            heatmap_cell_bg(day_mins, in_month)
+        } else if is_today {
             palette::HONEY_GLOW
         } else if in_month {
             palette::CREAM_PAPER
@@ -1084,8 +1166,11 @@ fn render_month_grid(
             AlmanacAction::SelectDate(*date),
         ));
 
+        let dark_heat = almanac.heatmap_mode && day_mins >= 120;
         // Day number
-        let num_col = if is_today {
+        let num_col = if dark_heat {
+            palette::CREAM_PAPER
+        } else if is_today {
             palette::TERRACOTTA
         } else if in_month {
             palette::INK_PLUM
@@ -1095,45 +1180,85 @@ fn render_month_grid(
         font::draw_text(fb, cx + 3, cy + 3, &date.day().to_string(), num_col);
 
         // Codock Focus Stamp badge on top-right of cell
-        let dkey = date.format("%Y-%m-%d").to_string();
-        let stamps = state.save.focus_stamps.get(&dkey).copied().unwrap_or(0);
         if stamps > 0 {
             draw_focus_stamp(fb, cx + col_w - 10, cy + 2);
             if stamps > 1 {
                 let s_txt = format!("{}", stamps.min(9));
-                font::draw_text(fb, cx + col_w - 17, cy + 3, &s_txt, palette::CEDAR_BASE);
+                font::draw_text(
+                    fb,
+                    cx + col_w - 17,
+                    cy + 3,
+                    &s_txt,
+                    if dark_heat {
+                        palette::HONEY_GLOW
+                    } else {
+                        palette::CEDAR_BASE
+                    },
+                );
             }
         }
 
-        // Up to 2 event pills + "+N" overflow indicator
         let evs = events_on_date(state, *date);
-        for (i, ev) in evs.iter().take(2).enumerate() {
-            let py = cy + 13 + (i as i32) * 10;
-            fb.fill_rect(cx + 2, py, col_w - 4, 9, ev.color);
-            fb.stroke_rect(cx + 2, py, col_w - 4, 9, palette::INK_PLUM);
-            let fg = text_color_on_bg(ev.color);
-            let txt = if state.meeting_stealth_active {
-                "Event"
-            } else {
-                &ev.row.summary
-            };
-            font::draw_text_clipped(fb, cx + 4, py + 1, col_w - 8, txt, fg);
-            hits.push(AlmanacHitRect::new(
-                cx + 2,
-                py,
-                col_w - 4,
-                9,
-                AlmanacAction::EditEvent(ev.row.local_id.clone()),
-            ));
-        }
-        if evs.len() > 2 {
-            font::draw_text(
-                fb,
-                cx + 4,
-                cy + 32,
-                &format!("+{} more", evs.len() - 2),
-                palette::BARK_DARK,
-            );
+        if almanac.heatmap_mode {
+            // Heatmap focus-duration readout + subtle bottom event color dots
+            if day_mins > 0 {
+                let mlbl = if day_mins >= 60 {
+                    format!("{}h{:02}", day_mins / 60, day_mins % 60)
+                } else {
+                    format!("{}m", day_mins)
+                };
+                let tw = font::measure_text(&mlbl);
+                let fg = if dark_heat {
+                    palette::HONEY_GLOW
+                } else {
+                    palette::INK_PLUM
+                };
+                font::draw_text_clipped(
+                    fb,
+                    cx + ((col_w - tw) / 2).max(2),
+                    cy + 16,
+                    col_w - 4,
+                    &mlbl,
+                    fg,
+                );
+            }
+            for (i, ev) in evs.iter().take(5).enumerate() {
+                let dx = cx + 4 + (i as i32) * 7;
+                fb.fill_rect(dx, cy + row_h - 7, 5, 4, ev.color);
+                fb.stroke_rect(dx, cy + row_h - 7, 5, 4, palette::INK_PLUM);
+            }
+        } else {
+            // Up to 2 event pills + "+N" overflow indicator
+            for (i, ev) in evs.iter().take(2).enumerate() {
+                let py = cy + 12 + (i as i32) * 10;
+                fb.fill_rect(cx + 2, py, col_w - 4, 9, ev.color);
+                fb.stroke_rect(cx + 2, py, col_w - 4, 9, palette::INK_PLUM);
+                let fg = text_color_on_bg(ev.color);
+                let txt = if state.meeting_stealth_active {
+                    "Event".to_string()
+                } else if ev.row.recurring_event_id.is_some() {
+                    format!("R:{}", ev.row.summary)
+                } else {
+                    ev.row.summary.clone()
+                };
+                font::draw_text_clipped(fb, cx + 4, py + 1, col_w - 8, &txt, fg);
+                hits.push(AlmanacHitRect::new(
+                    cx + 2,
+                    py,
+                    col_w - 4,
+                    9,
+                    AlmanacAction::EditEvent(ev.row.local_id.clone()),
+                ));
+            }
+            if evs.len() > 2 {
+                font::draw_text(
+                    fb,
+                    cx + 4,
+                    cy + 30,
+                    &format!("+{} more", evs.len() - 2),
+                    palette::BARK_DARK,
+                );
+            }
         }
     }
 }
@@ -1295,7 +1420,7 @@ fn render_week_schedule(
         }
     }
 
-    // Outer frame of week grid
+    // Outer frame of week grid + crisp vertical scroll track on right edge
     fb.stroke_rect(
         days_x,
         grid_y,
@@ -1303,6 +1428,12 @@ fn render_week_schedule(
         total_grid_h,
         palette::CEDAR_BASE,
     );
+    let track_x = days_x + 7 * col_w + 1;
+    fb.fill_rect(track_x, grid_y, 3, total_grid_h, palette::PARCHMENT_MID);
+    let thumb_h = ((WEEK_VISIBLE_HOURS as i32 * total_grid_h) / 24).max(18);
+    let max_start = (24 - WEEK_VISIBLE_HOURS).max(1) as i32;
+    let thumb_y = grid_y + ((start_h as i32) * (total_grid_h - thumb_h)) / max_start;
+    fb.fill_rect(track_x, thumb_y, 3, thumb_h, palette::CEDAR_BASE);
 
     // Timed Event Blocks
     let window_start_min = (start_h * 60) as i32;
@@ -1328,11 +1459,13 @@ fn render_week_schedule(
 
             let fg = text_color_on_bg(ev.color);
             let title = if state.meeting_stealth_active {
-                "Event"
+                "Event".to_string()
+            } else if ev.row.recurring_event_id.is_some() {
+                format!("R:{}", ev.row.summary)
             } else {
-                &ev.row.summary
+                ev.row.summary.clone()
             };
-            font::draw_text_clipped(fb, bx + 2, top + 2, bw - 4, title, fg);
+            font::draw_text_clipped(fb, bx + 2, top + 2, bw - 4, &title, fg);
             if h >= 22 {
                 font::draw_text_clipped(fb, bx + 2, top + 11, bw - 4, &ev.time_label, fg);
             }
@@ -1383,8 +1516,8 @@ fn render_modal(
 
     match modal {
         AlmanacModal::Editor(draft) => render_editor_modal(fb, state, almanac, draft, hits),
-        AlmanacModal::RecurringConfirm { is_delete, .. } => {
-            render_recurring_modal(fb, *is_delete, hits);
+        AlmanacModal::RecurringConfirm { draft, is_delete } => {
+            render_recurring_modal(fb, draft, *is_delete, hits);
         }
     }
 }
@@ -1859,18 +1992,24 @@ fn draw_text_input(
 
 fn render_recurring_modal(
     fb: &mut Framebuffer,
+    draft: &EventEditorDraft,
     is_delete: bool,
     hits: &mut Vec<AlmanacHitRect>,
 ) {
-    let mx = 96;
-    let my = 96;
-    let mw = 240;
-    let mh = 92;
+    let mx = 80;
+    let my = 80;
+    let mw = 272;
+    let mh = 124;
 
     fb.fill_rect(mx + 3, my + 3, mw, mh, palette::INK_PLUM);
     fb.fill_rect(mx, my, mw, mh, palette::CREAM_PAPER);
     fb.stroke_rect(mx, my, mw, mh, palette::INK_PLUM);
-    fb.fill_rect(mx + 1, my + 1, mw - 2, 16, palette::DENIM_COZY);
+    let hdr_bg = if is_delete {
+        palette::TERRACOTTA
+    } else {
+        palette::DENIM_COZY
+    };
+    fb.fill_rect(mx + 1, my + 1, mw - 2, 16, hdr_bg);
     fb.fill_rect(mx + 1, my + 17, mw - 2, 1, palette::INK_PLUM);
 
     let hdr = if is_delete {
@@ -1879,20 +2018,25 @@ fn render_recurring_modal(
         "UPDATE RECURRING EVENT"
     };
     font::draw_text(fb, mx + 8, my + 5, hdr, palette::CREAM_PAPER);
-    font::draw_text_clipped(
-        fb,
-        mx + 10,
-        my + 26,
-        mw - 20,
-        "Apply this change to:",
-        palette::INK_PLUM,
-    );
+
+    // Event context badge (title + occurrence date)
+    let ev_info = format!("{} ({})", draft.title.trim(), draft.date_str.trim());
+    fb.fill_rect(mx + 10, my + 23, mw - 20, 14, palette::PARCHMENT_MID);
+    fb.stroke_rect(mx + 10, my + 23, mw - 20, 14, palette::CEDAR_BASE);
+    font::draw_text_clipped(fb, mx + 14, my + 26, mw - 28, &ev_info, palette::BARK_DARK);
+
+    let prompt = if is_delete {
+        "Delete this date only, or whole series?"
+    } else {
+        "Apply edit to this date or whole series?"
+    };
+    font::draw_text_clipped(fb, mx + 10, my + 42, mw - 20, prompt, palette::INK_PLUM);
 
     draw_btn(
         fb,
         mx + 10,
-        my + 44,
-        106,
+        my + 55,
+        122,
         18,
         "THIS EVENT ONLY",
         palette::SAGE_LEAF,
@@ -1904,22 +2048,56 @@ fn render_recurring_modal(
     );
     draw_btn(
         fb,
-        mx + 124,
-        my + 44,
-        106,
+        mx + 140,
+        my + 55,
+        122,
         18,
         "ALL IN SERIES",
-        palette::AMBER_GOLD,
-        palette::INK_PLUM,
+        if is_delete {
+            palette::TERRACOTTA
+        } else {
+            palette::AMBER_GOLD
+        },
+        if is_delete {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
         hits,
         AlmanacAction::RecurringConfirm {
             apply_to_series: true,
         },
     );
+
+    font::draw_text_clipped(
+        fb,
+        mx + 14,
+        my + 77,
+        114,
+        "Single date only",
+        palette::PINE_BASE,
+    );
+    font::draw_text_clipped(
+        fb,
+        mx + 144,
+        my + 77,
+        116,
+        if is_delete {
+            "Removes all repeats!"
+        } else {
+            "Updates all repeats"
+        },
+        if is_delete {
+            palette::TERRACOTTA
+        } else {
+            palette::CEDAR_BASE
+        },
+    );
+
     draw_btn(
         fb,
-        mx + 86,
-        my + 68,
+        mx + 102,
+        my + 98,
         68,
         16,
         "BACK",
@@ -1954,11 +2132,25 @@ pub fn apply_almanac_action(
             almanac.display_year = almanac.selected_date.year();
             almanac.display_month = almanac.selected_date.month();
         }
+        AlmanacAction::ToggleHeatmap => {
+            almanac.heatmap_mode = !almanac.heatmap_mode;
+            if almanac.heatmap_mode {
+                almanac.view = AlmanacView::Month;
+            }
+            almanac.notice = None;
+        }
         AlmanacAction::StepPeriod(delta) => almanac.step_period(delta),
+        AlmanacAction::MoveSelectedDay(days) => {
+            almanac.selected_date += ChronoDuration::days(days);
+            almanac.display_year = almanac.selected_date.year();
+            almanac.display_month = almanac.selected_date.month();
+            almanac.day_ev_scroll = 0;
+        }
         AlmanacAction::JumpToday => almanac.jump_today(),
         AlmanacAction::NewEventOn(date, hour) => {
             if !state.sync_ui.is_connected() {
-                almanac.notice = Some("Connect Google in USER tab to sync events".to_string());
+                almanac.notice =
+                    Some("Connect Google in SETUP -> ACCOUNT to sync events".to_string());
             } else {
                 almanac.open_new_event(state, date, hour);
             }
@@ -2158,6 +2350,11 @@ pub fn apply_almanac_action(
                     local_id: draft.local_id,
                     apply_to_series,
                 });
+                almanac.notice = Some(if apply_to_series {
+                    "Deleted entire recurring series".to_string()
+                } else {
+                    "Deleted this event occurrence only".to_string()
+                });
             } else {
                 let sub = state
                     .sync_ui
@@ -2170,6 +2367,11 @@ pub fn apply_almanac_action(
                         event: ev,
                         is_new: false,
                         apply_to_series,
+                    });
+                    almanac.notice = Some(if apply_to_series {
+                        "Updated entire recurring series".to_string()
+                    } else {
+                        "Updated this event occurrence only".to_string()
                     });
                 }
             }
@@ -2266,4 +2468,79 @@ pub fn handle_almanac_tab(almanac: &mut AlmanacState) -> bool {
         EditorField::Description => EditorField::Title,
     };
     true
+}
+
+pub fn handle_almanac_shift_tab(almanac: &mut AlmanacState) -> bool {
+    let Some(AlmanacModal::Editor(draft)) = &mut almanac.modal else {
+        return false;
+    };
+    if draft.read_only {
+        return false;
+    }
+    draft.focused_field = match draft.focused_field {
+        EditorField::Title => EditorField::Description,
+        EditorField::Description => {
+            if draft.all_day {
+                EditorField::Date
+            } else {
+                EditorField::EndTime
+            }
+        }
+        EditorField::EndTime => EditorField::StartTime,
+        EditorField::StartTime => EditorField::Date,
+        EditorField::Date => EditorField::Title,
+    };
+    true
+}
+
+/// Zone-aware mouse-wheel scroll ergonomics for Angler's Almanac:
+/// - Over Sidebar Calendars (`x=6..108, y=68..154`) -> scrolls calendars list
+/// - Over Sidebar Day Inspector (`x=6..108, y=158..280`) -> scrolls selected day's events
+/// - Over Week Grid (`x>=114`, Week view) -> scrolls hourly timeline
+/// - Over Month Grid (`x>=114`, Month view) -> steps previous / next month
+pub fn handle_almanac_wheel(
+    state: &mut GameState,
+    almanac: &mut AlmanacState,
+    lx: i32,
+    ly: i32,
+    delta_step: i32,
+) -> bool {
+    if almanac.modal.is_some() || delta_step == 0 {
+        return false;
+    }
+    let action = if (6..=108).contains(&lx) && (68..=154).contains(&ly) {
+        AlmanacAction::ScrollCalendars(delta_step)
+    } else if (6..=108).contains(&lx) && (158..=280).contains(&ly) {
+        AlmanacAction::ScrollDayEvents(delta_step)
+    } else if lx >= 114 {
+        match almanac.view {
+            AlmanacView::Week => AlmanacAction::ScrollWeekHours(delta_step),
+            AlmanacView::Month => AlmanacAction::StepPeriod(delta_step),
+        }
+    } else {
+        return false;
+    };
+    let _ = apply_almanac_action(state, almanac, action);
+    true
+}
+
+/// Single-key productivity shortcuts when no modal is open (`M`, `W`, `H`, `T`, `N`, `S`).
+pub fn handle_almanac_shortcut(
+    state: &mut GameState,
+    almanac: &mut AlmanacState,
+    ch: char,
+) -> Option<AlmanacOutcome> {
+    if almanac.modal.is_some() {
+        return None;
+    }
+    let action = match ch.to_ascii_lowercase() {
+        'm' => AlmanacAction::SetView(AlmanacView::Month),
+        'w' => AlmanacAction::SetView(AlmanacView::Week),
+        'h' => AlmanacAction::ToggleHeatmap,
+        't' => AlmanacAction::JumpToday,
+        'n' => AlmanacAction::NewEventOn(almanac.selected_date, None),
+        's' => AlmanacAction::SyncNow,
+        _ => return None,
+    };
+    Some(apply_almanac_action(state, almanac, action))
 }

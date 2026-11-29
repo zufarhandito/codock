@@ -156,6 +156,7 @@ pub struct Strings {
     pub streak_lbl: &'static str,
     pub best_streak_lbl: &'static str,
     pub weekly_total_lbl: &'static str,
+    #[allow(dead_code)]
     pub weekly_chart_title: &'static str,
     pub streak_days_unit: &'static str,
     pub streak_cozy_note: &'static str,
