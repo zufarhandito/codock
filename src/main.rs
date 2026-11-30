@@ -1229,6 +1229,68 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     ui::render_app(&mut world_fb, assets, &j_state, &mut mv_hits);
     save_fb_png_2x(&world_fb, &preview_dir.join("rust_update_ready_2x.png"));
     j_state.update_modal_open = false;
+
+    // ------------------------------------------------------------------
+    // Feature 24 Preview Dumps: Peek 1-Click Quick-Bar, 3 Quick-Popovers & 6-Pillar Audio Tab
+    // ------------------------------------------------------------------
+    let mut f24 = GameState::new(
+        j_state.cfg.clone(),
+        crate::core::state::SaveData::default(),
+        true,
+        Locale::En,
+    );
+    f24.save.coins = 420;
+    f24.save.settings.sound_enabled = true;
+    f24.apply_audio_preset(crate::audio::AudioPreset::RainyLofi);
+    f24.save.tasks.push(crate::core::state::TaskItem {
+        id: "t1".to_string(),
+        title: "Review PR #42 & merge".to_string(),
+        completed: false,
+        rewarded: false,
+    });
+    f24.save.tasks.push(crate::core::state::TaskItem {
+        id: "t2".to_string(),
+        title: "Draft Codock v0.2.0 notes".to_string(),
+        completed: true,
+        rewarded: true,
+    });
+    f24.save.tasks.push(crate::core::state::TaskItem {
+        id: "t3".to_string(),
+        title: "Buy coffee beans".to_string(),
+        completed: false,
+        rewarded: false,
+    });
+    f24.anim_time = 2.4;
+
+    // 1. Peek 1-Click Quick-Bar + Wooden Mini-Radio & BPM Music Notes
+    f24.ui_mode = UiMode::Minimized;
+    f24.save.settings.notch_auto_hide = false;
+    f24.hovered = true;
+    let mut peek_fb = Framebuffer::new(crate::renderer::scene::MIN_W, crate::renderer::scene::MIN_H);
+    ui::render_app(&mut peek_fb, assets, &f24, &mut mv_hits);
+    save_fb_png_2x(&peek_fb, &preview_dir.join("rust_peek_quickbar_2x.png"));
+
+    // 2. Quick Popover: Tasks
+    f24.open_quick_popover(crate::core::state::QuickPopoverKind::Tasks);
+    let mut pop_fb = Framebuffer::new(ui::POPOVER_W, ui::POPOVER_H);
+    ui::render_app(&mut pop_fb, assets, &f24, &mut mv_hits);
+    save_fb_png_2x(&pop_fb, &preview_dir.join("rust_popover_tasks_2x.png"));
+
+    // 3. Quick Popover: Agenda
+    f24.switch_quick_popover(crate::core::state::QuickPopoverKind::Agenda);
+    ui::render_app(&mut pop_fb, assets, &f24, &mut mv_hits);
+    save_fb_png_2x(&pop_fb, &preview_dir.join("rust_popover_agenda_2x.png"));
+
+    // 4. Quick Popover: Audio Cassette Studio
+    f24.switch_quick_popover(crate::core::state::QuickPopoverKind::Audio);
+    ui::render_app(&mut pop_fb, assets, &f24, &mut mv_hits);
+    save_fb_png_2x(&pop_fb, &preview_dir.join("rust_popover_audio_2x.png"));
+
+    // 5. Expanded Full 6-Pillar Audio Studio Tab
+    f24.ui_mode = UiMode::Expanded;
+    f24.active_tab = ActiveTab::Audio;
+    ui::render_app(&mut world_fb, assets, &f24, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_audio_2x.png"));
 }
 
 #[cfg(test)]
@@ -2938,6 +3000,7 @@ mod tests {
             mixer_rain: false,
             mixer_campfire: false,
             mixer_breeze: false,
+            ..AudioSnapshot::default()
         };
         let mut synth = CozySynth::new(snap);
         let mut buf = vec![0i16; 4096 * 2];
@@ -3100,8 +3163,7 @@ mod tests {
 
         let mut exp_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
         state.ui_mode = UiMode::Expanded;
-        state.active_tab = ActiveTab::Setup;
-        state.setup_sub_view = core::state::SetupSubView::General;
+        state.active_tab = ActiveTab::Audio;
         ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
         assert!(hits.iter().any(|h| h.action == UiAction::ToggleSound));
         assert!(hits.iter().any(|h| h.action == UiAction::CycleAmbientVolume));
@@ -3502,7 +3564,7 @@ mod tests {
     fn test_feature18_streak_mixer_frog_behaviors_and_cozy_lighting() {
         use crate::audio::synth::CozySynth;
         use crate::core::dock::{DockEdge, FrogFind, TaskbarFrogPhase};
-        use crate::core::state::{ActiveTab, FocusSubView, SetupSubView, UiMode};
+        use crate::core::state::{ActiveTab, FocusSubView, UiMode};
         use crate::renderer::ui::{apply_ui_action, UiAction};
 
         let root = resolve_resource_root();
@@ -3544,8 +3606,7 @@ mod tests {
         }
 
         // 2. Custom Cozy Soundscape Mixer (RAIN / FIRE / WIND) + Campfire DSP synthesis
-        state.active_tab = ActiveTab::Setup;
-        state.setup_sub_view = SetupSubView::General;
+        state.active_tab = ActiveTab::Audio;
         state.save.settings.weather_mode = "sunny".to_string();
         ui::render_app(&mut fb, &bank, &state, &mut hits);
         assert!(hits.iter().any(|h| h.action == UiAction::ToggleMixerRain));
@@ -4595,11 +4656,13 @@ mod tests {
         assert!(handle_expanded_wheel(&mut state, 1));
         assert_eq!(state.outfit_scroll, 1);
 
-        // 3. Keyboard shortcuts: 1..5 switch tabs, Space toggles focus, M toggles audio, Esc layers cleanly
-        assert!(handle_expanded_shortcut(&mut state, 0x33)); // '3' -> Bag
+        // 3. Keyboard shortcuts: 1..6 switch tabs, Space toggles focus, M toggles audio, Esc layers cleanly
+        assert!(handle_expanded_shortcut(&mut state, 0x34)); // '4' -> Bag
         assert_eq!(state.active_tab, ActiveTab::Bag);
-        assert!(handle_expanded_shortcut(&mut state, 0x32)); // '2' -> World
+        assert!(handle_expanded_shortcut(&mut state, 0x33)); // '3' -> World
         assert_eq!(state.active_tab, ActiveTab::World);
+        assert!(handle_expanded_shortcut(&mut state, 0x32)); // '2' -> Audio
+        assert_eq!(state.active_tab, ActiveTab::Audio);
         let run0 = state.timer.running;
         assert!(handle_expanded_shortcut(&mut state, 0x20)); // Space
         assert_ne!(state.timer.running, run0);
@@ -4733,5 +4796,159 @@ mod tests {
         }
         apply_ui_action(&mut state, UiAction::RestartToApplyUpdate);
         assert!(state.pending_restart_staging.is_some());
+    }
+
+    #[test]
+    fn test_feature24_procedural_music_stations_mixer_presets_and_stealth_zero() {
+        use crate::audio::{AudioPreset, AudioSnapshot, CozySynth, MusicStation};
+        use crate::core::biome::BiomeId;
+
+        let mut buf = vec![0i16; 4096 * 2];
+
+        // 1. Verify all 4 procedural music stations synthesize bounded non-silent stereo PCM
+        for (station, biome) in [
+            (MusicStation::LoFi, BiomeId::CozyRiverbank),
+            (MusicStation::Piano, BiomeId::CozyRiverbank),
+            (MusicStation::Biome, BiomeId::BambooMistGorge),
+            (MusicStation::Biome, BiomeId::CoralCove),
+            (MusicStation::Biome, BiomeId::MapleVale),
+            (MusicStation::EightBit, BiomeId::CozyRiverbank),
+        ] {
+            let snap = AudioSnapshot {
+                enabled: true,
+                muted_by_stealth: false,
+                biome,
+                ambient_volume: 0.0, // Isolate music engine output!
+                sfx_volume: 0.0,
+                music_station: station,
+                music_volume: 0.85,
+                pomodoro_auto_mood: true,
+                is_break: false,
+                ..AudioSnapshot::default()
+            };
+            let mut synth = CozySynth::new(snap);
+            let mut max_peak = 0u16;
+            for _ in 0..8 {
+                synth.render_i16(&mut buf);
+                max_peak = max_peak.max(buf.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0));
+            }
+            assert!(
+                max_peak > 450 && max_peak < 32_767,
+                "Music station {:?} ({:?}) must emit warm non-clipping PCM (peak={max_peak})",
+                station,
+                biome
+            );
+        }
+
+        // 2. Extended 6-layer mixer (Vinyl, Brown Noise, Distant Thunder) + Mood Presets
+        let cfg = GameConfig::embedded_default();
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::En);
+        state.apply_audio_preset(AudioPreset::DeepWork);
+        assert_eq!(state.save.settings.music_station, MusicStation::Piano);
+        assert!(state.save.settings.mixer_brown_noise);
+        assert!(!state.save.settings.mixer_rain);
+
+        state.apply_audio_preset(AudioPreset::RainyLofi);
+        assert_eq!(state.save.settings.music_station, MusicStation::LoFi);
+        assert!(state.save.settings.mixer_rain && state.save.settings.mixer_vinyl);
+
+        let mut snap = state.audio_snapshot();
+        snap.mixer_thunder = true;
+        let mut synth = CozySynth::new(snap);
+        for _ in 0..6 {
+            synth.render_i16(&mut buf);
+        }
+        assert!(!synth.is_effectively_silent());
+
+        // 3. Meeting Stealth smoothly fades everything (Music + 6 Mixer Layers) to 0% CPU silent
+        snap.muted_by_stealth = true;
+        synth.update_snapshot(snap);
+        for _ in 0..36 {
+            synth.render_i16(&mut buf);
+        }
+        assert!(
+            synth.is_effectively_silent(),
+            "Meeting Stealth must fade procedural music + mixer cleanly to silence"
+        );
+    }
+
+    #[test]
+    fn test_feature24_quick_popovers_pin_autoclose_six_pillars_and_hard_alpha() {
+        use crate::audio::MusicStation;
+        use crate::core::state::{ActiveTab, QuickPopoverKind, UiMode};
+        use crate::renderer::ui::{apply_ui_action, handle_expanded_shortcut, UiAction};
+
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+
+        // 1. Backward-compatible v0.1.0 SaveData JSON deserializes cleanly with defaults
+        let old_json = serde_json::to_string(&SaveData::default()).unwrap();
+        let parsed: SaveData = serde_json::from_str(&old_json).unwrap();
+        assert_eq!(parsed.settings.music_station, MusicStation::LoFi);
+        assert_eq!(parsed.settings.music_volume, 70);
+        assert!(parsed.settings.global_hotkeys_enabled);
+        assert!(parsed.settings.pomodoro_auto_mood);
+
+        let mut state = GameState::new(cfg, parsed, true, Locale::En);
+        state.save.settings.sound_enabled = true;
+        state.save.settings.notch_auto_hide = false;
+        state.hovered = true;
+        state.anim_time = 1.5;
+
+        // 2. Peek 1-Click Quick-Bar exposes [Tasks], [Agenda], [Audio] directly from Minimized
+        let mut fb = Framebuffer::new(crate::renderer::scene::MIN_W, crate::renderer::scene::MIN_H);
+        let mut hits = Vec::new();
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::OpenQuickPopover(QuickPopoverKind::Tasks)));
+        assert!(hits.iter().any(|h| h.action == UiAction::OpenQuickPopover(QuickPopoverKind::Agenda)));
+        assert!(hits.iter().any(|h| h.action == UiAction::OpenQuickPopover(QuickPopoverKind::Audio)));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 3. All 3 Quick Popovers render at 264x240 with hard binary alpha & smart auto-close + Pin
+        for kind in [
+            QuickPopoverKind::Tasks,
+            QuickPopoverKind::Agenda,
+            QuickPopoverKind::Audio,
+        ] {
+            apply_ui_action(&mut state, UiAction::SwitchQuickPopover(kind));
+            assert_eq!(state.ui_mode, UiMode::QuickPopover(kind));
+            assert_eq!(state.active_logical_size(), (ui::POPOVER_W, ui::POPOVER_H));
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            assert!(hits.iter().any(|h| h.action == UiAction::TogglePopoverPin));
+            assert!(hits.iter().any(|h| h.action == UiAction::OpenFullFromPopover));
+            assert!(hits.iter().any(|h| h.action == UiAction::CloseQuickPopover));
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+
+        // Unpinned popover auto-closes on external focus loss; pinned popover stays open!
+        assert!(!state.popover_pinned);
+        assert!(state.on_window_focus_lost());
+        assert_eq!(state.ui_mode, UiMode::Minimized);
+
+        state.open_quick_popover(QuickPopoverKind::Audio);
+        state.toggle_popover_pin();
+        assert!(state.popover_pinned);
+        assert!(!state.on_window_focus_lost());
+        assert_eq!(state.ui_mode, UiMode::QuickPopover(QuickPopoverKind::Audio));
+
+        // 4. Open Full Dashboard from Audio Popover -> lands on 6-Pillar ActiveTab::Audio
+        apply_ui_action(&mut state, UiAction::OpenFullFromPopover);
+        assert_eq!(state.ui_mode, UiMode::Expanded);
+        assert_eq!(state.active_tab, ActiveTab::Audio);
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::SetMusicStation(MusicStation::Piano)));
+        assert!(hits.iter().any(|h| h.action == UiAction::ToggleMixerBrownNoise));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // Shortcut '6' switches cleanly to Setup (6-pillar nav!)
+        assert!(handle_expanded_shortcut(&mut state, 0x36));
+        assert_eq!(state.active_tab, ActiveTab::Setup);
     }
 }

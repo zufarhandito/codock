@@ -1,4 +1,5 @@
 use crate::assets::AssetBank;
+use crate::audio::{AudioPreset, MusicStation};
 use crate::core::biome::{self, BiomeId};
 use crate::core::crafting::{self, CraftCategory, CraftOutput, GearCategory};
 use crate::core::economy;
@@ -6,8 +7,8 @@ use crate::core::fishing::FishingPhase;
 use crate::core::i18n;
 use crate::core::journal;
 use crate::core::state::{
-    ActiveTab, BagSubView, DailyOrderKind, FocusSubView, GameState, SessionHaulSummary,
-    SetupSubView, ShopSubView, UiMode, WardrobeTab, WorldSubView,
+    ActiveTab, BagSubView, DailyOrderKind, FocusSubView, GameState, QuickPopoverKind,
+    SessionHaulSummary, SetupSubView, ShopSubView, UiMode, WardrobeTab, WorldSubView,
 };
 use crate::core::timer::TimerMode;
 use crate::core::wardrobe::{self, OutfitFilter, WardrobeSlot};
@@ -23,6 +24,8 @@ use crate::sync::SyncCommand;
 
 pub const EXP_W: u32 = 360;
 pub const EXP_H: u32 = 240;
+pub const POPOVER_W: u32 = 264;
+pub const POPOVER_H: u32 = 240;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncSettingKind {
@@ -144,6 +147,22 @@ pub enum UiAction {
     CheckForUpdates,
     StartUpdateDownload,
     RestartToApplyUpdate,
+    // Feature 24: 1-Click Quick Productivity Popovers & Procedural Cozy Audio Studio
+    OpenQuickPopover(QuickPopoverKind),
+    SwitchQuickPopover(QuickPopoverKind),
+    CloseQuickPopover,
+    TogglePopoverPin,
+    OpenFullFromPopover,
+    SetMusicStation(MusicStation),
+    CycleMusicVolume,
+    ToggleMixerVinyl,
+    ToggleMixerBrownNoise,
+    ToggleMixerThunder,
+    ApplyAudioPreset(AudioPreset),
+    TogglePomodoroAutoMood,
+    ToggleDioramaMusicNotes,
+    ToggleGlobalHotkeys,
+    CycleLanguage,
 }
 
 #[derive(Debug, Clone)]
@@ -175,6 +194,11 @@ pub fn render_app(
     match state.ui_mode {
         UiMode::Minimized => {
             notch_ui::render_minimized_with_dock(fb, assets, state, hits);
+        }
+        UiMode::QuickPopover(kind) => {
+            fb.resize_if_needed(POPOVER_W, POPOVER_H);
+            fb.clear();
+            render_quick_popover(fb, assets, state, kind, hits);
         }
         UiMode::Expanded => {
             fb.resize_if_needed(EXP_W, EXP_H);
@@ -331,8 +355,15 @@ fn render_expanded(
     // Header separator strip
     fb.fill_rect(6, 24, 348, 1, palette::CEDAR_BASE);
 
-    // 5 Pillar Tabs (Stardew-style Active-Expands): inactive = crisp 28px icon-only with corner dot,
-    // active = spacious 74px icon + label! Zero dot-on-letter collisions & generous breathing room.
+    // 6 Pillar Tabs (Stardew-style Active-Expands): inactive = crisp 24px icon-only with corner dot,
+    // active = spacious 68px icon + label! (`5*24 + 68 + 5*2 = 198px`, fits x=8..206 cleanly before coin pill)
+    let audio_dot = if state.is_music_actively_playing() {
+        Some(palette::AMBER_GOLD)
+    } else if state.save.settings.sound_enabled && !state.meeting_stealth_active {
+        Some(palette::SAGE_LEAF)
+    } else {
+        None
+    };
     let world_dot = if state.world_has_notification() {
         Some(palette::AMBER_GOLD)
     } else {
@@ -356,17 +387,18 @@ fn render_expanded(
         None
     };
 
-    let tabs = [
-        (ActiveTab::FocusTasks, 6usize, s.tab_focus, None),
-        (ActiveTab::World, 10usize, s.tab_world, world_dot),
-        (ActiveTab::Bag, 4usize, s.tab_bag, bag_dot),
-        (ActiveTab::Shop, 5usize, s.tab_shop, shop_dot),
-        (ActiveTab::Setup, 7usize, s.tab_setup, setup_dot),
+    let tabs: [(ActiveTab, Option<usize>, &str, Option<[u8; 4]>); 6] = [
+        (ActiveTab::FocusTasks, Some(6), s.tab_focus, None),
+        (ActiveTab::Audio, None, s.tab_audio, audio_dot),
+        (ActiveTab::World, Some(10), s.tab_world, world_dot),
+        (ActiveTab::Bag, Some(4), s.tab_bag, bag_dot),
+        (ActiveTab::Shop, Some(5), s.tab_shop, shop_dot),
+        (ActiveTab::Setup, Some(7), s.tab_setup, setup_dot),
     ];
     let mut tx = 8i32;
-    for (tab, icon_idx, label, dot_col) in tabs {
+    for (tab, icon_opt, label, dot_col) in tabs {
         let active = state.active_tab == tab;
-        let tw = if active { 74 } else { 28 };
+        let tw = if active { 68 } else { 24 };
         let bg = if active {
             palette::OAK_WARM
         } else {
@@ -392,19 +424,26 @@ fn render_expanded(
         );
         if active {
             let lw = font::measure_text(label);
-            let content_w = 12 + 3 + lw;
+            let iw = if icon_opt.is_some() { 12 } else { 7 };
+            let content_w = iw + 3 + lw;
             let sx = tx + ((tw - content_w) / 2).max(4);
-            fb.blit_sprite(icons, icon_idx, sx, 8, None);
-            font::draw_text_clipped(fb, sx + 15, 11, tw - 20, label, fg);
-        } else {
+            if let Some(icon_idx) = icon_opt {
+                fb.blit_sprite(icons, icon_idx, sx, 8, None);
+            } else {
+                icons::draw_mini_icon(fb, MiniIcon::MusicNote, sx, 11, fg);
+            }
+            font::draw_text_clipped(fb, sx + iw + 3, 11, tw - iw - 7, label, fg);
+        } else if let Some(icon_idx) = icon_opt {
             fb.blit_sprite(icons, icon_idx, tx + (tw - 12) / 2, 8, None);
+        } else {
+            icons::draw_mini_icon(fb, MiniIcon::MusicNote, tx + (tw - 7) / 2, 11, fg);
         }
         if let Some(dcol) = dot_col {
             fb.fill_rect(tx + tw - 5, 8, 4, 4, dcol);
             fb.stroke_rect(tx + tw - 5, 8, 4, 4, palette::INK_PLUM);
         }
         hits.push(HitRect::new(tx, 7, tw, 15, UiAction::SelectTab(tab)));
-        tx += tw + 3;
+        tx += tw + 2;
     }
 
     // Recessed Coin counter pill in header (x=254..312, w=58)
@@ -449,6 +488,7 @@ fn render_expanded(
     } else {
         match state.active_tab {
             ActiveTab::FocusTasks => render_tab_focus(fb, state, hits),
+            ActiveTab::Audio => render_tab_audio(fb, state, hits),
             ActiveTab::World => render_tab_world(fb, assets, state, hits),
             ActiveTab::Bag => render_tab_bag(fb, assets, state, hits),
             ActiveTab::Shop => render_tab_shop(fb, assets, state, hits),
@@ -489,11 +529,12 @@ fn render_expanded_hover_and_tooltip(
         return;
     };
     let tw = font::measure_text(&tip);
-    let bw = (tw + 8).min(240);
+    let max_bw = (fb.width as i32 - 8).min(240).max(40);
+    let bw = (tw + 8).min(max_bw);
     let bh = 13;
-    let bx = (hr.x + (hr.w - bw) / 2).clamp(4, EXP_W as i32 - bw - 4);
+    let bx = (hr.x + (hr.w - bw) / 2).clamp(4, (fb.width as i32 - bw - 4).max(4));
     let below_y = hr.y + hr.h + 3;
-    let by = if below_y + bh <= EXP_H as i32 - 3 {
+    let by = if below_y + bh <= fb.height as i32 - 3 {
         below_y
     } else {
         (hr.y - bh - 3).max(3)
@@ -509,17 +550,83 @@ fn expanded_tooltip_text(state: &GameState, action: &UiAction) -> Option<String>
         UiAction::SelectTab(ActiveTab::FocusTasks) => {
             if id { "Fokus, Tugas & Agenda [1]" } else { "Focus, Tasks & Agenda [1]" }
         }
+        UiAction::SelectTab(ActiveTab::Audio) => {
+            if id { "Studio Lo-Fi & Mixer Suara [2]" } else { "Lo-Fi Music & Sound Mixer [2]" }
+        }
         UiAction::SelectTab(ActiveTab::World) => {
-            if id { "Peta, Jurnal, Bundle & Dex [2]" } else { "Map, Journal, Bundles & Dex [2]" }
+            if id { "Peta, Jurnal, Bundle & Dex [3]" } else { "Map, Journal, Bundles & Dex [3]" }
         }
         UiAction::SelectTab(ActiveTab::Bag) => {
-            if id { "Tas Ikan, Bahan, Gaya & Rakit [3]" } else { "Fish Bag, Mats, Style & Craft [3]" }
+            if id { "Tas Ikan, Bahan, Gaya & Rakit [4]" } else { "Fish Bag, Mats, Style & Craft [4]" }
         }
         UiAction::SelectTab(ActiveTab::Shop) => {
-            if id { "Toko Umpan, Butik & Order [4]" } else { "Bait Store, Boutique & Orders [4]" }
+            if id { "Toko Umpan, Butik & Order [5]" } else { "Bait Store, Boutique & Orders [5]" }
         }
         UiAction::SelectTab(ActiveTab::Setup) => {
-            if id { "Pengaturan, Audio & Akun [5]" } else { "Settings, Audio & Sync [5]" }
+            if id { "Pengaturan, Hotkey & Akun [6]" } else { "Settings, Hotkeys & Sync [6]" }
+        }
+        UiAction::SwitchQuickPopover(QuickPopoverKind::Tasks) => {
+            if id { "Tugas Cepat (Alt+Shift+T)" } else { "Quick Tasks (Alt+Shift+T)" }
+        }
+        UiAction::SwitchQuickPopover(QuickPopoverKind::Agenda) => {
+            if id { "Agenda Hari Ini (Alt+Shift+C)" } else { "Today's Agenda (Alt+Shift+C)" }
+        }
+        UiAction::SwitchQuickPopover(QuickPopoverKind::Audio) => {
+            if id { "Studio Lo-Fi & Mixer (Alt+Shift+L)" } else { "Lo-Fi & Mixer Studio (Alt+Shift+L)" }
+        }
+        UiAction::TogglePopoverPin => {
+            if state.popover_pinned {
+                if id { "Lepas Pin (Auto-Close saat klik luar)" } else { "Unpin (Auto-Close on click away)" }
+            } else if id {
+                "Pin Popover (Tetap buka saat kerja)"
+            } else {
+                "Pin Popover (Stay open while working)"
+            }
+        }
+        UiAction::OpenFullFromPopover => {
+            if id { "Buka Dashboard Lengkap" } else { "Open Full Dashboard" }
+        }
+        UiAction::CloseQuickPopover => {
+            if id { "Tutup ke Diorama [Esc]" } else { "Close to Diorama [Esc]" }
+        }
+        UiAction::SetMusicStation(MusicStation::LoFi) => "Lo-Fi Beats (72 BPM Rhodes + Swing)",
+        UiAction::SetMusicStation(MusicStation::Piano) => {
+            if id { "Cozy Felt Piano (62 BPM, Tanpa Drum)" } else { "Cozy Felt Piano (62 BPM, No Drums)" }
+        }
+        UiAction::SetMusicStation(MusicStation::Biome) => {
+            if id { "Biome Radio (Adaptif per Bioma)" } else { "Biome Adaptive Radio" }
+        }
+        UiAction::SetMusicStation(MusicStation::EightBit) => "8-Bit Lullaby (Soft Low-Pass)",
+        UiAction::SetMusicStation(MusicStation::Off) => {
+            if id { "Matikan Musik (Hanya Suara Alam)" } else { "Music Off (Ambience Only)" }
+        }
+        UiAction::CycleMusicVolume => {
+            if id { "Atur Volume Musik" } else { "Cycle Music Volume" }
+        }
+        UiAction::ToggleMixerVinyl => {
+            if id { "Desis Piringan Hitam (Vinyl)" } else { "Vinyl Crackle & Tape Hiss" }
+        }
+        UiAction::ToggleMixerBrownNoise => {
+            if id { "Brown Noise (Deep Focus / ADHD)" } else { "Brown Noise (Deep Focus)" }
+        }
+        UiAction::ToggleMixerThunder => {
+            if id { "Guntur Jauh Pelan (Cocok + Hujan)" } else { "Soft Distant Thunder" }
+        }
+        UiAction::ApplyAudioPreset(AudioPreset::RainyLofi) => "Preset: Lo-Fi + Rain + Vinyl",
+        UiAction::ApplyAudioPreset(AudioPreset::DeepWork) => "Preset: Cozy Piano + Brown Noise",
+        UiAction::ApplyAudioPreset(AudioPreset::NightCamp) => "Preset: Ambience + Campfire + Wind",
+        UiAction::ApplyAudioPreset(AudioPreset::ZenStudy) => "Preset: Biome Radio + Breeze",
+        UiAction::TogglePomodoroAutoMood => {
+            if id { "Musik Otomatis Kalem saat Fokus" } else { "Auto-Shift Mood for Focus/Break" }
+        }
+        UiAction::ToggleDioramaMusicNotes => {
+            if id { "Radio Mini & Not Balok di Diorama" } else { "Mini Radio & BPM Notes in Diorama" }
+        }
+        UiAction::ToggleGlobalHotkeys => {
+            if id { "Shortcut Global Alt+Shift+T/C/L/F" } else { "Global Hotkeys Alt+Shift+T/C/L/F" }
+        }
+        UiAction::CycleLanguage => {
+            if id { "Ganti Bahasa UI (EN / ID)" } else { "Switch UI Language (EN / ID)" }
         }
         UiAction::ToggleSound => {
             if state.save.settings.sound_enabled {
@@ -5580,39 +5687,263 @@ fn render_setup_general_pane(
     );
 
     // ------------------------------------------------------------------
-    // Right Column: COZY AUDIO STUDIO (x=184..350, w=166, y=42..141, h=99)
+    // Right Column: PREFERENCES & HOTKEYS (x=184..350, w=166, y=42..141, h=99)
+    // (Audio now lives in its own dedicated top-level AUDIO tab & 1-click Popover!)
     // ------------------------------------------------------------------
+    let id = matches!(state.locale, i18n::Locale::Id);
     fb.fill_rect(184, 42, 166, 99, palette::PARCHMENT_MID);
     fb.stroke_rect(184, 42, 166, 99, palette::CEDAR_BASE);
 
-    font::draw_text_clipped(fb, 190, 45, 154, s.audio_section_lbl, palette::CEDAR_BASE);
-    fb.fill_rect(190, 53, 154, 1, palette::CEDAR_BASE);
+    font::draw_text_clipped(
+        fb,
+        190,
+        46,
+        154,
+        if id { "PREFERENSI & HOTKEY" } else { "PREFERENCES & KEYS" },
+        palette::CEDAR_BASE,
+    );
+    fb.fill_rect(190, 54, 154, 1, palette::CEDAR_BASE);
 
-    // Row 1: Master Sound toggle (y=56..67)
-    font::draw_text(fb, 190, 58, s.audio_lbl, palette::INK_PLUM);
-    let aud_on = state.save.settings.sound_enabled;
-    let aud_lbl = if aud_on && state.meeting_stealth_active {
-        "STEALTH"
-    } else if aud_on {
+    // Row 1: Language Toggle (EN / ID)
+    font::draw_text(fb, 190, 61, if id { "Bahasa:" } else { "Lang:" }, palette::INK_PLUM);
+    draw_button(
+        fb,
+        244,
+        58,
+        100,
+        13,
+        if id { "INDONESIA" } else { "ENGLISH" },
+        palette::CREAM_PAPER,
+        palette::INK_PLUM,
+        hits,
+        UiAction::CycleLanguage,
+    );
+
+    // Row 2: Windows Global Hotkeys (Alt+Shift+T/C/L/F)
+    font::draw_text(fb, 190, 77, "Hotkeys:", palette::INK_PLUM);
+    let hk_on = state.save.settings.global_hotkeys_enabled;
+    draw_button(
+        fb,
+        244,
+        74,
+        100,
+        13,
+        if hk_on { "ALT+SHF ON" } else { s.off_lbl },
+        if hk_on { palette::SAGE_LEAF } else { palette::CREAM_PAPER },
+        palette::INK_PLUM,
+        hits,
+        UiAction::ToggleGlobalHotkeys,
+    );
+
+    // Row 3: Pomodoro Auto-Mood Audio Shift
+    font::draw_text(fb, 190, 93, "Mood:", palette::INK_PLUM);
+    let pm_on = state.save.settings.pomodoro_auto_mood;
+    draw_button(
+        fb,
+        244,
+        90,
+        100,
+        13,
+        if pm_on { "AUTO SHIFT" } else { "MANUAL" },
+        if pm_on { palette::SAGE_LEAF } else { palette::CREAM_PAPER },
+        palette::INK_PLUM,
+        hits,
+        UiAction::TogglePomodoroAutoMood,
+    );
+
+    // Row 4: Diorama Mini-Radio & BPM Music Notes
+    font::draw_text(fb, 190, 109, "Notes:", palette::INK_PLUM);
+    let dn_on = state.save.settings.diorama_music_notes;
+    draw_button(
+        fb,
+        244,
+        106,
+        100,
+        13,
+        if dn_on {
+            if id { "TAMPIL" } else { "SHOW" }
+        } else if id {
+            "SEMBUNYI"
+        } else {
+            "HIDE"
+        },
+        if dn_on { palette::SAGE_LEAF } else { palette::CREAM_PAPER },
+        palette::INK_PLUM,
+        hits,
+        UiAction::ToggleDioramaMusicNotes,
+    );
+
+    // Row 5: Compact Hotkey Cheat-Sheet Strip
+    fb.fill_rect(190, 123, 154, 13, palette::CREAM_PAPER);
+    fb.stroke_rect(190, 123, 154, 13, palette::CEDAR_BASE);
+    font::draw_text_clipped(
+        fb,
+        194,
+        126,
+        146,
+        "Alt+Shf: T C L F | 1-6",
+        palette::BARK_DARK,
+    );
+}
+
+/// Shared retro wooden cassette deck visualizer (spinning reels + station/BPM + 5-bar EQ meter).
+fn draw_cassette_window(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+) {
+    let station = state.save.settings.music_station;
+    let playing = state.is_music_actively_playing();
+    let biome = state.active_biome();
+
+    fb.fill_rect(x, y, w, h, palette::BARK_DARK);
+    fb.stroke_rect(x, y, w, h, palette::INK_PLUM);
+
+    // Top paper label strip inside cassette
+    let label_bg = if playing {
+        palette::AMBER_GOLD
+    } else {
+        palette::SAND_HIGHLIGHT
+    };
+    fb.fill_rect(x + 2, y + 2, w - 4, 10, label_bg);
+    let title = station.display_title(biome);
+    let bpm = station.bpm(biome);
+    let bpm_str = if bpm > 0 {
+        format!("{}BPM", bpm)
+    } else {
+        String::new()
+    };
+    let bw = font::measure_text(&bpm_str);
+    font::draw_text_clipped(fb, x + 5, y + 4, (w - bw - 14).max(32), title, palette::INK_PLUM);
+    if !bpm_str.is_empty() {
+        font::draw_text(fb, x + w - bw - 5, y + 4, &bpm_str, palette::BARK_DARK);
+    }
+
+    // Bottom tape window with 2 spinning pixel reels + 5-bar EQ on right
+    let eq_w = 34;
+    let tape_w = (w - eq_w - 10).max(58);
+    let ty = y + 14;
+    let th = (h - 16).max(8);
+    fb.fill_rect(x + 4, ty, tape_w, th, palette::DEEP_SLATE);
+    fb.stroke_rect(x + 4, ty, tape_w, th, palette::INK_PLUM);
+    // Tape ribbon across center
+    fb.fill_rect(x + 14, ty + 3, (tape_w - 20).max(8), 3, palette::INK_PLUM);
+
+    // Animated spinning cassette reels (left & right)
+    let spin = if playing {
+        ((state.anim_time * 4.5) as usize) % 4
+    } else {
+        0
+    };
+    let spokes: [(i32, i32); 4] = [(0, -2), (2, 0), (0, 2), (-2, 0)];
+    let (sdx, sdy) = spokes[spin];
+    let left_rx = x + 13;
+    let right_rx = x + 4 + tape_w - 9;
+    let ry = ty + th / 2;
+    for rx in [left_rx, right_rx] {
+        fb.fill_rect(rx - 3, ry - 3, 7, 6, palette::CREAM_PAPER);
+        fb.fill_rect(rx - 1, ry - 1, 3, 2, palette::INK_PLUM);
+        fb.put_pixel(rx + sdx, ry + sdy, palette::BARK_DARK);
+    }
+
+    // Center focus/break mood badge between reels
+    if tape_w >= 84 {
+        let tag = if state.meeting_stealth_active {
+            "MEET"
+        } else if !state.save.settings.sound_enabled {
+            "MUTE"
+        } else if state.save.settings.pomodoro_auto_mood {
+            if state.timer.is_on_break() {
+                "BREAK"
+            } else {
+                "FOCUS"
+            }
+        } else {
+            "FREE"
+        };
+        let tw = font::measure_text(tag);
+        let tcx = x + 4 + (tape_w - tw) / 2;
+        font::draw_text(
+            fb,
+            tcx,
+            ty + 2,
+            tag,
+            if playing {
+                palette::HONEY_GLOW
+            } else {
+                palette::MUTED_STONE
+            },
+        );
+    }
+
+    // 5-bar animated pixel EQ meter on right
+    let ex = x + 6 + tape_w;
+    fb.fill_rect(ex, ty, eq_w, th, palette::INK_PLUM);
+    let vol_f = (state.save.settings.music_volume as f64) / 100.0;
+    let max_bar = (th - 2).max(2);
+    for b in 0..5i32 {
+        let amp = if playing {
+            let wave = (state.anim_time * (5.2 + (b as f64) * 1.4) + (b as f64) * 1.1)
+                .sin()
+                .abs();
+            ((1.0 + wave * (max_bar as f64 - 1.0) * vol_f.max(0.25)).round() as i32)
+                .clamp(1, max_bar)
+        } else if state.save.settings.sound_enabled && !state.meeting_stealth_active {
+            1
+        } else {
+            0
+        };
+        let col = if amp >= max_bar - 1 {
+            palette::AMBER_GOLD
+        } else if amp >= max_bar / 2 {
+            palette::SAGE_LEAF
+        } else {
+            palette::RIVER_SHALLOW
+        };
+        if amp > 0 {
+            fb.fill_rect(ex + 2 + b * 6, ty + th - 1 - amp, 4, amp, col);
+        }
+    }
+}
+
+/// Feature 24 — Full Top-Level Pillar `[2] AUDIO` Studio (`x=10..350, y=28..141`, `340×113`).
+fn render_tab_audio(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitRect>) {
+    let s = i18n::strings(state.locale);
+    let id = matches!(state.locale, i18n::Locale::Id);
+    let aud_on = state.save.settings.sound_enabled && !state.meeting_stealth_active;
+
+    // ------------------------------------------------------------------
+    // Left Column: CASSETTE DECK (x=10..186, w=176, y=28..141, h=113)
+    // ------------------------------------------------------------------
+    fb.fill_rect(10, 28, 176, 113, palette::PARCHMENT_MID);
+    fb.stroke_rect(10, 28, 176, 113, palette::CEDAR_BASE);
+
+    font::draw_text_clipped(fb, 16, 32, 120, "CASSETTE DECK", palette::CEDAR_BASE);
+    let master_lbl = if state.save.settings.sound_enabled && state.meeting_stealth_active {
+        "MEET"
+    } else if state.save.settings.sound_enabled {
         s.on_lbl
     } else {
         s.off_lbl
     };
     draw_button(
         fb,
-        242,
-        56,
-        100,
-        11,
-        aud_lbl,
-        if aud_on && !state.meeting_stealth_active {
+        146,
+        30,
+        34,
+        10,
+        master_lbl,
+        if aud_on {
             palette::SAGE_LEAF
-        } else if aud_on {
+        } else if state.save.settings.sound_enabled {
             palette::DENIM_COZY
         } else {
             palette::CREAM_PAPER
         },
-        if aud_on && state.meeting_stealth_active {
+        if state.save.settings.sound_enabled && state.meeting_stealth_active {
             palette::CREAM_PAPER
         } else {
             palette::INK_PLUM
@@ -5620,142 +5951,104 @@ fn render_setup_general_pane(
         hits,
         UiAction::ToggleSound,
     );
+    fb.fill_rect(16, 42, 164, 1, palette::CEDAR_BASE);
 
-    // Row 2: Ambient Volume bar stepper (y=70..81)
-    font::draw_text(fb, 190, 72, s.ambient_lbl, palette::INK_PLUM);
+    // Animated Retro Wooden Cassette Window (x=16..180, y=45..73, 164x28)
+    draw_cassette_window(fb, state, 16, 45, 164, 28);
+
+    // 5 Station Selector Pills (x=16..180, y=76..88)
+    let widths = [31i32, 35, 35, 31, 24];
+    let mut sx = 16i32;
+    for (idx, st) in MusicStation::ALL.iter().copied().enumerate() {
+        let w = widths[idx];
+        let act = state.save.settings.music_station == st;
+        let bg = if act {
+            if st == MusicStation::Off {
+                palette::MUTED_STONE
+            } else {
+                palette::AMBER_GOLD
+            }
+        } else {
+            palette::CREAM_PAPER
+        };
+        let fg = if act && st == MusicStation::Off {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        };
+        draw_button(
+            fb,
+            sx,
+            76,
+            w,
+            12,
+            st.short_label(),
+            bg,
+            fg,
+            hits,
+            UiAction::SetMusicStation(st),
+        );
+        sx += w + 2;
+    }
+
+    // 3 Independent Volume Steppers (y=92..136)
+    font::draw_text(fb, 16, 94, if id { "Musik" } else { "Music" }, palette::INK_PLUM);
     draw_volume_meter_button(
         fb,
-        242,
-        70,
-        100,
-        11,
+        56,
+        92,
+        124,
+        13,
+        state.save.settings.music_volume,
+        aud_on && state.save.settings.music_station.is_active(),
+        palette::AMBER_GOLD,
+        hits,
+        UiAction::CycleMusicVolume,
+    );
+
+    font::draw_text(fb, 16, 110, "Ambi", palette::INK_PLUM);
+    draw_volume_meter_button(
+        fb,
+        56,
+        108,
+        124,
+        13,
         state.save.settings.ambient_volume,
-        aud_on && !state.meeting_stealth_active,
+        aud_on,
         palette::RIVER_SHALLOW,
         hits,
         UiAction::CycleAmbientVolume,
     );
 
-    // Row 3: Effects (SFX) Volume bar stepper (y=84..95)
-    font::draw_text(fb, 190, 86, s.sfx_lbl, palette::INK_PLUM);
+    font::draw_text(fb, 16, 126, "SFX", palette::INK_PLUM);
     draw_volume_meter_button(
         fb,
-        242,
-        84,
-        100,
-        11,
+        56,
+        124,
+        124,
+        13,
         state.save.settings.sfx_volume,
-        aud_on && !state.meeting_stealth_active,
-        palette::AMBER_GOLD,
+        aud_on,
+        palette::SAGE_LEAF,
         hits,
         UiAction::CycleSfxVolume,
     );
 
-    // Row 4: Custom Cozy Soundscape Mixer (y=98..110) — Crisp Icon-Only Rain / Campfire / Wind toggles!
-    font::draw_text(fb, 190, 100, s.mixer_lbl, palette::INK_PLUM);
-    let rain_on = state.save.settings.mixer_rain;
-    let fire_on = state.save.settings.mixer_campfire;
-    let wind_on = state.save.settings.mixer_breeze;
-    draw_icon_button(
-        fb,
-        218,
-        98,
-        40,
-        12,
-        MiniIcon::Raindrop,
-        if rain_on {
-            palette::RIVER_SHALLOW
-        } else {
-            palette::CREAM_PAPER
-        },
-        palette::INK_PLUM,
-        hits,
-        UiAction::ToggleMixerRain,
-    );
-    draw_icon_button(
-        fb,
-        260,
-        98,
-        40,
-        12,
-        MiniIcon::Campfire,
-        if fire_on {
-            palette::CORAL_FISH
-        } else {
-            palette::CREAM_PAPER
-        },
-        if fire_on {
-            palette::CREAM_PAPER
-        } else {
-            palette::INK_PLUM
-        },
-        hits,
-        UiAction::ToggleMixerCampfire,
-    );
-    draw_icon_button(
-        fb,
-        302,
-        98,
-        40,
-        12,
-        MiniIcon::Wind,
-        if wind_on {
-            palette::SAGE_LEAF
-        } else {
-            palette::CREAM_PAPER
-        },
-        palette::INK_PLUM,
-        hits,
-        UiAction::ToggleMixerBreeze,
-    );
+    // ------------------------------------------------------------------
+    // Right Column: 6-LAYER SOUNDSCAPE MIXER + 4 PRESETS (x=192..350)
+    // ------------------------------------------------------------------
+    fb.fill_rect(192, 28, 158, 113, palette::PARCHMENT_MID);
+    fb.stroke_rect(192, 28, 158, 113, palette::CEDAR_BASE);
 
-    // Row 5: Live Soundscape Status + Compact [TEST CHIME] button with golden pixel Bell (y=114..137)
-    fb.fill_rect(190, 113, 152, 11, palette::CREAM_PAPER);
-    fb.stroke_rect(190, 113, 152, 11, palette::CEDAR_BASE);
-    let mut mix_tags = String::new();
-    if rain_on {
-        mix_tags.push_str(" +R");
-    }
-    if fire_on {
-        mix_tags.push_str(" +F");
-    }
-    if wind_on {
-        mix_tags.push_str(" +W");
-    }
-    let now_playing = if !aud_on {
-        "Audio Muted (Click Sound)".to_string()
-    } else if state.meeting_stealth_active {
-        "Silenced by Meeting Stealth".to_string()
-    } else {
-        format!(
-            "Now: {}|{}{}",
-            state.active_biome().def().short_name(state.locale),
-            state.effective_weather().short_tag(),
-            mix_tags
-        )
-    };
-    font::draw_text_clipped(
+    font::draw_text_clipped(fb, 198, 32, 124, "SOUNDSCAPE MIXER", palette::CEDAR_BASE);
+    draw_icon_button(
         fb,
-        194,
-        115,
-        144,
-        &now_playing,
-        if aud_on && !state.meeting_stealth_active {
-            palette::PINE_BASE
-        } else {
-            palette::MUTED_STONE
-        },
-    );
-
-    draw_icon_label_button(
-        fb,
-        190,
-        126,
-        152,
-        12,
+        328,
+        30,
+        16,
+        11,
         MiniIcon::Bell,
-        s.test_chime_btn,
-        if aud_on && !state.meeting_stealth_active {
+        if aud_on {
             palette::AMBER_GOLD
         } else {
             palette::CREAM_PAPER
@@ -5764,6 +6057,726 @@ fn render_setup_general_pane(
         hits,
         UiAction::TestAudioChime,
     );
+    fb.fill_rect(198, 42, 146, 1, palette::CEDAR_BASE);
+
+    // 2x3 Mixer Grid (y=46..88)
+    let mix_defs: [(bool, MiniIcon, &str, [u8; 4], [u8; 4], UiAction); 6] = [
+        (
+            state.save.settings.mixer_rain,
+            MiniIcon::Raindrop,
+            "RAIN",
+            palette::RIVER_SHALLOW,
+            palette::INK_PLUM,
+            UiAction::ToggleMixerRain,
+        ),
+        (
+            state.save.settings.mixer_campfire,
+            MiniIcon::Campfire,
+            "FIRE",
+            palette::CORAL_FISH,
+            palette::CREAM_PAPER,
+            UiAction::ToggleMixerCampfire,
+        ),
+        (
+            state.save.settings.mixer_breeze,
+            MiniIcon::Wind,
+            "WIND",
+            palette::SAGE_LEAF,
+            palette::INK_PLUM,
+            UiAction::ToggleMixerBreeze,
+        ),
+        (
+            state.save.settings.mixer_vinyl,
+            MiniIcon::Vinyl,
+            "VINYL",
+            palette::AMBER_GOLD,
+            palette::INK_PLUM,
+            UiAction::ToggleMixerVinyl,
+        ),
+        (
+            state.save.settings.mixer_brown_noise,
+            MiniIcon::BrownWave,
+            "BROWN",
+            palette::OAK_WARM,
+            palette::CREAM_PAPER,
+            UiAction::ToggleMixerBrownNoise,
+        ),
+        (
+            state.save.settings.mixer_thunder,
+            MiniIcon::Thunder,
+            "THNDR",
+            palette::DENIM_COZY,
+            palette::CREAM_PAPER,
+            UiAction::ToggleMixerThunder,
+        ),
+    ];
+    for (i, (on, icon, lbl, on_bg, on_fg, act)) in mix_defs.into_iter().enumerate() {
+        let col = (i % 3) as i32;
+        let row = (i / 3) as i32;
+        let mx = 198 + col * 50;
+        let my = 46 + row * 21;
+        draw_icon_label_button(
+            fb,
+            mx,
+            my,
+            46,
+            18,
+            icon,
+            lbl,
+            if on { on_bg } else { palette::CREAM_PAPER },
+            if on { on_fg } else { palette::INK_PLUM },
+            hits,
+            act,
+        );
+    }
+
+    // 1-Click Mood Presets (y=91..137)
+    font::draw_text_clipped(
+        fb,
+        198,
+        92,
+        146,
+        if id { "PRESET 1-KLIK:" } else { "1-CLICK PRESETS:" },
+        palette::CEDAR_BASE,
+    );
+    let presets = [
+        (AudioPreset::RainyLofi, "RAINY LOFI"),
+        (AudioPreset::DeepWork, "DEEP WORK"),
+        (AudioPreset::NightCamp, "NIGHT CAMP"),
+        (AudioPreset::ZenStudy, "ZEN STUDY"),
+    ];
+    for (i, (pr, lbl)) in presets.into_iter().enumerate() {
+        let col = (i % 2) as i32;
+        let row = (i / 2) as i32;
+        let px = 198 + col * 75;
+        let py = 103 + row * 17;
+        let act = state.active_audio_preset == Some(pr);
+        draw_button(
+            fb,
+            px,
+            py,
+            71,
+            14,
+            lbl,
+            if act {
+                palette::SAGE_LEAF
+            } else {
+                palette::CREAM_PAPER
+            },
+            palette::INK_PLUM,
+            hits,
+            UiAction::ApplyAudioPreset(pr),
+        );
+    }
+}
+
+/// Feature 24 — 1-Click Compact Quick Productivity & Audio Popover (`264×240` logical px).
+/// Top `264×146` wooden card + bottom-right `180×90` live diorama (zero jump, alpha=0 around diorama).
+fn render_quick_popover(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    kind: QuickPopoverKind,
+    hits: &mut Vec<HitRect>,
+) {
+    let panel = assets.get("ui_panel_9slice");
+    let s = i18n::strings(state.locale);
+    let id = matches!(state.locale, i18n::Locale::Id);
+
+    // 1. Top Compact Wooden Popover Frame (264 x 146)
+    fb.blit_9slice(panel, 0, 0, POPOVER_W as i32, 146);
+    fb.fill_rect(6, 23, POPOVER_W as i32 - 12, 1, palette::CEDAR_BASE);
+
+    // Popover Header Switcher: [✓] [📅] [♪] (active expands with label!)
+    let items: [(QuickPopoverKind, MiniIcon, &str); 3] = [
+        (QuickPopoverKind::Tasks, MiniIcon::Tasks, s.tasks_tab_lbl),
+        (QuickPopoverKind::Agenda, MiniIcon::Calendar, s.agenda_tab_lbl),
+        (QuickPopoverKind::Audio, MiniIcon::MusicNote, s.tab_audio),
+    ];
+    let mut hx = 7i32;
+    for (k, icon, lbl) in items {
+        let act = k == kind;
+        let w = if act { 68 } else { 22 };
+        let bg = if act {
+            palette::OAK_WARM
+        } else {
+            palette::PARCHMENT_MID
+        };
+        let fg = if act {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        };
+        if act {
+            draw_icon_label_button(
+                fb,
+                hx,
+                7,
+                w,
+                14,
+                icon,
+                lbl,
+                bg,
+                fg,
+                hits,
+                UiAction::SwitchQuickPopover(k),
+            );
+        } else {
+            draw_icon_button(
+                fb,
+                hx,
+                7,
+                w,
+                14,
+                icon,
+                bg,
+                fg,
+                hits,
+                UiAction::SwitchQuickPopover(k),
+            );
+        }
+        hx += w + 2;
+    }
+
+    // Mini Timer Clock + Right Header Controls: [Pin] [Full] [Close]
+    let clock = state.timer.display_clock();
+    font::draw_text(fb, 144, 11, &clock, palette::BARK_DARK);
+
+    draw_icon_button(
+        fb,
+        204,
+        7,
+        16,
+        14,
+        MiniIcon::PinTiny,
+        if state.popover_pinned {
+            palette::SAGE_LEAF
+        } else {
+            palette::PARCHMENT_MID
+        },
+        palette::INK_PLUM,
+        hits,
+        UiAction::TogglePopoverPin,
+    );
+    draw_icon_button(
+        fb,
+        222,
+        7,
+        16,
+        14,
+        MiniIcon::ExpandTiny,
+        palette::PARCHMENT_MID,
+        palette::INK_PLUM,
+        hits,
+        UiAction::OpenFullFromPopover,
+    );
+    draw_icon_button(
+        fb,
+        240,
+        7,
+        16,
+        14,
+        MiniIcon::CloseTiny,
+        palette::TERRACOTTA,
+        palette::CREAM_PAPER,
+        hits,
+        UiAction::CloseQuickPopover,
+    );
+
+    // 2. Popover Body (x=8..256, w=248, y=27..139, h=112)
+    match kind {
+        QuickPopoverKind::Tasks => render_popover_tasks(fb, state, s, id, hits),
+        QuickPopoverKind::Agenda => render_popover_agenda(fb, state, s, id, hits),
+        QuickPopoverKind::Audio => render_popover_audio(fb, state, s, id, hits),
+    }
+
+    // 3. Bottom-Right Live Floating Diorama (180x90 at (84, 150) — zero jump on minimize!)
+    scene::render_diorama(fb, assets, state, 84, 150, hits, false);
+
+    // 4. Unified Hover Highlight + 150ms Crisp Bilingual Tooltip
+    render_expanded_hover_and_tooltip(fb, state, hits);
+}
+
+fn render_popover_tasks(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    id: bool,
+    hits: &mut Vec<HitRect>,
+) {
+    // Row 1 (y=27..39): Task list switcher (Local / Google) + remaining count pill
+    let list_lbl = if let Some(lid) = &state.sync_ui.selected_task_list_id {
+        state
+            .sync_ui
+            .task_lists
+            .iter()
+            .find(|l| &l.list_id == lid)
+            .map(|l| format!("G: {}", l.title))
+            .unwrap_or_else(|| "G: Tasks".to_string())
+    } else {
+        s.local_tasks_lbl.to_string()
+    };
+    if state.sync_ui.is_connected() && !state.sync_ui.task_lists.is_empty() {
+        draw_button(fb, 8, 27, 15, 12, "<", palette::PARCHMENT_MID, palette::INK_PLUM, hits, UiAction::CycleTaskList(-1));
+        draw_status_pill(fb, 25, 27, 134, 12, &list_lbl, palette::CREAM_PAPER, palette::BARK_DARK);
+        draw_button(fb, 161, 27, 15, 12, ">", palette::PARCHMENT_MID, palette::INK_PLUM, hits, UiAction::CycleTaskList(1));
+    } else {
+        draw_status_pill(fb, 8, 27, 168, 12, &list_lbl, palette::CREAM_PAPER, palette::BARK_DARK);
+    }
+    let open_cnt = state.open_tasks_count();
+    let cnt_lbl = if id {
+        format!("{} SISA", open_cnt)
+    } else {
+        format!("{} OPEN", open_cnt)
+    };
+    draw_status_pill(fb, 180, 27, 76, 12, &cnt_lbl, palette::PARCHMENT_MID, palette::PINE_BASE);
+
+    // Row 2 (y=42..56): Quick Add Input + [+] button
+    fb.fill_rect(8, 42, 206, 14, palette::CREAM_PAPER);
+    fb.stroke_rect(
+        8,
+        42,
+        206,
+        14,
+        if state.task_input_focused {
+            palette::AMBER_GOLD
+        } else {
+            palette::CEDAR_BASE
+        },
+    );
+    if state.task_input.is_empty() && !state.task_input_focused {
+        font::draw_text_clipped(fb, 12, 46, 198, s.add_task_hint, palette::MUTED_STONE);
+    } else {
+        let cursor = if state.task_input_focused && ((state.anim_time * 2.0) as i32) % 2 == 0 {
+            "_"
+        } else {
+            ""
+        };
+        let disp = format!("{}{}", state.task_input, cursor);
+        font::draw_text_clipped(fb, 12, 46, 198, &disp, palette::INK_PLUM);
+    }
+    hits.push(HitRect::new(8, 42, 206, 14, UiAction::FocusTaskInput));
+    draw_button(
+        fb,
+        217,
+        42,
+        39,
+        14,
+        "+ADD",
+        palette::SAGE_LEAF,
+        palette::INK_PLUM,
+        hits,
+        UiAction::AddTask,
+    );
+
+    // Rows 3..7 (y=59..139): 5 crisp compact task rows (15px each)
+    let visible = 5usize;
+    if state.sync_ui.selected_task_list_id.is_some() {
+        let gtasks = state.sync_ui.active_google_tasks();
+        if gtasks.is_empty() {
+            fb.fill_rect(8, 59, 248, 78, palette::PARCHMENT_MID);
+            fb.stroke_rect(8, 59, 248, 78, palette::CEDAR_BASE);
+            font::draw_text_clipped(fb, 18, 92, 228, s.empty_tasks, palette::MUTED_STONE);
+            return;
+        }
+        let scroll = state.task_scroll.min(gtasks.len().saturating_sub(visible));
+        for slot in 0..visible {
+            let Some(task) = gtasks.get(scroll + slot) else { break; };
+            let ry = 59 + (slot as i32) * 16;
+            fb.fill_rect(8, ry, 248, 14, palette::PARCHMENT_MID);
+            fb.stroke_rect(8, ry, 248, 14, palette::CEDAR_BASE);
+            let cb_bg = if task.completed { palette::SAGE_LEAF } else { palette::CREAM_PAPER };
+            fb.fill_rect(11, ry + 2, 10, 10, cb_bg);
+            fb.stroke_rect(11, ry + 2, 10, 10, palette::INK_PLUM);
+            if task.completed {
+                font::draw_text(fb, 13, ry + 4, "v", palette::INK_PLUM);
+            }
+            hits.push(HitRect::new(8, ry, 226, 14, UiAction::ToggleGoogleTask(task.local_id.clone())));
+            let title = if state.meeting_stealth_active {
+                "[Stealth Task]"
+            } else {
+                &task.title
+            };
+            font::draw_text_clipped(
+                fb,
+                25,
+                ry + 4,
+                206,
+                title,
+                if task.completed { palette::MUTED_STONE } else { palette::INK_PLUM },
+            );
+            draw_button(
+                fb,
+                238,
+                ry + 1,
+                16,
+                12,
+                "X",
+                palette::TERRACOTTA,
+                palette::CREAM_PAPER,
+                hits,
+                UiAction::DeleteGoogleTask(task.local_id.clone()),
+            );
+        }
+        return;
+    }
+
+    if state.save.tasks.is_empty() {
+        fb.fill_rect(8, 59, 248, 78, palette::PARCHMENT_MID);
+        fb.stroke_rect(8, 59, 248, 78, palette::CEDAR_BASE);
+        font::draw_text_clipped(fb, 16, 86, 232, s.empty_tasks, palette::BARK_DARK);
+        font::draw_text_clipped(fb, 16, 100, 232, s.empty_tasks_sub, palette::MUTED_STONE);
+        return;
+    }
+
+    let scroll = state.task_scroll.min(state.save.tasks.len().saturating_sub(visible));
+    for slot in 0..visible {
+        let idx = scroll + slot;
+        let Some(task) = state.save.tasks.get(idx) else { break; };
+        let ry = 59 + (slot as i32) * 16;
+        fb.fill_rect(8, ry, 248, 14, palette::PARCHMENT_MID);
+        fb.stroke_rect(8, ry, 248, 14, palette::CEDAR_BASE);
+        let cb_bg = if task.completed { palette::SAGE_LEAF } else { palette::CREAM_PAPER };
+        fb.fill_rect(11, ry + 2, 10, 10, cb_bg);
+        fb.stroke_rect(11, ry + 2, 10, 10, palette::INK_PLUM);
+        if task.completed {
+            font::draw_text(fb, 13, ry + 4, "v", palette::INK_PLUM);
+        }
+        hits.push(HitRect::new(8, ry, 226, 14, UiAction::ToggleTask(idx)));
+        let title = if state.meeting_stealth_active {
+            "[Stealth Task]"
+        } else {
+            &task.title
+        };
+        font::draw_text_clipped(
+            fb,
+            25,
+            ry + 4,
+            206,
+            title,
+            if task.completed { palette::MUTED_STONE } else { palette::INK_PLUM },
+        );
+        draw_button(
+            fb,
+            238,
+            ry + 1,
+            16,
+            12,
+            "X",
+            palette::TERRACOTTA,
+            palette::CREAM_PAPER,
+            hits,
+            UiAction::DeleteTask(idx),
+        );
+    }
+}
+
+fn render_popover_agenda(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    id: bool,
+    hits: &mut Vec<HitRect>,
+) {
+    // Top action row (y=27..41): Date pill + [+ NEW] + [ALMANAC] (1-click standalone calendar!)
+    draw_status_pill(
+        fb,
+        8,
+        27,
+        118,
+        14,
+        &state.today_date,
+        palette::CREAM_PAPER,
+        palette::BARK_DARK,
+    );
+    draw_button(
+        fb,
+        130,
+        27,
+        46,
+        14,
+        if id { "+BARU" } else { "+NEW" },
+        palette::PARCHMENT_MID,
+        palette::INK_PLUM,
+        hits,
+        UiAction::QuickNewEvent,
+    );
+    draw_icon_label_button(
+        fb,
+        180,
+        27,
+        76,
+        14,
+        MiniIcon::Calendar,
+        s.open_almanac,
+        palette::AMBER_GOLD,
+        palette::INK_PLUM,
+        hits,
+        UiAction::OpenAlmanac,
+    );
+
+    if !state.sync_ui.is_connected() {
+        fb.fill_rect(8, 45, 248, 92, palette::PARCHMENT_MID);
+        fb.stroke_rect(8, 45, 248, 92, palette::CEDAR_BASE);
+        font::draw_text_clipped(
+            fb,
+            16,
+            60,
+            232,
+            if id {
+                "Hubungkan Google untuk Agenda,"
+            } else {
+                "Connect Google for live Agenda,"
+            },
+            palette::BARK_DARK,
+        );
+        font::draw_text_clipped(
+            fb,
+            16,
+            73,
+            232,
+            if id {
+                "atau buka Almanak offline!"
+            } else {
+                "or open Almanac offline!"
+            },
+            palette::MUTED_STONE,
+        );
+        draw_button(
+            fb,
+            20,
+            96,
+            106,
+            18,
+            s.connect_google,
+            palette::SAGE_LEAF,
+            palette::INK_PLUM,
+            hits,
+            UiAction::OpenAccountSetup,
+        );
+        draw_button(
+            fb,
+            134,
+            96,
+            106,
+            18,
+            s.open_almanac,
+            palette::AMBER_GOLD,
+            palette::INK_PLUM,
+            hits,
+            UiAction::OpenAlmanac,
+        );
+        return;
+    }
+
+    let entries = state.today_and_tomorrow_events();
+    if entries.is_empty() {
+        fb.fill_rect(8, 45, 248, 92, palette::PARCHMENT_MID);
+        fb.stroke_rect(8, 45, 248, 92, palette::CEDAR_BASE);
+        font::draw_text_clipped(fb, 18, 76, 228, s.empty_agenda, palette::MUTED_STONE);
+        draw_button(
+            fb,
+            64,
+            98,
+            136,
+            18,
+            if id { "BUKA KALENDER ALMANAK" } else { "OPEN FULL ALMANAC" },
+            palette::AMBER_GOLD,
+            palette::INK_PLUM,
+            hits,
+            UiAction::OpenAlmanac,
+        );
+        return;
+    }
+
+    let visible = 4usize;
+    let scroll = state.agenda_scroll.min(entries.len().saturating_sub(visible));
+    for slot in 0..visible {
+        let Some(ev) = entries.get(scroll + slot) else { break; };
+        let ry = 46 + (slot as i32) * 23;
+        let bg = if ev.is_live {
+            palette::SAND_HIGHLIGHT
+        } else {
+            palette::PARCHMENT_MID
+        };
+        fb.fill_rect(8, ry, 248, 20, bg);
+        fb.stroke_rect(8, ry, 248, 20, palette::CEDAR_BASE);
+        fb.fill_rect(11, ry + 3, 4, 14, ev.color);
+        fb.stroke_rect(11, ry + 3, 4, 14, palette::INK_PLUM);
+
+        let dt_lbl = format!("{} {}", ev.day_badge, ev.time_label);
+        font::draw_text_clipped(fb, 19, ry + 2, 175, &dt_lbl, palette::BARK_DARK);
+        font::draw_text_clipped(fb, 19, ry + 11, 175, &ev.summary, palette::INK_PLUM);
+
+        if let Some(link) = &ev.hangout_link {
+            draw_icon_button(
+                fb,
+                214,
+                ry + 3,
+                18,
+                14,
+                MiniIcon::Camera,
+                palette::DENIM_COZY,
+                palette::CREAM_PAPER,
+                hits,
+                UiAction::OpenMeetLink(link.clone()),
+            );
+        }
+        draw_icon_button(
+            fb,
+            234,
+            ry + 3,
+            18,
+            14,
+            MiniIcon::Play,
+            palette::SAGE_LEAF,
+            palette::INK_PLUM,
+            hits,
+            UiAction::StartEventFocus(ev.local_id.clone()),
+        );
+    }
+}
+
+fn render_popover_audio(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    s: &'static i18n::Strings,
+    _id: bool,
+    hits: &mut Vec<HitRect>,
+) {
+    let aud_on = state.save.settings.sound_enabled && !state.meeting_stealth_active;
+
+    // Row 1 (y=27..53): Compact Cassette Window (w=208) + Master [ON/OFF] (w=36)
+    draw_cassette_window(fb, state, 8, 27, 208, 26);
+    draw_button(
+        fb,
+        220,
+        27,
+        36,
+        26,
+        if aud_on { s.on_lbl } else { s.off_lbl },
+        if aud_on {
+            palette::SAGE_LEAF
+        } else {
+            palette::CREAM_PAPER
+        },
+        palette::INK_PLUM,
+        hits,
+        UiAction::ToggleSound,
+    );
+
+    // Row 2 (y=56..68): 5 Station Pills across x=8..256 (w=248)
+    let widths = [49i32, 51, 51, 49, 40];
+    let mut sx = 8i32;
+    for (idx, st) in MusicStation::ALL.iter().copied().enumerate() {
+        let w = widths[idx];
+        let act = state.save.settings.music_station == st;
+        let bg = if act {
+            if st == MusicStation::Off {
+                palette::MUTED_STONE
+            } else {
+                palette::AMBER_GOLD
+            }
+        } else {
+            palette::CREAM_PAPER
+        };
+        let fg = if act && st == MusicStation::Off {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        };
+        draw_button(
+            fb,
+            sx,
+            56,
+            w,
+            12,
+            st.short_label(),
+            bg,
+            fg,
+            hits,
+            UiAction::SetMusicStation(st),
+        );
+        sx += w + 2;
+    }
+
+    // Row 3 (y=71..89): 6-Layer Mixer Strip (6 crisp icon buttons across x=8..256, 39x18 each)
+    let mix: [(bool, MiniIcon, [u8; 4], [u8; 4], UiAction); 6] = [
+        (state.save.settings.mixer_rain, MiniIcon::Raindrop, palette::RIVER_SHALLOW, palette::INK_PLUM, UiAction::ToggleMixerRain),
+        (state.save.settings.mixer_campfire, MiniIcon::Campfire, palette::CORAL_FISH, palette::CREAM_PAPER, UiAction::ToggleMixerCampfire),
+        (state.save.settings.mixer_breeze, MiniIcon::Wind, palette::SAGE_LEAF, palette::INK_PLUM, UiAction::ToggleMixerBreeze),
+        (state.save.settings.mixer_vinyl, MiniIcon::Vinyl, palette::AMBER_GOLD, palette::INK_PLUM, UiAction::ToggleMixerVinyl),
+        (state.save.settings.mixer_brown_noise, MiniIcon::BrownWave, palette::OAK_WARM, palette::CREAM_PAPER, UiAction::ToggleMixerBrownNoise),
+        (state.save.settings.mixer_thunder, MiniIcon::Thunder, palette::DENIM_COZY, palette::CREAM_PAPER, UiAction::ToggleMixerThunder),
+    ];
+    for (i, (on, icon, on_bg, on_fg, act)) in mix.into_iter().enumerate() {
+        let mx = 8 + (i as i32) * 42;
+        draw_icon_button(
+            fb,
+            mx,
+            71,
+            38,
+            17,
+            icon,
+            if on { on_bg } else { palette::CREAM_PAPER },
+            if on { on_fg } else { palette::INK_PLUM },
+            hits,
+            act,
+        );
+    }
+
+    // Row 4 (y=91..119): Compact 3 Volume Steppers (M / A / S side-by-side compact pills)
+    let vols: [(&str, u8, bool, [u8; 4], UiAction); 3] = [
+        ("MUS", state.save.settings.music_volume, aud_on && state.save.settings.music_station.is_active(), palette::AMBER_GOLD, UiAction::CycleMusicVolume),
+        ("AMB", state.save.settings.ambient_volume, aud_on, palette::RIVER_SHALLOW, UiAction::CycleAmbientVolume),
+        ("SFX", state.save.settings.sfx_volume, aud_on, palette::SAGE_LEAF, UiAction::CycleSfxVolume),
+    ];
+    for (i, (lbl, pct, active, col, act)) in vols.into_iter().enumerate() {
+        let vx = 8 + (i as i32) * 84;
+        let vw = 80;
+        fb.fill_rect(vx, 92, vw, 24, palette::PARCHMENT_MID);
+        fb.stroke_rect(vx, 92, vw, 24, palette::INK_PLUM);
+        let top = format!("{} {}%", lbl, pct);
+        font::draw_text(
+            fb,
+            vx + 4,
+            95,
+            &top,
+            if active && pct > 0 { palette::INK_PLUM } else { palette::MUTED_STONE },
+        );
+        // Compact 4-bar fill meter underneath
+        let segs = match pct { 0 => 0, 1..=35 => 1, 36..=60 => 2, 61..=85 => 3, _ => 4 };
+        for s_i in 0..4i32 {
+            let sx = vx + 4 + s_i * 18;
+            fb.fill_rect(sx, 106, 15, 6, if active && s_i < segs { col } else { palette::SAND_HIGHLIGHT });
+            fb.stroke_rect(sx, 106, 15, 6, palette::CEDAR_BASE);
+        }
+        hits.push(HitRect::new(vx, 92, vw, 24, act));
+    }
+
+    // Row 5 (y=121..136): 4 Compact 1-Click Presets
+    let presets = [
+        (AudioPreset::RainyLofi, "LOFI"),
+        (AudioPreset::DeepWork, "WORK"),
+        (AudioPreset::NightCamp, "CAMP"),
+        (AudioPreset::ZenStudy, "ZEN"),
+    ];
+    for (i, (pr, lbl)) in presets.into_iter().enumerate() {
+        let px = 8 + (i as i32) * 63;
+        let act = state.active_audio_preset == Some(pr);
+        draw_button(
+            fb,
+            px,
+            121,
+            59,
+            15,
+            lbl,
+            if act { palette::SAGE_LEAF } else { palette::CREAM_PAPER },
+            palette::INK_PLUM,
+            hits,
+            UiAction::ApplyAudioPreset(pr),
+        );
+    }
 }
 
 fn render_companion_card(
@@ -6382,36 +7395,86 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::RestartToApplyUpdate => {
             state.request_restart_to_apply_update();
         }
+        UiAction::OpenQuickPopover(kind) => {
+            state.open_quick_popover(kind);
+        }
+        UiAction::SwitchQuickPopover(kind) => {
+            state.switch_quick_popover(kind);
+        }
+        UiAction::CloseQuickPopover => {
+            state.close_quick_popover();
+        }
+        UiAction::TogglePopoverPin => {
+            state.toggle_popover_pin();
+        }
+        UiAction::OpenFullFromPopover => {
+            state.open_full_from_popover();
+        }
+        UiAction::SetMusicStation(st) => {
+            state.set_music_station(st);
+        }
+        UiAction::CycleMusicVolume => {
+            state.cycle_music_volume();
+        }
+        UiAction::ToggleMixerVinyl => {
+            state.toggle_mixer_vinyl();
+        }
+        UiAction::ToggleMixerBrownNoise => {
+            state.toggle_mixer_brown_noise();
+        }
+        UiAction::ToggleMixerThunder => {
+            state.toggle_mixer_thunder();
+        }
+        UiAction::ApplyAudioPreset(pr) => {
+            state.apply_audio_preset(pr);
+        }
+        UiAction::TogglePomodoroAutoMood => {
+            state.toggle_pomodoro_auto_mood();
+        }
+        UiAction::ToggleDioramaMusicNotes => {
+            state.toggle_diorama_music_notes();
+        }
+        UiAction::ToggleGlobalHotkeys => {
+            state.toggle_global_hotkeys();
+        }
+        UiAction::CycleLanguage => {
+            state.cycle_language();
+        }
     }
     cmds
 }
 
-/// Feature 22 — Unified mouse wheel scrolling across every scrollable list/grid in Expanded Mode.
-/// `step > 0` scrolls down / next page; `step < 0` scrolls up / previous page.
+/// Feature 22 & 24 — Unified mouse wheel scrolling across Expanded Mode & Quick Popovers.
 pub fn handle_expanded_wheel(state: &mut GameState, step: i32) -> bool {
-    if state.ui_mode != UiMode::Expanded || step == 0 || state.journal_letter_modal.is_some() {
+    if step == 0 || state.journal_letter_modal.is_some() {
         return false;
     }
-    let action = match state.active_tab {
-        ActiveTab::FocusTasks => match state.focus_sub_view {
-            FocusSubView::Tasks => Some(UiAction::ScrollTasks(step)),
-            FocusSubView::Agenda => Some(UiAction::ScrollAgenda(step)),
-            FocusSubView::Stats => Some(UiAction::CycleStatsWeek(-step)),
+    let action = match state.ui_mode {
+        UiMode::QuickPopover(QuickPopoverKind::Tasks) => Some(UiAction::ScrollTasks(step)),
+        UiMode::QuickPopover(QuickPopoverKind::Agenda) => Some(UiAction::ScrollAgenda(step)),
+        UiMode::Expanded => match state.active_tab {
+            ActiveTab::FocusTasks => match state.focus_sub_view {
+                FocusSubView::Tasks => Some(UiAction::ScrollTasks(step)),
+                FocusSubView::Agenda => Some(UiAction::ScrollAgenda(step)),
+                FocusSubView::Stats => Some(UiAction::CycleStatsWeek(-step)),
+            },
+            ActiveTab::Audio => None,
+            ActiveTab::World => match state.world_sub_view {
+                WorldSubView::Fishpedia => Some(UiAction::CycleLogPage(step)),
+                _ => None,
+            },
+            ActiveTab::Bag => match state.bag_sub_view {
+                BagSubView::Fish | BagSubView::Mats => Some(UiAction::CycleBagPage(step)),
+                BagSubView::Gear => Some(UiAction::ScrollWardrobe(step)),
+                BagSubView::Craft => Some(UiAction::ScrollCraft(step)),
+            },
+            ActiveTab::Shop => match state.shop_sub_view {
+                ShopSubView::Outfit => Some(UiAction::ScrollOutfit(step)),
+                _ => None,
+            },
+            ActiveTab::Setup => None,
         },
-        ActiveTab::World => match state.world_sub_view {
-            WorldSubView::Fishpedia => Some(UiAction::CycleLogPage(step)),
-            _ => None,
-        },
-        ActiveTab::Bag => match state.bag_sub_view {
-            BagSubView::Fish | BagSubView::Mats => Some(UiAction::CycleBagPage(step)),
-            BagSubView::Gear => Some(UiAction::ScrollWardrobe(step)),
-            BagSubView::Craft => Some(UiAction::ScrollCraft(step)),
-        },
-        ActiveTab::Shop => match state.shop_sub_view {
-            ShopSubView::Outfit => Some(UiAction::ScrollOutfit(step)),
-            _ => None,
-        },
-        ActiveTab::Setup => None,
+        _ => None,
     };
     if let Some(act) = action {
         let _ = apply_ui_action(state, act);
@@ -6421,11 +7484,28 @@ pub fn handle_expanded_wheel(state: &mut GameState, step: i32) -> bool {
     }
 }
 
-/// Feature 22 — Lightweight keyboard shortcuts in Expanded Mode (inactive while typing a Task):
-/// `1..5` switch Top Pillar tabs, `Space` toggles Play/Pause, `M` toggles Mute, `Esc` dismisses overlays or minimizes.
+/// Feature 22 & 24 — Lightweight keyboard shortcuts in Expanded Mode & Quick Popovers:
+/// `1..6` switch 6 Pillar tabs (Expanded), `Space` toggles Play/Pause, `M` toggles Mute, `Esc` dismisses/minimizes.
 pub fn handle_expanded_shortcut(state: &mut GameState, vk: u16) -> bool {
-    if state.ui_mode != UiMode::Expanded || state.task_input_focused {
+    if state.ui_mode == UiMode::Minimized || state.task_input_focused {
         return false;
+    }
+    if state.ui_mode.is_popover() {
+        return match vk {
+            0x20 => {
+                let _ = apply_ui_action(state, UiAction::ToggleFocus);
+                true
+            }
+            0x4D => {
+                let _ = apply_ui_action(state, UiAction::ToggleSound);
+                true
+            }
+            0x1B => {
+                state.close_quick_popover();
+                true
+            }
+            _ => false,
+        };
     }
     match vk {
         0x31 => {
@@ -6433,33 +7513,34 @@ pub fn handle_expanded_shortcut(state: &mut GameState, vk: u16) -> bool {
             true
         }
         0x32 => {
-            let _ = apply_ui_action(state, UiAction::SelectTab(ActiveTab::World));
+            let _ = apply_ui_action(state, UiAction::SelectTab(ActiveTab::Audio));
             true
         }
         0x33 => {
-            let _ = apply_ui_action(state, UiAction::SelectTab(ActiveTab::Bag));
+            let _ = apply_ui_action(state, UiAction::SelectTab(ActiveTab::World));
             true
         }
         0x34 => {
-            let _ = apply_ui_action(state, UiAction::SelectTab(ActiveTab::Shop));
+            let _ = apply_ui_action(state, UiAction::SelectTab(ActiveTab::Bag));
             true
         }
         0x35 => {
+            let _ = apply_ui_action(state, UiAction::SelectTab(ActiveTab::Shop));
+            true
+        }
+        0x36 => {
             let _ = apply_ui_action(state, UiAction::SelectTab(ActiveTab::Setup));
             true
         }
         0x20 => {
-            // VK_SPACE -> Start / Pause Focus
             let _ = apply_ui_action(state, UiAction::ToggleFocus);
             true
         }
         0x4D => {
-            // 'M' -> Quick Mute / Unmute Cozy Audio
             let _ = apply_ui_action(state, UiAction::ToggleSound);
             true
         }
         0x1B => {
-            // VK_ESCAPE -> close update modal -> close letter modal -> close spot drawer -> dismiss break haul -> minimize
             if state.update_modal_open {
                 state.dismiss_update_modal();
             } else if state.journal_letter_modal.is_some() {

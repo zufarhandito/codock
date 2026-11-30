@@ -2,6 +2,13 @@
 
 All notable changes to **Codock** are documented in this file.
 
+## [0.2.0] - 2026-11-30
+
+### Highlights
+- **Pure-Rust Cozy Lo-Fi & Procedural Music Engine:** 4 generative stations (`Lo-Fi Beats`, `Cozy Piano` no-drum, `Biome Adaptive Radio`, `8-Bit Lullaby`) + `OFF`, 3 independent volume channels (`Music`, `Ambient`, `SFX`), 6-layer Soundscape Mixer (`Rain`, `Campfire`, `Breeze`, `Vinyl Crackle`, `Brown Noise`, `Distant Thunder`), and 4 one-click Mood Presets — zero audio bloat & `0.00%` CPU when muted.
+- **1-Click Quick Productivity Popovers & Global Hotkeys:** Instant `[✓]` Tasks, `[📅]` Agenda (+ 1-click Full Almanac), and `[♪]` Audio Studio popovers directly from Minimized/Peek & Bottom Promenade with Smart Auto-Close + Sticky Pin `[📌]`, plus Windows Global Hotkeys (`Alt+Shift+T / C / L / F`).
+- **6-Pillar Dashboard & Living Diorama Reactivity:** Dedicated top-level `[2] AUDIO` Cassette Deck tab, decluttered `SETUP -> GENERAL` (Language, Hotkeys, Pomodoro Auto-Mood, Diorama Notes), wooden mini-radio with floating BPM music notes, and Si Kodock head-bobbing to the beat!
+
 ## [0.1.0] - 2026-11-29
 
 ### Highlights (Public Alpha / Early Access Release)

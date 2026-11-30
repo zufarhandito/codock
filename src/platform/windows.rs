@@ -6,7 +6,7 @@ use crate::core::dock::{
     bottom_deck_hover_rect, compute_dock_ratio, compute_window_pos_for_edge,
     detect_drop_edge_multi, resolve_monitor_by_origin, DockEdge, SnapSlide, WorkArea,
 };
-use crate::core::state::{GameState, UiMode};
+use crate::core::state::{GameState, QuickPopoverKind, UiMode};
 use crate::platform::tray::{
     TrayHandle, IDM_QUIT, IDM_RESET_POS, IDM_SCALE_1X, IDM_SCALE_2X, IDM_SCALE_3X,
     IDM_TOGGLE_AUDIO, IDM_TOGGLE_EXPAND, IDM_TOGGLE_FOCUS, IDM_TOGGLE_HIDE, IDM_TOGGLE_NOTCH,
@@ -35,8 +35,9 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK,
-    VK_DOWN, VK_ESCAPE, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+    GetKeyState, RegisterHotKey, ReleaseCapture, SetCapture, TrackMouseEvent, UnregisterHotKey,
+    MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_DOWN, VK_ESCAPE,
+    VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
@@ -44,15 +45,20 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     SystemParametersInfoW, TranslateMessage, UpdateLayeredWindow, CS_DBLCLKS, CS_HREDRAW,
     CS_VREDRAW, GWLP_USERDATA, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, IDC_HAND, MSG,
-    SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, ULW_ALPHA, WM_CHAR,
-    WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP, WM_SETCURSOR, WM_TIMER, WNDCLASSEXW,
-    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU,
+    SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, ULW_ALPHA,
+    WA_INACTIVE, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP,
+    WM_SETCURSOR, WM_TIMER, WNDCLASSEXW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU,
 };
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const TIMER_ID: usize = 1;
 const ALMANAC_CLASS_NAME: &str = "CodockAlmanacWindowClass";
+const HOTKEY_TASKS: i32 = 101;
+const HOTKEY_AGENDA: i32 = 102;
+const HOTKEY_AUDIO: i32 = 103;
+const HOTKEY_FOCUS: i32 = 104;
 
 fn wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -400,6 +406,28 @@ impl AppRuntime {
         self.state.hovered_action != prev
     }
 
+    fn sync_global_hotkeys(&self) {
+        self.unregister_global_hotkeys();
+        if !self.state.save.settings.global_hotkeys_enabled {
+            return;
+        }
+        let mods = MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
+        unsafe {
+            let _ = RegisterHotKey(self.hwnd, HOTKEY_TASKS, mods, 0x54); // Alt+Shift+T
+            let _ = RegisterHotKey(self.hwnd, HOTKEY_AGENDA, mods, 0x43); // Alt+Shift+C
+            let _ = RegisterHotKey(self.hwnd, HOTKEY_AUDIO, mods, 0x4C); // Alt+Shift+L
+            let _ = RegisterHotKey(self.hwnd, HOTKEY_FOCUS, mods, 0x46); // Alt+Shift+F
+        }
+    }
+
+    fn unregister_global_hotkeys(&self) {
+        unsafe {
+            for id in [HOTKEY_TASKS, HOTKEY_AGENDA, HOTKEY_AUDIO, HOTKEY_FOCUS] {
+                let _ = UnregisterHotKey(self.hwnd, id);
+            }
+        }
+    }
+
     fn update_topmost(&self) {
         let insert_after = if self.state.save.settings.always_on_top {
             HWND_TOPMOST
@@ -436,7 +464,7 @@ impl AppRuntime {
         } else if frog_jumping {
             16 // Smooth 60 FPS parabolic taskbar frog leaps, drops to 15 FPS when sitting!
         } else if self.almanac.is_some()
-            || self.state.ui_mode == UiMode::Expanded
+            || self.state.ui_mode != UiMode::Minimized
             || self.state.hovered
         {
             33 // ~30 FPS for responsive hover/UI interaction
@@ -802,12 +830,22 @@ impl AppRuntime {
                 _ => None,
             };
             let prev_top = self.state.save.settings.always_on_top;
+            let prev_hk = self.state.save.settings.global_hotkeys_enabled;
+            let prev_mode = self.state.ui_mode;
             let cmds = ui::apply_ui_action(&mut self.state, action);
             for cmd in cmds {
                 self.sync.send(cmd);
             }
             if self.state.save.settings.always_on_top != prev_top {
                 self.update_topmost();
+            }
+            if self.state.save.settings.global_hotkeys_enabled != prev_hk {
+                self.sync_global_hotkeys();
+            }
+            if self.state.ui_mode.is_popover() && !prev_mode.is_popover() {
+                unsafe {
+                    SetForegroundWindow(self.hwnd);
+                }
             }
             if let Some(open_new_event) = open_almanac_mode {
                 self.open_almanac(open_new_event);
@@ -1303,8 +1341,50 @@ unsafe extern "system" fn wnd_proc(
             );
             0
         }
+        WM_ACTIVATE => {
+            if (wparam & 0xFFFF) as u32 == WA_INACTIVE && app.state.on_window_focus_lost() {
+                app.sync_adaptive_timer();
+                app.render_and_present();
+            }
+            0
+        }
+        WM_HOTKEY => {
+            let hk_id = wparam as i32;
+            if app.state.hidden_to_tray {
+                app.toggle_hide_to_tray();
+            }
+            match hk_id {
+                HOTKEY_TASKS => {
+                    app.state.open_quick_popover(QuickPopoverKind::Tasks);
+                    if app.state.ui_mode.is_popover() {
+                        SetForegroundWindow(hwnd);
+                    }
+                }
+                HOTKEY_AGENDA => {
+                    app.state.open_quick_popover(QuickPopoverKind::Agenda);
+                    if app.state.ui_mode.is_popover() {
+                        SetForegroundWindow(hwnd);
+                    }
+                }
+                HOTKEY_AUDIO => {
+                    app.state.open_quick_popover(QuickPopoverKind::Audio);
+                    if app.state.ui_mode.is_popover() {
+                        SetForegroundWindow(hwnd);
+                    }
+                }
+                HOTKEY_FOCUS => {
+                    app.state.toggle_focus();
+                }
+                _ => {}
+            }
+            app.sync_audio();
+            app.sync_adaptive_timer();
+            app.render_and_present();
+            app.flush_save(false);
+            0
+        }
         WM_CHAR => {
-            if app.state.ui_mode == UiMode::Expanded && app.state.task_input_focused {
+            if app.state.ui_mode != UiMode::Minimized && app.state.task_input_focused {
                 if let Some(ch) = char::from_u32(wparam as u32) {
                     if ch.is_ascii() && !ch.is_ascii_control() && app.state.task_input.len() < 42 {
                         app.state.task_input.push(ch);
@@ -1328,7 +1408,7 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_MOUSEWHEEL => {
             let delta = ((wparam >> 16) as i16) as i32;
-            if delta != 0 && app.state.ui_mode == UiMode::Expanded {
+            if delta != 0 && app.state.ui_mode != UiMode::Minimized {
                 let step = if delta > 0 { -1 } else { 1 };
                 if ui::handle_expanded_wheel(&mut app.state, step) {
                     app.render_and_present();
@@ -1338,7 +1418,7 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_KEYDOWN => {
             let vk = wparam as u16;
-            if app.state.ui_mode == UiMode::Expanded && app.state.task_input_focused {
+            if app.state.ui_mode != UiMode::Minimized && app.state.task_input_focused {
                 if vk == VK_BACK {
                     app.state.task_input.pop();
                     app.render_and_present();
@@ -1353,7 +1433,7 @@ unsafe extern "system" fn wnd_proc(
                     app.state.task_input_focused = false;
                     app.render_and_present();
                 }
-            } else if app.state.ui_mode == UiMode::Expanded
+            } else if app.state.ui_mode != UiMode::Minimized
                 && ui::handle_expanded_shortcut(&mut app.state, vk)
             {
                 app.sync_audio();
@@ -1422,6 +1502,7 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_DESTROY => {
+            app.unregister_global_hotkeys();
             app.close_almanac();
             app.flush_save(true);
             PostQuitMessage(0);
@@ -1562,6 +1643,7 @@ pub fn run_windows_app(
         let raw_ptr: *mut AppRuntime = &mut *runtime;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, raw_ptr as isize);
 
+        runtime.sync_global_hotkeys();
         runtime.render_and_present();
         ShowWindow(hwnd, SW_SHOW);
         SetTimer(hwnd, TIMER_ID, runtime.current_timer_ms, None);

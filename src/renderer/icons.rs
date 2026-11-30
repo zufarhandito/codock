@@ -40,6 +40,13 @@ pub enum MiniIcon {
     RodCard,
     BoatCard,
     BasketCard,
+    MusicNote,
+    Vinyl,
+    BrownWave,
+    Thunder,
+    PinTiny,
+    ExpandTiny,
+    CloseTiny,
 }
 
 impl MiniIcon {
@@ -51,7 +58,14 @@ impl MiniIcon {
             | MiniIcon::Plus
             | MiniIcon::Check
             | MiniIcon::Tasks
-            | MiniIcon::Flame => (7, 7),
+            | MiniIcon::Flame
+            | MiniIcon::MusicNote
+            | MiniIcon::Vinyl
+            | MiniIcon::BrownWave
+            | MiniIcon::Thunder
+            | MiniIcon::PinTiny
+            | MiniIcon::ExpandTiny
+            | MiniIcon::CloseTiny => (7, 7),
             MiniIcon::RodCard | MiniIcon::BoatCard | MiniIcon::BasketCard => (14, 14),
             _ => (9, 9),
         }
@@ -460,6 +474,69 @@ pub fn draw_mini_icon(fb: &mut Framebuffer, icon: MiniIcon, x: i32, y: i32, fg: 
             "....KKKKKK....",
             "..............",
             "..............",
+        ],
+        MiniIcon::MusicNote => &[
+            "..#####",
+            "..#...#",
+            "..#####",
+            "..#...#",
+            "###.###",
+            "###.###",
+            ".#...#.",
+        ],
+        MiniIcon::Vinyl => &[
+            ".KKKKK.",
+            "KK###KK",
+            "K#KKK#K",
+            "K#KAK#K",
+            "K#KKK#K",
+            "KK###KK",
+            ".KKKKK.",
+        ],
+        MiniIcon::BrownWave => &[
+            ".......",
+            "...#...",
+            ".#.#.#.",
+            "#######",
+            ".#.#.#.",
+            "...#...",
+            ".......",
+        ],
+        MiniIcon::Thunder => &[
+            "...###.",
+            "..##...",
+            ".#####.",
+            "...##..",
+            "..##...",
+            ".##....",
+            ".#.....",
+        ],
+        MiniIcon::PinTiny => &[
+            "..###..",
+            "..###..",
+            ".#####.",
+            "...#...",
+            "...#...",
+            "...#...",
+            ".......",
+        ],
+        MiniIcon::ExpandTiny => &[
+            "...####",
+            "....###",
+            "...#.##",
+            "..#...#",
+            ".#.....",
+            "###....",
+            "####...",
+        ],
+        MiniIcon::CloseTiny => &[
+            ".......",
+            ".#...#.",
+            "..#.#..",
+            "...#...",
+            "..#.#..",
+            ".#...#.",
+            ".......",
         ],
     };
     draw_grid(fb, x, y, rows, |ch| default_color(ch, fg));

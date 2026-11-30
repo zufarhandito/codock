@@ -1623,142 +1623,307 @@ pub fn render_diorama(
         }
     }
 
+    // Feature 24: Living Cozy Diorama Music Reactivity (wooden mini-radio + floating pixel notes)
+    render_diorama_music_vfx(fb, state, ox, oy, MIN_H as i32);
+
     // Peek Mode micro-toolbar on mouse hover in Minimized 180x90 mode
     if allow_peek_toolbar && state.ui_mode == UiMode::Minimized && state.hovered {
-        let icons = assets.get("ui_icons");
-        let clock = state.timer.display_clock();
-        let s = crate::core::i18n::strings(state.locale);
+        render_peek_toolbar(fb, assets, state, ox, oy, hits);
+    }
+}
 
-        let clock_w = font::measure_text(&clock);
-        let clock_x = ox + 112 - clock_w - 3;
-        font::draw_text_outlined(
-            fb,
-            clock_x,
-            oy + 5,
-            &clock,
-            palette::CREAM_PAPER,
-            palette::INK_PLUM,
-        );
+/// Feature 24: Cozy Wooden Mini-Radio on dock + floating pixel music notes synchronized to BPM.
+fn render_diorama_music_vfx(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    ox: i32,
+    oy: i32,
+    h: i32,
+) {
+    if !state.is_music_actively_playing() || !state.save.settings.diorama_music_notes {
+        return;
+    }
+    let bpm = state.active_music_bpm().max(60) as f64;
+    let beat_phase = state.anim_time * (bpm / 60.0) * std::f64::consts::TAU;
+    let pulse_led = beat_phase.sin() > 0.15;
 
-        let aud_x = ox + 114;
-        let aud_y = oy + 2;
-        let aud_on = state.save.settings.sound_enabled && !state.meeting_stealth_active;
-        let aud_hov = state.hovered_action == Some(UiAction::ToggleSound);
-        let aud_bg = if aud_on {
-            palette::SAGE_LEAF
+    // Compact wooden retro radio perched cleanly on the right dock edge (11x8 px)
+    let rx = ox + 157;
+    let ry = oy + h - 38;
+    // Tiny copper antenna
+    fb.put_pixel(rx + 9, ry - 2, palette::INK_PLUM);
+    fb.put_pixel(rx + 8, ry - 1, palette::SAND_HIGHLIGHT);
+    // Wooden cabinet
+    fb.fill_rect(rx, ry, 11, 8, palette::CEDAR_BASE);
+    fb.stroke_rect(rx, ry, 11, 8, palette::INK_PLUM);
+    fb.fill_rect(rx + 1, ry + 1, 9, 1, palette::OAK_WARM);
+    // Speaker grille (left) + glowing tuning dial LED (right)
+    fb.fill_rect(rx + 2, ry + 3, 4, 3, palette::DEEP_SLATE);
+    fb.put_pixel(rx + 3, ry + 4, palette::MUTED_STONE);
+    fb.fill_rect(
+        rx + 7,
+        ry + 3,
+        2,
+        2,
+        if pulse_led {
+            palette::HONEY_GLOW
         } else {
-            palette::CEDAR_BASE
-        };
-        fb.fill_rect(aud_x, aud_y, 14, 14, aud_bg);
-        fb.stroke_rect(
-            aud_x,
-            aud_y,
-            14,
-            14,
-            if aud_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
-        );
-        let aud_icon = if aud_on { 11 } else { 12 };
-        fb.blit_sprite(icons, aud_icon, aud_x + 1, aud_y + 1, None);
-        hits.push(HitRect::new(aud_x, aud_y, 14, 14, UiAction::ToggleSound));
+            palette::AMBER_GOLD
+        },
+    );
 
-        let pin_x = ox + 130;
-        let pin_y = oy + 2;
-        let pinned = !state.save.settings.notch_auto_hide || !state.save.settings.dock_edge.is_docked();
-        let pin_hov = state.hovered_action == Some(UiAction::ToggleNotchAutoHide);
-        let pin_bg = if pinned {
-            palette::SAGE_LEAF
+    // 2 gently floating pixel music notes drifting upward from the radio
+    for i in 0..2 {
+        let cycle = (state.anim_time * 0.55 + (i as f64) * 0.5) % 1.0;
+        let ny = ry - 6 - (cycle * 16.0).round() as i32;
+        let nx = rx + 2 + ((cycle * std::f64::consts::TAU + (i as f64) * 1.8).sin() * 3.0).round() as i32;
+        let note_col = if i == 0 {
+            palette::AMBER_GOLD
         } else {
-            palette::CEDAR_BASE
+            palette::HONEY_GLOW
         };
-        fb.fill_rect(pin_x, pin_y, 14, 14, pin_bg);
-        fb.stroke_rect(
-            pin_x,
-            pin_y,
-            14,
-            14,
-            if pin_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
-        );
-        let pin_icon = if pinned { 9 } else { 8 };
-        fb.blit_sprite(icons, pin_icon, pin_x + 1, pin_y + 1, None);
-        hits.push(HitRect::new(pin_x, pin_y, 14, 14, UiAction::ToggleNotchAutoHide));
+        // Crisp 4x5 outlined eighth-note (hard binary alpha 255)
+        fb.fill_rect(nx + 1, ny, 3, 2, palette::INK_PLUM);
+        fb.fill_rect(nx + 1, ny + 1, 1, 4, palette::INK_PLUM);
+        fb.fill_rect(nx, ny + 3, 3, 2, palette::INK_PLUM);
+        fb.put_pixel(nx + 2, ny, note_col);
+        fb.put_pixel(nx + 3, ny, note_col);
+        fb.put_pixel(nx + 2, ny + 1, note_col);
+        fb.put_pixel(nx + 2, ny + 2, note_col);
+        fb.put_pixel(nx + 1, ny + 3, note_col);
+        fb.put_pixel(nx + 2, ny + 3, note_col);
+    }
+}
 
-        let pp_x = ox + 146;
-        let pp_y = oy + 2;
-        let pp_hov = state.hovered_action == Some(UiAction::ToggleFocus);
-        fb.fill_rect(pp_x, pp_y, 14, 14, palette::CEDAR_BASE);
-        fb.stroke_rect(
-            pp_x,
-            pp_y,
-            14,
-            14,
-            if pp_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
-        );
-        let pp_icon = if state.timer.running { 1 } else { 0 };
-        fb.blit_sprite(icons, pp_icon, pp_x + 1, pp_y + 1, None);
-        hits.push(HitRect::new(pp_x, pp_y, 14, 14, UiAction::ToggleFocus));
+/// Unified Feature 24 Peek Mode toolbar across both 180x90 and tall 180x135 dioramas:
+/// Left 1-click Quick-Productivity cluster `[Tasks] [Agenda] [Audio]` + Center Clock + Right core controls.
+fn render_peek_toolbar(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    state: &GameState,
+    ox: i32,
+    oy: i32,
+    hits: &mut Vec<HitRect>,
+) {
+    use crate::core::state::QuickPopoverKind;
+    use crate::renderer::icons::{self, MiniIcon};
 
-        let ex_x = ox + 162;
-        let ex_y = oy + 2;
-        let ex_hov = state.hovered_action == Some(UiAction::ToggleExpand);
-        fb.fill_rect(ex_x, ex_y, 14, 14, palette::CEDAR_BASE);
-        fb.stroke_rect(
-            ex_x,
-            ex_y,
-            14,
-            14,
-            if ex_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
-        );
-        fb.blit_sprite(icons, 2, ex_x + 1, ex_y + 1, None);
-        hits.push(HitRect::new(ex_x, ex_y, 14, 14, UiAction::ToggleExpand));
+    let ui_icons = assets.get("ui_icons");
+    let clock = state.timer.display_clock();
+    let s = crate::core::i18n::strings(state.locale);
+    let id = matches!(state.locale, crate::core::i18n::Locale::Id);
 
-        // 150ms hover tooltip bubble for the 4 primary Peek toolbar buttons (Audio / Pin / Focus / Maximize)
-        if state.hovered_action_timer >= 0.15 {
-            let tip_info: Option<(&str, i32)> = match state.hovered_action {
-                Some(UiAction::ToggleSound) => Some((
-                    if state.save.settings.sound_enabled {
-                        s.tip_audio_mute
-                    } else {
-                        s.tip_audio_unmute
-                    },
-                    aud_x + 7,
-                )),
-                Some(UiAction::ToggleNotchAutoHide) => {
-                    Some((if pinned { s.tip_unpin } else { s.tip_pin }, pin_x + 7))
-                }
-                Some(UiAction::ToggleFocus) => Some((
-                    if state.timer.running {
-                        s.tip_focus_pause
-                    } else {
-                        s.tip_focus_start
-                    },
-                    pp_x + 7,
-                )),
-                Some(UiAction::ToggleExpand) => Some((s.tip_expand, ex_x + 7)),
-                _ => None,
-            };
-            if let Some((label, anchor_cx)) = tip_info {
-                let tw = font::measure_text(label);
-                let bw = tw + 8;
-                let bh = 13;
-                let min_bx = (ox + 2).max(1);
-                let max_bx = (ox + MIN_W as i32 - bw - 2).min(fb.width as i32 - bw - 1).max(min_bx);
-                let bx = (anchor_cx - bw / 2).clamp(min_bx, max_bx);
-                let by = oy + 19;
+    // --- LEFT: 1-Click Productivity & Audio Quick-Launch Cluster (x=ox+3..ox+49) ---
+    let qt_x = ox + 3;
+    let qt_y = oy + 2;
+    let qt_act = UiAction::OpenQuickPopover(QuickPopoverKind::Tasks);
+    let qt_hov = state.hovered_action == Some(qt_act.clone());
+    fb.fill_rect(qt_x, qt_y, 14, 14, palette::CEDAR_BASE);
+    fb.stroke_rect(
+        qt_x,
+        qt_y,
+        14,
+        14,
+        if qt_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+    );
+    icons::draw_mini_icon(fb, MiniIcon::Tasks, qt_x + 3, qt_y + 3, palette::CREAM_PAPER);
+    if state.open_tasks_count() > 0 {
+        fb.fill_rect(qt_x + 10, qt_y + 1, 3, 3, palette::AMBER_GOLD);
+        fb.put_pixel(qt_x + 11, qt_y + 2, palette::HONEY_GLOW);
+    }
+    hits.push(HitRect::new(qt_x, qt_y, 14, 14, qt_act));
 
-                // Crisp upward 3px caret pointing right at the hovered button center
-                let caret_x = anchor_cx.clamp(bx + 3, bx + bw - 4);
-                fb.put_pixel(caret_x, by - 2, palette::INK_PLUM);
-                fb.put_pixel(caret_x - 1, by - 1, palette::INK_PLUM);
-                fb.put_pixel(caret_x, by - 1, palette::DEEP_SLATE);
-                fb.put_pixel(caret_x + 1, by - 1, palette::INK_PLUM);
+    let qa_x = ox + 19;
+    let qa_y = oy + 2;
+    let qa_act = UiAction::OpenQuickPopover(QuickPopoverKind::Agenda);
+    let qa_hov = state.hovered_action == Some(qa_act.clone());
+    fb.fill_rect(qa_x, qa_y, 14, 14, palette::CEDAR_BASE);
+    fb.stroke_rect(
+        qa_x,
+        qa_y,
+        14,
+        14,
+        if qa_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+    );
+    icons::draw_mini_icon(fb, MiniIcon::Calendar, qa_x + 2, qa_y + 2, palette::CREAM_PAPER);
+    if !state.sync_ui.events.is_empty() {
+        fb.fill_rect(qa_x + 10, qa_y + 1, 3, 3, palette::SAGE_LEAF);
+    }
+    hits.push(HitRect::new(qa_x, qa_y, 14, 14, qa_act));
 
-                fb.fill_rect(bx, by, bw, bh, palette::DEEP_SLATE);
-                fb.stroke_rect(bx, by, bw, bh, palette::INK_PLUM);
-                fb.fill_rect(bx + 1, by + 1, (bw - 2).max(0), 1, palette::OAK_WARM);
-                // Re-open caret interior through the top border for seamless bubble shape
-                fb.put_pixel(caret_x, by, palette::DEEP_SLATE);
-                font::draw_text(fb, bx + 4, by + 3, label, palette::CREAM_PAPER);
+    let qm_x = ox + 35;
+    let qm_y = oy + 2;
+    let qm_act = UiAction::OpenQuickPopover(QuickPopoverKind::Audio);
+    let qm_hov = state.hovered_action == Some(qm_act.clone());
+    let qm_bg = if state.is_music_actively_playing() {
+        palette::AMBER_GOLD
+    } else if state.save.settings.sound_enabled && !state.meeting_stealth_active {
+        palette::SAGE_LEAF
+    } else {
+        palette::CEDAR_BASE
+    };
+    let qm_fg = if qm_bg == palette::CEDAR_BASE {
+        palette::CREAM_PAPER
+    } else {
+        palette::INK_PLUM
+    };
+    fb.fill_rect(qm_x, qm_y, 14, 14, qm_bg);
+    fb.stroke_rect(
+        qm_x,
+        qm_y,
+        14,
+        14,
+        if qm_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+    );
+    icons::draw_mini_icon(fb, MiniIcon::MusicNote, qm_x + 3, qm_y + 3, qm_fg);
+    hits.push(HitRect::new(qm_x, qm_y, 14, 14, qm_act));
+
+    // --- CENTER: Timer Readout cleanly centered between left & right clusters ---
+    let clock_w = font::measure_text(&clock);
+    let clock_x = ox + 52 + ((60 - clock_w) / 2).max(0);
+    font::draw_text_outlined(
+        fb,
+        clock_x,
+        oy + 5,
+        &clock,
+        palette::CREAM_PAPER,
+        palette::INK_PLUM,
+    );
+
+    // --- RIGHT: Core 4 Controls (Mute / Pin / Play-Pause / Full Expand) ---
+    let aud_x = ox + 114;
+    let aud_y = oy + 2;
+    let aud_on = state.save.settings.sound_enabled && !state.meeting_stealth_active;
+    let aud_hov = state.hovered_action == Some(UiAction::ToggleSound);
+    let aud_bg = if aud_on {
+        palette::SAGE_LEAF
+    } else {
+        palette::CEDAR_BASE
+    };
+    fb.fill_rect(aud_x, aud_y, 14, 14, aud_bg);
+    fb.stroke_rect(
+        aud_x,
+        aud_y,
+        14,
+        14,
+        if aud_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+    );
+    fb.blit_sprite(ui_icons, if aud_on { 11 } else { 12 }, aud_x + 1, aud_y + 1, None);
+    hits.push(HitRect::new(aud_x, aud_y, 14, 14, UiAction::ToggleSound));
+
+    let pin_x = ox + 130;
+    let pin_y = oy + 2;
+    let pinned = !state.save.settings.notch_auto_hide || !state.save.settings.dock_edge.is_docked();
+    let pin_hov = state.hovered_action == Some(UiAction::ToggleNotchAutoHide);
+    let pin_bg = if pinned {
+        palette::SAGE_LEAF
+    } else {
+        palette::CEDAR_BASE
+    };
+    fb.fill_rect(pin_x, pin_y, 14, 14, pin_bg);
+    fb.stroke_rect(
+        pin_x,
+        pin_y,
+        14,
+        14,
+        if pin_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+    );
+    fb.blit_sprite(ui_icons, if pinned { 9 } else { 8 }, pin_x + 1, pin_y + 1, None);
+    hits.push(HitRect::new(pin_x, pin_y, 14, 14, UiAction::ToggleNotchAutoHide));
+
+    let pp_x = ox + 146;
+    let pp_y = oy + 2;
+    let pp_hov = state.hovered_action == Some(UiAction::ToggleFocus);
+    fb.fill_rect(pp_x, pp_y, 14, 14, palette::CEDAR_BASE);
+    fb.stroke_rect(
+        pp_x,
+        pp_y,
+        14,
+        14,
+        if pp_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+    );
+    fb.blit_sprite(
+        ui_icons,
+        if state.timer.running { 1 } else { 0 },
+        pp_x + 1,
+        pp_y + 1,
+        None,
+    );
+    hits.push(HitRect::new(pp_x, pp_y, 14, 14, UiAction::ToggleFocus));
+
+    let ex_x = ox + 162;
+    let ex_y = oy + 2;
+    let ex_hov = state.hovered_action == Some(UiAction::ToggleExpand);
+    fb.fill_rect(ex_x, ex_y, 14, 14, palette::CEDAR_BASE);
+    fb.stroke_rect(
+        ex_x,
+        ex_y,
+        14,
+        14,
+        if ex_hov { palette::HONEY_GLOW } else { palette::INK_PLUM },
+    );
+    fb.blit_sprite(ui_icons, 2, ex_x + 1, ex_y + 1, None);
+    hits.push(HitRect::new(ex_x, ex_y, 14, 14, UiAction::ToggleExpand));
+
+    // 150ms bilingual hover tooltip bubble for all 7 Peek toolbar buttons
+    if state.hovered_action_timer >= 0.15 {
+        let tip_info: Option<(&str, i32)> = match state.hovered_action {
+            Some(UiAction::OpenQuickPopover(QuickPopoverKind::Tasks)) => Some((
+                if id { "Tugas Cepat (Alt+Shift+T)" } else { "Quick Tasks (Alt+Shift+T)" },
+                qt_x + 7,
+            )),
+            Some(UiAction::OpenQuickPopover(QuickPopoverKind::Agenda)) => Some((
+                if id { "Agenda & Almanak (Alt+Shift+C)" } else { "Agenda & Almanac (Alt+Shift+C)" },
+                qa_x + 7,
+            )),
+            Some(UiAction::OpenQuickPopover(QuickPopoverKind::Audio)) => Some((
+                if id { "Studio Lo-Fi & Mixer (Alt+Shift+L)" } else { "Lo-Fi Audio Studio (Alt+Shift+L)" },
+                qm_x + 7,
+            )),
+            Some(UiAction::ToggleSound) => Some((
+                if state.save.settings.sound_enabled {
+                    s.tip_audio_mute
+                } else {
+                    s.tip_audio_unmute
+                },
+                aud_x + 7,
+            )),
+            Some(UiAction::ToggleNotchAutoHide) => {
+                Some((if pinned { s.tip_unpin } else { s.tip_pin }, pin_x + 7))
             }
+            Some(UiAction::ToggleFocus) => Some((
+                if state.timer.running {
+                    s.tip_focus_pause
+                } else {
+                    s.tip_focus_start
+                },
+                pp_x + 7,
+            )),
+            Some(UiAction::ToggleExpand) => Some((s.tip_expand, ex_x + 7)),
+            _ => None,
+        };
+        if let Some((label, anchor_cx)) = tip_info {
+            let tw = font::measure_text(label);
+            let bw = (tw + 8).min(MIN_W as i32 - 4);
+            let bh = 13;
+            let min_bx = (ox + 2).max(1);
+            let max_bx = (ox + MIN_W as i32 - bw - 2)
+                .min(fb.width as i32 - bw - 1)
+                .max(min_bx);
+            let bx = (anchor_cx - bw / 2).clamp(min_bx, max_bx);
+            let by = oy + 19;
+
+            let caret_x = anchor_cx.clamp(bx + 3, bx + bw - 4);
+            fb.put_pixel(caret_x, by - 2, palette::INK_PLUM);
+            fb.put_pixel(caret_x - 1, by - 1, palette::INK_PLUM);
+            fb.put_pixel(caret_x, by - 1, palette::DEEP_SLATE);
+            fb.put_pixel(caret_x + 1, by - 1, palette::INK_PLUM);
+
+            fb.fill_rect(bx, by, bw, bh, palette::DEEP_SLATE);
+            fb.stroke_rect(bx, by, bw, bh, palette::INK_PLUM);
+            fb.fill_rect(bx + 1, by + 1, (bw - 2).max(0), 1, palette::OAK_WARM);
+            fb.put_pixel(caret_x, by, palette::DEEP_SLATE);
+            font::draw_text_clipped(fb, bx + 4, by + 3, bw - 8, label, palette::CREAM_PAPER);
         }
     }
 }
@@ -1972,83 +2137,12 @@ pub fn render_diorama_overlays(
         }
     }
 
+    // Feature 24: Living Cozy Diorama Music Reactivity (wooden mini-radio + floating pixel notes)
+    render_diorama_music_vfx(fb, state, ox, oy, 135);
+
     // Peek Mode micro-toolbar on mouse hover
     if allow_peek_toolbar && state.ui_mode == UiMode::Minimized && state.hovered {
-        let icons = assets.get("ui_icons");
-        let clock = state.timer.display_clock();
-        let s = crate::core::i18n::strings(state.locale);
-        let clock_w = font::measure_text(&clock);
-        let clock_x = ox + 112 - clock_w - 3;
-        font::draw_text_outlined(fb, clock_x, oy + 5, &clock, palette::CREAM_PAPER, palette::INK_PLUM);
-
-        let aud_x = ox + 114;
-        let aud_y = oy + 2;
-        let aud_on = state.save.settings.sound_enabled && !state.meeting_stealth_active;
-        let aud_hov = state.hovered_action == Some(UiAction::ToggleSound);
-        fb.fill_rect(aud_x, aud_y, 14, 14, if aud_on { palette::SAGE_LEAF } else { palette::CEDAR_BASE });
-        fb.stroke_rect(aud_x, aud_y, 14, 14, if aud_hov { palette::HONEY_GLOW } else { palette::INK_PLUM });
-        fb.blit_sprite(icons, if aud_on { 11 } else { 12 }, aud_x + 1, aud_y + 1, None);
-        hits.push(HitRect::new(aud_x, aud_y, 14, 14, UiAction::ToggleSound));
-
-        let pin_x = ox + 130;
-        let pin_y = oy + 2;
-        let pinned = !state.save.settings.notch_auto_hide || !state.save.settings.dock_edge.is_docked();
-        let pin_hov = state.hovered_action == Some(UiAction::ToggleNotchAutoHide);
-        fb.fill_rect(pin_x, pin_y, 14, 14, if pinned { palette::SAGE_LEAF } else { palette::CEDAR_BASE });
-        fb.stroke_rect(pin_x, pin_y, 14, 14, if pin_hov { palette::HONEY_GLOW } else { palette::INK_PLUM });
-        fb.blit_sprite(icons, if pinned { 9 } else { 8 }, pin_x + 1, pin_y + 1, None);
-        hits.push(HitRect::new(pin_x, pin_y, 14, 14, UiAction::ToggleNotchAutoHide));
-
-        let pp_x = ox + 146;
-        let pp_y = oy + 2;
-        let pp_hov = state.hovered_action == Some(UiAction::ToggleFocus);
-        fb.fill_rect(pp_x, pp_y, 14, 14, palette::CEDAR_BASE);
-        fb.stroke_rect(pp_x, pp_y, 14, 14, if pp_hov { palette::HONEY_GLOW } else { palette::INK_PLUM });
-        fb.blit_sprite(icons, if state.timer.running { 1 } else { 0 }, pp_x + 1, pp_y + 1, None);
-        hits.push(HitRect::new(pp_x, pp_y, 14, 14, UiAction::ToggleFocus));
-
-        let ex_x = ox + 162;
-        let ex_y = oy + 2;
-        let ex_hov = state.hovered_action == Some(UiAction::ToggleExpand);
-        fb.fill_rect(ex_x, ex_y, 14, 14, palette::CEDAR_BASE);
-        fb.stroke_rect(ex_x, ex_y, 14, 14, if ex_hov { palette::HONEY_GLOW } else { palette::INK_PLUM });
-        fb.blit_sprite(icons, 2, ex_x + 1, ex_y + 1, None);
-        hits.push(HitRect::new(ex_x, ex_y, 14, 14, UiAction::ToggleExpand));
-
-        if state.hovered_action_timer >= 0.15 {
-            let tip_info: Option<(&str, i32)> = match state.hovered_action {
-                Some(UiAction::ToggleSound) => Some((
-                    if state.save.settings.sound_enabled { s.tip_audio_mute } else { s.tip_audio_unmute },
-                    aud_x + 7,
-                )),
-                Some(UiAction::ToggleNotchAutoHide) => Some((if pinned { s.tip_unpin } else { s.tip_pin }, pin_x + 7)),
-                Some(UiAction::ToggleFocus) => Some((
-                    if state.timer.running { s.tip_focus_pause } else { s.tip_focus_start },
-                    pp_x + 7,
-                )),
-                Some(UiAction::ToggleExpand) => Some((s.tip_expand, ex_x + 7)),
-                _ => None,
-            };
-            if let Some((label, anchor_cx)) = tip_info {
-                let tw = font::measure_text(label);
-                let bw = tw + 8;
-                let bh = 13;
-                let min_bx = (ox + 2).max(1);
-                let max_bx = (ox + MIN_W as i32 - bw - 2).min(fb.width as i32 - bw - 1).max(min_bx);
-                let bx = (anchor_cx - bw / 2).clamp(min_bx, max_bx);
-                let by = oy + 19;
-                let caret_x = anchor_cx.clamp(bx + 3, bx + bw - 4);
-                fb.put_pixel(caret_x, by - 2, palette::INK_PLUM);
-                fb.put_pixel(caret_x - 1, by - 1, palette::INK_PLUM);
-                fb.put_pixel(caret_x, by - 1, palette::DEEP_SLATE);
-                fb.put_pixel(caret_x + 1, by - 1, palette::INK_PLUM);
-                fb.fill_rect(bx, by, bw, bh, palette::DEEP_SLATE);
-                fb.stroke_rect(bx, by, bw, bh, palette::INK_PLUM);
-                fb.fill_rect(bx + 1, by + 1, (bw - 2).max(0), 1, palette::OAK_WARM);
-                fb.put_pixel(caret_x, by, palette::DEEP_SLATE);
-                font::draw_text(fb, bx + 4, by + 3, label, palette::CREAM_PAPER);
-            }
-        }
+        render_peek_toolbar(fb, assets, state, ox, oy, hits);
     }
 }
 

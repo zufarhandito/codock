@@ -2,7 +2,7 @@ use chrono::{DateTime, Duration as ChronoDuration, Local, NaiveDate, Timelike, U
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-use crate::audio::{AudioSnapshot, SfxEvent};
+use crate::audio::{AudioPreset, AudioSnapshot, MusicStation, SfxEvent};
 use crate::core::biome::{self, BiomeId};
 use crate::core::config::GameConfig;
 use crate::core::crafting::{self, CraftCategory, CraftOutput, GearCategory};
@@ -105,14 +105,29 @@ impl WeatherKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickPopoverKind {
+    Tasks,
+    Agenda,
+    Audio,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiMode {
     Minimized,
+    QuickPopover(QuickPopoverKind),
     Expanded,
+}
+
+impl UiMode {
+    pub fn is_popover(self) -> bool {
+        matches!(self, UiMode::QuickPopover(_))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTab {
     FocusTasks,
+    Audio,
     World,
     Bag,
     Shop,
@@ -319,6 +334,14 @@ fn default_sfx_volume() -> u8 {
     75
 }
 
+fn default_music_volume() -> u8 {
+    70
+}
+
+fn default_music_station() -> MusicStation {
+    MusicStation::LoFi
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SettingsData {
     pub scale: u32,
@@ -327,12 +350,30 @@ pub struct SettingsData {
     pub ambient_volume: u8,
     #[serde(default = "default_sfx_volume")]
     pub sfx_volume: u8,
+    #[serde(default = "default_music_volume")]
+    pub music_volume: u8,
+    #[serde(default = "default_music_station")]
+    pub music_station: MusicStation,
     #[serde(default)]
     pub mixer_rain: bool,
     #[serde(default)]
     pub mixer_campfire: bool,
     #[serde(default)]
     pub mixer_breeze: bool,
+    #[serde(default)]
+    pub mixer_vinyl: bool,
+    #[serde(default)]
+    pub mixer_brown_noise: bool,
+    #[serde(default)]
+    pub mixer_thunder: bool,
+    #[serde(default = "default_true")]
+    pub pomodoro_auto_mood: bool,
+    #[serde(default = "default_true")]
+    pub diorama_music_notes: bool,
+    #[serde(default = "default_true")]
+    pub global_hotkeys_enabled: bool,
+    #[serde(default = "default_auto_str")]
+    pub language_override: String,
     pub always_on_top: bool,
     pub time_mode: String,
     #[serde(default = "default_auto_str")]
@@ -382,9 +423,18 @@ impl Default for SettingsData {
             sound_enabled: true,
             ambient_volume: default_ambient_volume(),
             sfx_volume: default_sfx_volume(),
+            music_volume: default_music_volume(),
+            music_station: default_music_station(),
             mixer_rain: false,
             mixer_campfire: false,
             mixer_breeze: false,
+            mixer_vinyl: false,
+            mixer_brown_noise: false,
+            mixer_thunder: false,
+            pomodoro_auto_mood: true,
+            diorama_music_notes: true,
+            global_hotkeys_enabled: true,
+            language_override: "auto".to_string(),
             always_on_top: true,
             time_mode: "auto".to_string(),
             weather_mode: "auto".to_string(),
@@ -817,6 +867,8 @@ pub struct GameState {
     pub sync_ui: SyncUiState,
     pub locale: Locale,
     pub ui_mode: UiMode,
+    pub popover_pinned: bool,
+    pub active_audio_preset: Option<AudioPreset>,
     pub active_tab: ActiveTab,
     pub focus_sub_view: FocusSubView,
     pub world_sub_view: WorldSubView,
@@ -955,6 +1007,12 @@ impl GameState {
         save.settings.scale = save.settings.scale.clamp(1, 3);
         save.settings.ambient_volume = save.settings.ambient_volume.min(100);
         save.settings.sfx_volume = save.settings.sfx_volume.min(100);
+        save.settings.music_volume = save.settings.music_volume.min(100);
+        let locale = match save.settings.language_override.as_str() {
+            "en" => Locale::En,
+            "id" => Locale::Id,
+            _ => locale,
+        };
         save.boat_level = save.boat_level.clamp(1, 3);
         for def_id in crafting::default_unlocked_gear() {
             if !save.unlocked_gear.contains(&def_id) {
@@ -1044,6 +1102,8 @@ impl GameState {
             sync_ui: SyncUiState::new(false),
             locale,
             ui_mode: UiMode::Minimized,
+            popover_pinned: false,
+            active_audio_preset: None,
             active_tab: ActiveTab::FocusTasks,
             focus_sub_view: FocusSubView::Tasks,
             world_sub_view: WorldSubView::Spots,
@@ -1365,8 +1425,237 @@ impl GameState {
         if self.save.settings.mixer_breeze && !self.save.settings.sound_enabled {
             self.save.settings.sound_enabled = true;
         }
+        self.active_audio_preset = None;
         self.push_sfx(SfxEvent::CoinClink);
         self.dirty_save = true;
+    }
+
+    pub fn set_music_station(&mut self, station: MusicStation) {
+        self.save.settings.music_station = station;
+        self.active_audio_preset = None;
+        if station.is_active() {
+            if !self.save.settings.sound_enabled {
+                self.save.settings.sound_enabled = true;
+            }
+            if self.save.settings.music_volume == 0 {
+                self.save.settings.music_volume = 70;
+            }
+        }
+        self.push_sfx(SfxEvent::CoinClink);
+        self.set_toast(format!(
+            "Music: {}",
+            station.display_title(self.active_biome())
+        ));
+        self.dirty_save = true;
+    }
+
+    pub fn cycle_music_volume(&mut self) {
+        let next = match self.save.settings.music_volume {
+            0..=19 => 35,
+            20..=50 => 70,
+            51..=85 => 100,
+            _ => 0,
+        };
+        self.save.settings.music_volume = next;
+        if next > 0 && !self.save.settings.sound_enabled {
+            self.save.settings.sound_enabled = true;
+        }
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_mixer_vinyl(&mut self) {
+        self.save.settings.mixer_vinyl = !self.save.settings.mixer_vinyl;
+        if self.save.settings.mixer_vinyl && !self.save.settings.sound_enabled {
+            self.save.settings.sound_enabled = true;
+        }
+        self.active_audio_preset = None;
+        self.push_sfx(SfxEvent::CoinClink);
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_mixer_brown_noise(&mut self) {
+        self.save.settings.mixer_brown_noise = !self.save.settings.mixer_brown_noise;
+        if self.save.settings.mixer_brown_noise && !self.save.settings.sound_enabled {
+            self.save.settings.sound_enabled = true;
+        }
+        self.active_audio_preset = None;
+        self.push_sfx(SfxEvent::CoinClink);
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_mixer_thunder(&mut self) {
+        self.save.settings.mixer_thunder = !self.save.settings.mixer_thunder;
+        if self.save.settings.mixer_thunder && !self.save.settings.sound_enabled {
+            self.save.settings.sound_enabled = true;
+        }
+        self.active_audio_preset = None;
+        self.push_sfx(SfxEvent::CoinClink);
+        self.dirty_save = true;
+    }
+
+    pub fn apply_audio_preset(&mut self, preset: AudioPreset) {
+        let s = &mut self.save.settings;
+        s.sound_enabled = true;
+        s.mixer_rain = false;
+        s.mixer_campfire = false;
+        s.mixer_breeze = false;
+        s.mixer_vinyl = false;
+        s.mixer_brown_noise = false;
+        s.mixer_thunder = false;
+        let label = match preset {
+            AudioPreset::RainyLofi => {
+                s.music_station = MusicStation::LoFi;
+                s.music_volume = 75;
+                s.ambient_volume = 60;
+                s.mixer_rain = true;
+                s.mixer_vinyl = true;
+                "Rainy Lo-Fi"
+            }
+            AudioPreset::DeepWork => {
+                s.music_station = MusicStation::Piano;
+                s.music_volume = 60;
+                s.ambient_volume = 60;
+                s.mixer_brown_noise = true;
+                "Deep Work"
+            }
+            AudioPreset::NightCamp => {
+                s.music_station = MusicStation::Off;
+                s.ambient_volume = 80;
+                s.mixer_campfire = true;
+                s.mixer_breeze = true;
+                "Night Camp"
+            }
+            AudioPreset::ZenStudy => {
+                s.music_station = MusicStation::Biome;
+                s.music_volume = 65;
+                s.ambient_volume = 55;
+                s.mixer_breeze = true;
+                "Zen Study"
+            }
+        };
+        self.active_audio_preset = Some(preset);
+        self.push_sfx(SfxEvent::CoinClink);
+        self.set_toast(format!("Preset: {}", label));
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_pomodoro_auto_mood(&mut self) {
+        self.save.settings.pomodoro_auto_mood = !self.save.settings.pomodoro_auto_mood;
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_diorama_music_notes(&mut self) {
+        self.save.settings.diorama_music_notes = !self.save.settings.diorama_music_notes;
+        self.dirty_save = true;
+    }
+
+    pub fn toggle_global_hotkeys(&mut self) {
+        self.save.settings.global_hotkeys_enabled = !self.save.settings.global_hotkeys_enabled;
+        self.dirty_save = true;
+    }
+
+    pub fn cycle_language(&mut self) {
+        let next = match self.locale {
+            Locale::En => (Locale::Id, "id", "Bahasa: Indonesia"),
+            Locale::Id => (Locale::En, "en", "Language: English"),
+        };
+        self.locale = next.0;
+        self.save.settings.language_override = next.1.to_string();
+        self.set_toast(next.2);
+        self.dirty_save = true;
+    }
+
+    pub fn is_music_actively_playing(&self) -> bool {
+        self.save.settings.sound_enabled
+            && !self.meeting_stealth_active
+            && self.save.settings.music_station.is_active()
+            && self.save.settings.music_volume > 0
+    }
+
+    pub fn active_music_bpm(&self) -> u16 {
+        if self.is_music_actively_playing() {
+            self.save.settings.music_station.bpm(self.active_biome())
+        } else {
+            0
+        }
+    }
+
+    pub fn open_tasks_count(&self) -> usize {
+        let local_open = self.save.tasks.iter().filter(|t| !t.completed).count();
+        let google_open = self
+            .sync_ui
+            .google_tasks
+            .iter()
+            .filter(|t| !t.completed)
+            .count();
+        local_open + google_open
+    }
+
+    pub fn open_quick_popover(&mut self, kind: QuickPopoverKind) {
+        // Clicking the same active popover toggles it closed (unless switching kinds)
+        if self.ui_mode == UiMode::QuickPopover(kind) {
+            self.close_quick_popover();
+            return;
+        }
+        self.ui_mode = UiMode::QuickPopover(kind);
+        self.dock.force_reveal();
+        if kind != QuickPopoverKind::Tasks {
+            self.task_input_focused = false;
+        }
+    }
+
+    pub fn switch_quick_popover(&mut self, kind: QuickPopoverKind) {
+        self.ui_mode = UiMode::QuickPopover(kind);
+        self.dock.force_reveal();
+        if kind != QuickPopoverKind::Tasks {
+            self.task_input_focused = false;
+        }
+    }
+
+    pub fn close_quick_popover(&mut self) {
+        if self.ui_mode.is_popover() {
+            self.ui_mode = UiMode::Minimized;
+            self.task_input_focused = false;
+        }
+    }
+
+    /// Smart Auto-Close on external app focus: closes unpinned Quick Popover cleanly back to Minimized.
+    pub fn on_window_focus_lost(&mut self) -> bool {
+        if self.ui_mode.is_popover() && !self.popover_pinned {
+            self.ui_mode = UiMode::Minimized;
+            self.task_input_focused = false;
+            return true;
+        }
+        false
+    }
+
+    pub fn toggle_popover_pin(&mut self) {
+        self.popover_pinned = !self.popover_pinned;
+        let msg = match (self.popover_pinned, self.locale) {
+            (true, Locale::Id) => "Popover DI-PIN (tetap buka)",
+            (true, Locale::En) => "Popover PINNED (stays open)",
+            (false, Locale::Id) => "Popover Auto-Close ON",
+            (false, Locale::En) => "Popover Auto-Close ON",
+        };
+        self.set_toast(msg);
+    }
+
+    pub fn open_full_from_popover(&mut self) {
+        match self.ui_mode {
+            UiMode::QuickPopover(QuickPopoverKind::Tasks) => {
+                self.active_tab = ActiveTab::FocusTasks;
+                self.focus_sub_view = FocusSubView::Tasks;
+            }
+            UiMode::QuickPopover(QuickPopoverKind::Agenda) => {
+                self.active_tab = ActiveTab::FocusTasks;
+                self.focus_sub_view = FocusSubView::Agenda;
+            }
+            UiMode::QuickPopover(QuickPopoverKind::Audio) => {
+                self.active_tab = ActiveTab::Audio;
+            }
+            _ => {}
+        }
+        self.ui_mode = UiMode::Expanded;
     }
 
     /// Record focus minutes for today and update cozy streak records (keeps at most 90 recent days).
@@ -1597,6 +1886,13 @@ impl GameState {
             mixer_rain: self.save.settings.mixer_rain,
             mixer_campfire: self.save.settings.mixer_campfire,
             mixer_breeze: self.save.settings.mixer_breeze,
+            music_station: self.save.settings.music_station,
+            music_volume: (self.save.settings.music_volume.min(100) as f32) / 100.0,
+            mixer_vinyl: self.save.settings.mixer_vinyl,
+            mixer_brown_noise: self.save.settings.mixer_brown_noise,
+            mixer_thunder: self.save.settings.mixer_thunder,
+            pomodoro_auto_mood: self.save.settings.pomodoro_auto_mood,
+            is_break: self.timer.is_on_break(),
         }
     }
 
@@ -2210,6 +2506,10 @@ impl GameState {
     pub fn toggle_expand(&mut self) {
         self.ui_mode = match self.ui_mode {
             UiMode::Minimized => UiMode::Expanded,
+            UiMode::QuickPopover(_) => {
+                self.open_full_from_popover();
+                return;
+            }
             UiMode::Expanded => {
                 self.task_input_focused = false;
                 UiMode::Minimized

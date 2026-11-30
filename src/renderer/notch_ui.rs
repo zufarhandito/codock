@@ -1633,8 +1633,30 @@ fn render_bottom_taskbar_promenade(
             ));
         }
 
-        let (fx, fy, ff, fflip) = state.dock.taskbar_frog.render_pose(ph);
+        let (fx, mut fy, ff, fflip) = state.dock.taskbar_frog.render_pose(ph);
+        let vibing = state.is_music_actively_playing()
+            && state.save.settings.diorama_music_notes
+            && !state.dock.taskbar_frog.is_sleeping()
+            && ff <= 1;
+        if vibing {
+            let bpm = state.active_music_bpm().max(60) as f64;
+            let beat = (t * (bpm / 60.0) * std::f64::consts::TAU).sin();
+            if beat > 0.35 {
+                fy += 1;
+            }
+        }
         fb.blit_sprite_flipped(assets.get("fx_frog"), ff, fx, fy, Some(tod), fflip);
+        if vibing {
+            // Subtle floating golden pixel note drifting above Si Kodock on the taskbar!
+            let cyc = (t * 0.65) % 1.0;
+            let nx = fx + 12 + ((cyc * std::f64::consts::TAU).sin() * 2.0).round() as i32;
+            let ny = (fy - 5 - (cyc * 8.0).round() as i32).max(1);
+            fb.fill_rect(nx + 1, ny, 3, 2, palette::INK_PLUM);
+            fb.fill_rect(nx, ny + 2, 3, 2, palette::INK_PLUM);
+            fb.put_pixel(nx + 2, ny, palette::AMBER_GOLD);
+            fb.put_pixel(nx + 2, ny + 1, palette::AMBER_GOLD);
+            fb.put_pixel(nx + 1, ny + 2, palette::HONEY_GLOW);
+        }
 
         // 3b. Cozy floating 'z Z' animation while napping peacefully at Night!
         if state.dock.taskbar_frog.is_sleeping() {

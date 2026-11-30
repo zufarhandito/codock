@@ -5,8 +5,10 @@
 //!   device and parks at **0.00% CPU** whenever Audio is OFF or muted by Meeting Stealth.
 //! - Smooth click-free fade-in/out (~0.35s) and graceful fallback on headless/no-audio systems.
 
+pub mod music;
 pub mod synth;
 
+pub use music::{AudioPreset, MusicStation};
 pub use synth::{AudioSnapshot, CozySynth, SfxEvent, SAMPLE_RATE};
 
 use std::sync::mpsc::{self, Receiver, Sender};

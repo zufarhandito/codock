@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::state::UiMode;
 use crate::renderer::scene::{MIN_H, MIN_W};
-use crate::renderer::ui::{EXP_H, EXP_W};
+use crate::renderer::ui::{EXP_H, EXP_W, POPOVER_H, POPOVER_W};
 
 /// Logical pixel dimensions for the 3 distinct Multi-Edge Smart Notch designs:
 /// 1. Top Edge — Lush Organic Overhanging Biome Strip (foliage breaks past edges into alpha=0)
@@ -935,6 +935,9 @@ impl DockState {
         if ui_mode == UiMode::Expanded {
             return (EXP_W, EXP_H);
         }
+        if ui_mode.is_popover() {
+            return (POPOVER_W, POPOVER_H);
+        }
         if !edge.is_docked() || !auto_hide_enabled || self.dragging {
             return (peek_w, peek_h);
         }
@@ -1015,6 +1018,9 @@ impl DockState {
     ) -> (u32, u32) {
         if ui_mode == UiMode::Expanded {
             return (EXP_W, EXP_H);
+        }
+        if ui_mode.is_popover() {
+            return (POPOVER_W, POPOVER_H);
         }
         if !edge.is_docked() || !auto_hide_enabled || self.dragging {
             return (peek_w, peek_h);

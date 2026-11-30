@@ -33,6 +33,7 @@ impl Locale {
 #[allow(dead_code)]
 pub struct Strings {
     pub tab_focus: &'static str,
+    pub tab_audio: &'static str,
     pub tab_world: &'static str,
     pub tab_bag: &'static str,
     pub tab_shop: &'static str,
@@ -205,6 +206,7 @@ pub struct Strings {
 
 const EN: Strings = Strings {
     tab_focus: "FOCUS",
+    tab_audio: "AUDIO",
     tab_world: "WORLD",
     tab_bag: "BAG",
     tab_shop: "SHOP",
@@ -376,6 +378,7 @@ const EN: Strings = Strings {
 
 const ID: Strings = Strings {
     tab_focus: "FOKUS",
+    tab_audio: "AUDIO",
     tab_world: "DUNIA",
     tab_bag: "TAS",
     tab_shop: "TOKO",

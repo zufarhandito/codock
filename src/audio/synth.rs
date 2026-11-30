@@ -11,6 +11,7 @@
 //!   Si Kodock ribbit, Pomodoro wind-chime chord, River Frenzy shimmer, sail whoosh, coin clink)
 //! - Click-free exponential fade-in/out & Meeting Stealth auto-mute with soft `tanh` limiter.
 
+use super::music::{CozyMusicEngine, MusicStation};
 use crate::core::biome::BiomeId;
 use crate::core::state::{TimeOfDay, WeatherKind};
 use std::f32::consts::TAU;
@@ -46,6 +47,14 @@ pub struct AudioSnapshot {
     pub mixer_rain: bool,
     pub mixer_campfire: bool,
     pub mixer_breeze: bool,
+    /// Feature 24: Procedural Cozy Music & Extended Focus Mixer
+    pub music_station: MusicStation,
+    pub music_volume: f32,
+    pub mixer_vinyl: bool,
+    pub mixer_brown_noise: bool,
+    pub mixer_thunder: bool,
+    pub pomodoro_auto_mood: bool,
+    pub is_break: bool,
 }
 
 impl Default for AudioSnapshot {
@@ -62,6 +71,13 @@ impl Default for AudioSnapshot {
             mixer_rain: false,
             mixer_campfire: false,
             mixer_breeze: false,
+            music_station: MusicStation::Off,
+            music_volume: 0.70,
+            mixer_vinyl: false,
+            mixer_brown_noise: false,
+            mixer_thunder: false,
+            pomodoro_auto_mood: true,
+            is_break: false,
         }
     }
 }
@@ -70,7 +86,9 @@ impl AudioSnapshot {
     pub fn should_output(&self) -> bool {
         self.enabled
             && !self.muted_by_stealth
-            && (self.ambient_volume > 0.001 || self.sfx_volume > 0.001)
+            && (self.ambient_volume > 0.001
+                || self.sfx_volume > 0.001
+                || (self.music_station.is_active() && self.music_volume > 0.001))
     }
 }
 
@@ -310,6 +328,7 @@ pub struct CozySynth {
     master_gain: f32,
     ambient_gain: f32,
     sfx_gain: f32,
+    music_gain: f32,
     river_gain: f32,
     bamboo_gain: f32,
     coral_gain: f32,
@@ -318,6 +337,24 @@ pub struct CozySynth {
     breeze_gain: f32,
     mist_gain: f32,
     campfire_gain: f32,
+    vinyl_gain: f32,
+    brown_gain: f32,
+    thunder_gain: f32,
+
+    // Feature 24: Procedural Cozy Music Engine + Extended Mixer DSP
+    music: CozyMusicEngine,
+    vinyl_lp_l: OnePoleLP,
+    vinyl_lp_r: OnePoleLP,
+    vinyl_pop_l: f32,
+    vinyl_pop_r: f32,
+    brown_acc_l: f32,
+    brown_acc_r: f32,
+    brown_lp_l: OnePoleLP,
+    brown_lp_r: OnePoleLP,
+    thunder_lp_l: OnePoleLP,
+    thunder_lp_r: OnePoleLP,
+    thunder_env: f32,
+    t_thunder: f32,
 
     // Stereo pink noise generators
     pink_l: PinkNoise,
@@ -383,6 +420,7 @@ impl CozySynth {
             master_gain: 0.0,
             ambient_gain: initial.ambient_volume.clamp(0.0, 1.0),
             sfx_gain: initial.sfx_volume.clamp(0.0, 1.0),
+            music_gain: initial.music_volume.clamp(0.0, 1.0),
             river_gain: if initial.biome == BiomeId::CozyRiverbank { 1.0 } else { 0.0 },
             bamboo_gain: if initial.biome == BiomeId::BambooMistGorge { 1.0 } else { 0.0 },
             coral_gain: if initial.biome == BiomeId::CoralCove { 1.0 } else { 0.0 },
@@ -399,6 +437,22 @@ impl CozySynth {
             },
             mist_gain: if initial.weather == WeatherKind::Misty { 1.0 } else { 0.0 },
             campfire_gain: if initial.mixer_campfire { 1.0 } else { 0.0 },
+            vinyl_gain: if initial.mixer_vinyl { 1.0 } else { 0.0 },
+            brown_gain: if initial.mixer_brown_noise { 1.0 } else { 0.0 },
+            thunder_gain: if initial.mixer_thunder { 1.0 } else { 0.0 },
+            music: CozyMusicEngine::new(),
+            vinyl_lp_l: OnePoleLP::new(3400.0),
+            vinyl_lp_r: OnePoleLP::new(3250.0),
+            vinyl_pop_l: 0.0,
+            vinyl_pop_r: 0.0,
+            brown_acc_l: 0.0,
+            brown_acc_r: 0.0,
+            brown_lp_l: OnePoleLP::new(420.0),
+            brown_lp_r: OnePoleLP::new(410.0),
+            thunder_lp_l: OnePoleLP::new(105.0),
+            thunder_lp_r: OnePoleLP::new(98.0),
+            thunder_env: 0.0,
+            t_thunder: 3.5,
             pink_l: PinkNoise::default(),
             pink_r: PinkNoise::default(),
             rv_low_l: OnePoleLP::new(210.0),
@@ -1044,6 +1098,11 @@ impl CozySynth {
         let target_master = if self.snap.should_output() { 1.0 } else { 0.0 };
         let target_amb = self.snap.ambient_volume.clamp(0.0, 1.0);
         let target_sfx = self.snap.sfx_volume.clamp(0.0, 1.0);
+        let target_music = if self.snap.music_station.is_active() {
+            self.snap.music_volume.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let target_river = if self.snap.biome == BiomeId::CozyRiverbank { 1.0 } else { 0.0 };
         let target_bamboo = if self.snap.biome == BiomeId::BambooMistGorge { 1.0 } else { 0.0 };
         let target_coral = if self.snap.biome == BiomeId::CoralCove { 1.0 } else { 0.0 };
@@ -1073,6 +1132,9 @@ impl CozySynth {
         } else {
             0.0
         };
+        let target_vinyl = if self.snap.mixer_vinyl { 1.0 } else { 0.0 };
+        let target_brown = if self.snap.mixer_brown_noise { 1.0 } else { 0.0 };
+        let target_thunder = if self.snap.mixer_thunder { 1.0 } else { 0.0 };
 
         let mut frame_idx = 0usize;
         while frame_idx < frames {
@@ -1086,6 +1148,7 @@ impl CozySynth {
             self.master_gain += (target_master - self.master_gain) * fast_k;
             self.ambient_gain += (target_amb - self.ambient_gain) * fast_k;
             self.sfx_gain += (target_sfx - self.sfx_gain) * fast_k;
+            self.music_gain += (target_music - self.music_gain) * fast_k;
             self.river_gain += (target_river - self.river_gain) * cross_k;
             self.bamboo_gain += (target_bamboo - self.bamboo_gain) * cross_k;
             self.coral_gain += (target_coral - self.coral_gain) * cross_k;
@@ -1094,6 +1157,33 @@ impl CozySynth {
             self.breeze_gain += (target_breeze - self.breeze_gain) * cross_k;
             self.mist_gain += (target_mist - self.mist_gain) * cross_k;
             self.campfire_gain += (target_campfire - self.campfire_gain) * cross_k;
+            self.vinyl_gain += (target_vinyl - self.vinyl_gain) * cross_k;
+            self.brown_gain += (target_brown - self.brown_gain) * cross_k;
+            self.thunder_gain += (target_thunder - self.thunder_gain) * cross_k;
+
+            // Prepare procedural music block (lazy-skipped when music is off)
+            let music_active = self.snap.music_station.is_active() && self.music_gain > 0.001;
+            if music_active {
+                self.music.prepare_block(
+                    self.snap.music_station,
+                    self.snap.biome,
+                    self.snap.is_break,
+                    self.snap.pomodoro_auto_mood,
+                    block_sec,
+                );
+            }
+
+            // Distant thunder slow rolling swell scheduler
+            if self.thunder_gain > 0.005 {
+                self.t_thunder -= block_sec;
+                if self.t_thunder <= 0.0 {
+                    self.t_thunder = self.rng.range(11.0, 24.0);
+                    self.thunder_env = 1.0;
+                }
+                self.thunder_env *= (-block_sec * 0.48).exp();
+            } else {
+                self.thunder_env *= (-block_sec * 1.5).exp();
+            }
 
             // Update slowly evolving organic LFO filter modulations once per 64 samples
             let rv_lfo1 = 0.5 + 0.5 * (TAU * 0.23 * t).sin();
@@ -1197,6 +1287,55 @@ impl CozySynth {
                     amb_r += fr * self.campfire_gain;
                 }
 
+                // Feature 24: Vinyl Crackle & Tape Hiss (lazy-skipped when OFF)
+                if self.vinyl_gain > 0.001 {
+                    let hiss_l = self.vinyl_lp_l.process(nl) * 0.075;
+                    let hiss_r = self.vinyl_lp_r.process(nr) * 0.075;
+                    if self.rng.f32() < 0.00055 {
+                        self.vinyl_pop_l += self.rng.range(-0.32, 0.32);
+                    }
+                    if self.rng.f32() < 0.00055 {
+                        self.vinyl_pop_r += self.rng.range(-0.32, 0.32);
+                    }
+                    self.vinyl_pop_l *= 0.84;
+                    self.vinyl_pop_r *= 0.84;
+                    amb_l += (hiss_l + self.vinyl_pop_l) * self.vinyl_gain;
+                    amb_r += (hiss_r + self.vinyl_pop_r) * self.vinyl_gain;
+                }
+
+                // Feature 24: Deep Focus Brown Noise (1/f^2 leaky integrator, <0.1% CPU)
+                if self.brown_gain > 0.001 {
+                    let wl = self.rng.f32() * 2.0 - 1.0;
+                    let wr = self.rng.f32() * 2.0 - 1.0;
+                    self.brown_acc_l = (self.brown_acc_l * 0.985 + wl * 0.045).clamp(-1.0, 1.0);
+                    self.brown_acc_r = (self.brown_acc_r * 0.985 + wr * 0.045).clamp(-1.0, 1.0);
+                    let bl = self.brown_lp_l.process(self.brown_acc_l) * 0.42;
+                    let br = self.brown_lp_r.process(self.brown_acc_r) * 0.42;
+                    amb_l += bl * self.brown_gain;
+                    amb_r += br * self.brown_gain;
+                }
+
+                // Feature 24: Soft Rolling Distant Thunder
+                if self.thunder_gain > 0.001 && self.thunder_env > 0.005 {
+                    let swell = self.thunder_env * (0.65 + 0.35 * (TAU * 0.65 * t).sin());
+                    let tl = self.thunder_lp_l.process(nl) * 0.72 * swell;
+                    let tr = self.thunder_lp_r.process(nr) * 0.72 * swell;
+                    amb_l += tl * self.thunder_gain;
+                    amb_r += tr * self.thunder_gain;
+                }
+
+                // Feature 24: Procedural Cozy Music Engine (lazy-skipped when OFF!)
+                let (mus_l, mus_r) = if music_active {
+                    self.music.next_sample(
+                        self.snap.music_station,
+                        self.snap.biome,
+                        self.snap.is_break,
+                        self.snap.pomodoro_auto_mood,
+                    )
+                } else {
+                    (0.0, 0.0)
+                };
+
                 // Sum polyphonic ambient & SFX voices
                 let mut v_amb_l = 0.0f32;
                 let mut v_amb_r = 0.0f32;
@@ -1220,10 +1359,14 @@ impl CozySynth {
                 }
 
                 let mix_l = self.out_hp_l.process(
-                    (amb_l + v_amb_l) * self.ambient_gain * frenzy_spark + v_sfx_l * self.sfx_gain,
+                    (amb_l + v_amb_l) * self.ambient_gain * frenzy_spark
+                        + mus_l * self.music_gain
+                        + v_sfx_l * self.sfx_gain,
                 );
                 let mix_r = self.out_hp_r.process(
-                    (amb_r + v_amb_r) * self.ambient_gain * frenzy_spark + v_sfx_r * self.sfx_gain,
+                    (amb_r + v_amb_r) * self.ambient_gain * frenzy_spark
+                        + mus_r * self.music_gain
+                        + v_sfx_r * self.sfx_gain,
                 );
 
                 // Warm musical gain + gentle tanh soft-clipping limiter (never clips!)
