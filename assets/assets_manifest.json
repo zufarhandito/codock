@@ -1166,6 +1166,166 @@
       "fps": 0,
       "category": "prop"
     },
+    "fish_ice_minnow": {
+      "path": "sprites/fish/fish_ice_minnow_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_snow_smelt": {
+      "path": "sprites/fish/fish_snow_smelt_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_frost_dace": {
+      "path": "sprites/fish/fish_frost_dace_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_glacier_crayfish": {
+      "path": "sprites/fish/fish_glacier_crayfish_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_alpine_char": {
+      "path": "sprites/fish/fish_alpine_char_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_winter_grayling": {
+      "path": "sprites/fish/fish_winter_grayling_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_aurora_trout": {
+      "path": "sprites/fish/fish_aurora_trout_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "fish_celestial_sturgeon": {
+      "path": "sprites/fish/fish_celestial_sturgeon_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "fish"
+    },
+    "wildlife_snow_capybara": {
+      "path": "sprites/vfx/wildlife_snow_capybara_20x16.png",
+      "frame_width": 20,
+      "frame_height": 16,
+      "frames": 4,
+      "fps": 4,
+      "category": "vfx"
+    },
+    "wildlife_shima_enaga": {
+      "path": "sprites/vfx/wildlife_shima_enaga_14x12.png",
+      "frame_width": 14,
+      "frame_height": 12,
+      "frames": 4,
+      "fps": 4,
+      "category": "vfx"
+    },
+    "wildlife_winter_duck": {
+      "path": "sprites/vfx/wildlife_winter_duck_12x10.png",
+      "frame_width": 12,
+      "frame_height": 10,
+      "frames": 4,
+      "fps": 4,
+      "category": "vfx"
+    },
+    "scenery_frostpine_far": {
+      "path": "sprites/scenery/scenery_frostpine_far_180x135.png",
+      "frame_width": 180,
+      "frame_height": 135,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_frostpine_trees": {
+      "path": "sprites/scenery/scenery_frostpine_trees_180x135.png",
+      "frame_width": 180,
+      "frame_height": 135,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_frostpine_mid": {
+      "path": "sprites/scenery/scenery_frostpine_mid_180x135.png",
+      "frame_width": 180,
+      "frame_height": 135,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_frostpine_hero": {
+      "path": "sprites/scenery/scenery_frostpine_hero_180x135.png",
+      "frame_width": 180,
+      "frame_height": 135,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_frostpine_fg": {
+      "path": "sprites/scenery/scenery_frostpine_fg_180x135.png",
+      "frame_width": 180,
+      "frame_height": 135,
+      "frames": 1,
+      "fps": 0,
+      "category": "scenery"
+    },
+    "scenery_mini_frostpine": {
+      "path": "sprites/scenery/scenery_mini_frostpine_16x22.png",
+      "frame_width": 16,
+      "frame_height": 22,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "scenery_snow_bush": {
+      "path": "sprites/scenery/scenery_snow_bush_24x16.png",
+      "frame_width": 24,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "scenery"
+    },
+    "prop_frost_mini_dock": {
+      "path": "sprites/props/prop_frost_mini_dock_54x16.png",
+      "frame_width": 54,
+      "frame_height": 16,
+      "frames": 1,
+      "fps": 0,
+      "category": "prop"
+    },
+    "decor_yuzu_tub": {
+      "path": "sprites/props/decor_yuzu_tub_16x16.png",
+      "frame_width": 16,
+      "frame_height": 16,
+      "frames": 2,
+      "fps": 2,
+      "category": "prop"
+    },
     "ui_panel_9slice": {
       "path": "ui/ui_panel_9slice_24x24.png",
       "frame_width": 24,

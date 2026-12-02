@@ -132,10 +132,13 @@ pub enum UiAction {
     ClickFrog,
     PetMapleDeer,
     PetMapleFox,
+    PetFrostCapybara,
+    PetFrostBird,
     CycleStatsWeek(i32),
     CycleLogPage(i32),
     SelectWorldBiome(BiomeId),
     CloseWorldSpotCard,
+    #[allow(dead_code)]
     WorldFrontierHint,
     SailBiome(BiomeId),
     UnlockBiome(BiomeId),
@@ -163,6 +166,12 @@ pub enum UiAction {
     ToggleDioramaMusicNotes,
     ToggleGlobalHotkeys,
     CycleLanguage,
+    // Feature 25 (Jalur 1): Windows Startup, Custom Timer & Focus Goal
+    AdjustCustomFocus(i32),
+    AdjustCustomBreak(i32),
+    FocusGoalInput,
+    ClearFocusGoal,
+    ToggleLaunchOnStartup,
 }
 
 #[derive(Debug, Clone)]
@@ -519,7 +528,7 @@ fn render_expanded_hover_and_tooltip(
         return;
     };
     // Subtle crisp inner warm glow on hovered interactive controls (skip full diorama click zones)
-    if hr.w <= 220 && hr.h <= 44 && !matches!(hovered, UiAction::ManualCast | UiAction::ClickFrog | UiAction::PetMapleDeer | UiAction::PetMapleFox) {
+    if hr.w <= 220 && hr.h <= 44 && !matches!(hovered, UiAction::ManualCast | UiAction::ClickFrog | UiAction::PetMapleDeer | UiAction::PetMapleFox | UiAction::PetFrostCapybara | UiAction::PetFrostBird) {
         fb.stroke_rect(hr.x + 1, hr.y + 1, (hr.w - 2).max(1), (hr.h - 2).max(1), palette::HONEY_GLOW);
     }
     if state.hovered_action_timer < 0.15 {
@@ -654,8 +663,26 @@ fn expanded_tooltip_text(state: &GameState, action: &UiAction) -> Option<String>
         }
         UiAction::SetTimerMode(TimerMode::Pomodoro) => "Pomodoro 25m / 5m",
         UiAction::SetTimerMode(TimerMode::DeepWork) => "Deep Work 50m / 10m",
+        UiAction::SetTimerMode(TimerMode::Custom) => {
+            if id { "Timer Kustom (Klik +/- ubah durasi)" } else { "Custom Timer (Use +/- to adjust)" }
+        }
         UiAction::SetTimerMode(TimerMode::Stopwatch) => {
             if id { "Stopwatch Bebas" } else { "Free Stopwatch" }
+        }
+        UiAction::AdjustCustomFocus(_) => {
+            if id { "Ubah Durasi Fokus Kustom (+/- 5m)" } else { "Adjust Custom Focus (+/- 5m)" }
+        }
+        UiAction::AdjustCustomBreak(_) => {
+            if id { "Ubah Durasi Rehat Kustom (+/- 5m)" } else { "Adjust Custom Break (+/- 5m)" }
+        }
+        UiAction::FocusGoalInput => {
+            if id { "Ketik Target Fokus Sesi Ini" } else { "Set Current Focus Goal" }
+        }
+        UiAction::ClearFocusGoal => {
+            if id { "Hapus Target Fokus" } else { "Clear Focus Goal" }
+        }
+        UiAction::ToggleLaunchOnStartup => {
+            if id { "Buka Codock Otomatis saat Windows Nyala" } else { "Launch Codock on Windows Startup" }
         }
         UiAction::QuickNewEvent => {
             if id { "Buat Acara Kalender Baru" } else { "New Calendar Event" }
@@ -1228,25 +1255,27 @@ fn render_tab_world(
             palette::PINE_BASE,
         ),
         WorldSubView::Journal => {
-            if journal::is_base_story_complete(&state.save) {
+            let total_ch = journal::STORY_CHAPTERS.len();
+            let done = state.save.journal.claimed_chapters.len().min(total_ch);
+            if done >= total_ch {
                 ("KEEPER!".to_string(), palette::SAND_HIGHLIGHT, palette::INK_PLUM)
             } else {
-                let done = state.save.journal.claimed_chapters.len().min(4);
                 (
-                    format!("CH.{}/4", done),
+                    format!("CH.{}/{}", done, total_ch),
                     palette::CREAM_PAPER,
                     palette::BARK_DARK,
                 )
             }
         }
         WorldSubView::Bundles => {
+            let total_slots = journal::COZY_BUNDLES.len() * 4;
             let donated: usize = journal::COZY_BUNDLES
                 .iter()
                 .map(|b| state.bundle_donated_count(b.id))
                 .sum();
             let done_all = state.save.journal.grand_bundle_claimed;
             (
-                format!("{}/16", donated),
+                format!("{}/{}", donated, total_slots),
                 if done_all {
                     palette::SAND_HIGHLIGHT
                 } else {
@@ -1305,15 +1334,21 @@ fn render_world_journal_pane(
     let claimed = journal::is_chapter_claimed(&state.save, ch.id);
     let ready = journal::is_chapter_ready_to_claim(state, ch);
 
-    // Row 1 (y=42..53): 4 Chapter pills + [LETTERS] archive button
+    // Row 1 (y=42..53): 5 Chapter pills + [LETTERS] archive button
     for (idx, c) in journal::STORY_CHAPTERS.iter().enumerate() {
-        let bx = 10 + (idx as i32) * 67;
-        let bw = 64;
+        let bx = 10 + (idx as i32) * 54;
+        let bw = 52;
         let sel = idx == ch_idx;
         let c_unlk = journal::is_chapter_unlocked(&state.save, c);
         let c_done = journal::is_chapter_claimed(&state.save, c.id);
         let c_rdy = journal::is_chapter_ready_to_claim(state, c);
-        let short = c.biome.def().short_name(state.locale);
+        let short = match c.biome {
+            BiomeId::CozyRiverbank => "RIV",
+            BiomeId::BambooMistGorge => "BMB",
+            BiomeId::CoralCove => "CRL",
+            BiomeId::MapleVale => "MPL",
+            BiomeId::FrostpineValley => "FRS",
+        };
         let lbl = if c_done {
             format!("v{}:{}", c.chapter_num, short)
         } else if c_rdy {
@@ -1751,10 +1786,10 @@ fn render_world_bundles_pane(
     let bundle_unlk = state.is_bundle_unlocked(bundle);
     let donated_cnt = state.bundle_donated_count(bundle.id);
 
-    // Row 1 (y=42..53): 4 Biome Bundle selector pills + total completed sets pill
+    // Row 1 (y=42..53): 5 Biome Bundle selector pills + total completed sets pill
     for (idx, b) in journal::COZY_BUNDLES.iter().enumerate() {
-        let bx = 10 + (idx as i32) * 67;
-        let bw = 64;
+        let bx = 10 + (idx as i32) * 54;
+        let bw = 52;
         let sel = idx == b_idx;
         let unlk = state.is_bundle_unlocked(b);
         let done = state.is_bundle_claimed(b.id);
@@ -1768,6 +1803,7 @@ fn render_world_bundles_pane(
             BiomeId::BambooMistGorge => "BMB",
             BiomeId::CoralCove => "CRL",
             BiomeId::MapleVale => "MPL",
+            BiomeId::FrostpineValley => "FRS",
         };
         let lbl = if done {
             format!("{} OK", short)
@@ -2127,10 +2163,10 @@ fn render_world_fishpedia_pane(
     s: &'static i18n::Strings,
     hits: &mut Vec<HitRect>,
 ) {
-    // Row 1 (y=42..53): 4 Biome filter pills (left) + biome discovery counter + pagination (right)
+    // Row 1 (y=42..53): 5 Biome filter pills (left) + biome discovery counter + pagination (right)
     for (idx, b) in biome::BIOMES.iter().enumerate() {
-        let bx = 10 + (idx as i32) * 46;
-        let bw = 44;
+        let bx = 10 + (idx as i32) * 42;
+        let bw = 40;
         let active = state.log_biome_filter == b.id;
         let lbl = b.short_name(state.locale);
         draw_button(
@@ -2158,7 +2194,7 @@ fn render_world_fishpedia_pane(
     let disc = state.discovered_fish_in_biome(state.log_biome_filter);
     let tot = state.total_fish_in_biome(state.log_biome_filter);
     let biome_stat = format!("Found: {}/{}", disc, tot);
-    font::draw_text_clipped(fb, 198, 44, 92, &biome_stat, palette::BARK_DARK);
+    font::draw_text_clipped(fb, 222, 44, 70, &biome_stat, palette::BARK_DARK);
 
     let total_pages = state.log_page_count();
     let page = state.log_page.min(total_pages.saturating_sub(1));
@@ -2296,12 +2332,18 @@ fn render_world_fishpedia_pane(
 
 fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitRect>) {
     let s = i18n::strings(state.locale);
+    let id = matches!(state.locale, i18n::Locale::Id);
 
-    // Row 1: Compact Timer Modes + Icon-Only Play/Pause & Reset + Recessed Session Pill (y=29..44)
-    let modes = [
-        (TimerMode::Pomodoro, s.mode_pomo, 10, 40),
-        (TimerMode::DeepWork, s.mode_deep, 52, 44),
-        (TimerMode::Stopwatch, "SW", 98, 36),
+    // Row 1: 4 Timer Modes (25/5 | 50/10 | Custom | SW) + Play/Reset + Custom Steppers or Focus Goal (y=29..44)
+    let custom_lbl = format!(
+        "{}/{}",
+        state.save.settings.custom_focus_minutes, state.save.settings.custom_break_minutes
+    );
+    let modes: [(TimerMode, &str, i32, i32); 4] = [
+        (TimerMode::Pomodoro, s.mode_pomo, 10, 34),
+        (TimerMode::DeepWork, s.mode_deep, 46, 38),
+        (TimerMode::Custom, &custom_lbl, 86, 38),
+        (TimerMode::Stopwatch, "SW", 126, 26),
     ];
     for (mode, lbl, mx, mw) in modes {
         let active = state.timer.mode == mode;
@@ -2315,37 +2357,21 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
         } else {
             palette::INK_PLUM
         };
-        if mode == TimerMode::Stopwatch {
-            draw_icon_label_button(
-                fb,
-                mx,
-                29,
-                mw,
-                15,
-                MiniIcon::ClockAuto,
-                lbl,
-                bg,
-                fg,
-                hits,
-                UiAction::SetTimerMode(mode),
-            );
-        } else {
-            draw_button(
-                fb,
-                mx,
-                29,
-                mw,
-                15,
-                lbl,
-                bg,
-                fg,
-                hits,
-                UiAction::SetTimerMode(mode),
-            );
-        }
+        draw_button(
+            fb,
+            mx,
+            29,
+            mw,
+            15,
+            lbl,
+            bg,
+            fg,
+            hits,
+            UiAction::SetTimerMode(mode),
+        );
     }
 
-    // Crisp Icon-Only Play/Pause + Reset (with 150ms hover tooltip!)
+    // Crisp Icon-Only Play/Pause + Reset (x=155..193)
     let start_icon = if state.timer.running {
         MiniIcon::Pause
     } else {
@@ -2358,9 +2384,9 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
     };
     draw_icon_button(
         fb,
-        139,
+        155,
         29,
-        22,
+        18,
         15,
         start_icon,
         start_bg,
@@ -2370,9 +2396,9 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
     );
     draw_icon_button(
         fb,
-        163,
+        175,
         29,
-        22,
+        18,
         15,
         MiniIcon::Reset,
         palette::PARCHMENT_MID,
@@ -2381,24 +2407,64 @@ fn render_tab_focus(fb: &mut Framebuffer, state: &GameState, hits: &mut Vec<HitR
         UiAction::ResetFocus,
     );
 
-    // Recessed Session Summary Pill (x=190..350, w=160) — clearly non-clickable status readout!
-    let sess_txt = format!(
-        "{}: {}  |  {}m {}",
-        s.sessions_lbl,
-        state.save.stats.completed_sessions,
-        state.save.stats.total_focus_minutes,
-        s.mins_lbl
-    );
-    draw_status_pill(
-        fb,
-        190,
-        29,
-        160,
-        15,
-        &sess_txt,
-        palette::CREAM_PAPER,
-        palette::BARK_DARK,
-    );
+    // Right Zone (x=196..350, w=154): Custom Duration Steppers when Custom active, else Current Focus Goal!
+    if state.timer.mode == TimerMode::Custom {
+        draw_button(fb, 196, 29, 14, 15, "-", palette::PARCHMENT_MID, palette::INK_PLUM, hits, UiAction::AdjustCustomFocus(-5));
+        let flbl = format!("F:{}m", state.save.settings.custom_focus_minutes);
+        draw_status_pill(fb, 211, 29, 44, 15, &flbl, palette::CREAM_PAPER, palette::INK_PLUM);
+        draw_button(fb, 256, 29, 14, 15, "+", palette::PARCHMENT_MID, palette::INK_PLUM, hits, UiAction::AdjustCustomFocus(5));
+
+        draw_button(fb, 276, 29, 14, 15, "-", palette::PARCHMENT_MID, palette::INK_PLUM, hits, UiAction::AdjustCustomBreak(-5));
+        let blbl = format!("B:{}m", state.save.settings.custom_break_minutes);
+        draw_status_pill(fb, 291, 29, 44, 15, &blbl, palette::CREAM_PAPER, palette::BARK_DARK);
+        draw_button(fb, 336, 29, 14, 15, "+", palette::PARCHMENT_MID, palette::INK_PLUM, hits, UiAction::AdjustCustomBreak(5));
+    } else {
+        let has_goal = !state.save.focus_goal.trim().is_empty();
+        let box_w = if has_goal && !state.focus_goal_focused { 139 } else { 154 };
+        fb.fill_rect(196, 29, box_w, 15, palette::CREAM_PAPER);
+        fb.stroke_rect(
+            196,
+            29,
+            box_w,
+            15,
+            if state.focus_goal_focused {
+                palette::AMBER_GOLD
+            } else {
+                palette::CEDAR_BASE
+            },
+        );
+        if state.save.focus_goal.is_empty() && !state.focus_goal_focused {
+            let ph = if id { "Target sesi ini..." } else { "Set focus goal..." };
+            font::draw_text_clipped(fb, 200, 33, box_w - 8, ph, palette::MUTED_STONE);
+        } else {
+            let cur = if state.focus_goal_focused && ((state.anim_time * 2.0) as i32) % 2 == 0 {
+                "_"
+            } else {
+                ""
+            };
+            let raw = if state.meeting_stealth_active && !state.focus_goal_focused {
+                "[Focus Session]".to_string()
+            } else {
+                format!("{}{}", state.save.focus_goal, cur)
+            };
+            font::draw_text_clipped(fb, 200, 33, box_w - 8, &raw, palette::PINE_BASE);
+        }
+        hits.push(HitRect::new(196, 29, box_w, 15, UiAction::FocusGoalInput));
+        if has_goal && !state.focus_goal_focused {
+            draw_button(
+                fb,
+                337,
+                29,
+                13,
+                15,
+                "x",
+                palette::PARCHMENT_MID,
+                palette::TERRACOTTA,
+                hits,
+                UiAction::ClearFocusGoal,
+            );
+        }
+    }
 
     // Row 2: Icon + Label Sub-Views `[TASKS]` | `[AGENDA]` | `[STATS]` + Context Controls (y=47..58)
     let focus_sub = state.focus_sub_view;
@@ -5719,13 +5785,29 @@ fn render_setup_general_pane(
         UiAction::CycleLanguage,
     );
 
-    // Row 2: Windows Global Hotkeys (Alt+Shift+T/C/L/F)
-    font::draw_text(fb, 190, 77, "Hotkeys:", palette::INK_PLUM);
-    let hk_on = state.save.settings.global_hotkeys_enabled;
+    // Row 2: 1-Click Launch on Windows Startup (HKCU\...\Run)
+    font::draw_text(fb, 190, 77, "Startup:", palette::INK_PLUM);
+    let st_on = state.save.settings.launch_on_startup;
     draw_button(
         fb,
         244,
         74,
+        100,
+        13,
+        if st_on { s.on_lbl } else { s.off_lbl },
+        if st_on { palette::SAGE_LEAF } else { palette::CREAM_PAPER },
+        palette::INK_PLUM,
+        hits,
+        UiAction::ToggleLaunchOnStartup,
+    );
+
+    // Row 3: Windows Global Hotkeys (Alt+Shift+T/C/L/F)
+    font::draw_text(fb, 190, 93, "Hotkeys:", palette::INK_PLUM);
+    let hk_on = state.save.settings.global_hotkeys_enabled;
+    draw_button(
+        fb,
+        244,
+        90,
         100,
         13,
         if hk_on { "ALT+SHF ON" } else { s.off_lbl },
@@ -5735,13 +5817,13 @@ fn render_setup_general_pane(
         UiAction::ToggleGlobalHotkeys,
     );
 
-    // Row 3: Pomodoro Auto-Mood Audio Shift
-    font::draw_text(fb, 190, 93, "Mood:", palette::INK_PLUM);
+    // Row 4: Pomodoro Auto-Mood Audio Shift
+    font::draw_text(fb, 190, 109, "Mood:", palette::INK_PLUM);
     let pm_on = state.save.settings.pomodoro_auto_mood;
     draw_button(
         fb,
         244,
-        90,
+        106,
         100,
         13,
         if pm_on { "AUTO SHIFT" } else { "MANUAL" },
@@ -5751,13 +5833,13 @@ fn render_setup_general_pane(
         UiAction::TogglePomodoroAutoMood,
     );
 
-    // Row 4: Diorama Mini-Radio & BPM Music Notes
-    font::draw_text(fb, 190, 109, "Notes:", palette::INK_PLUM);
+    // Row 5: Diorama Mini-Radio & BPM Music Notes
+    font::draw_text(fb, 190, 125, "Notes:", palette::INK_PLUM);
     let dn_on = state.save.settings.diorama_music_notes;
     draw_button(
         fb,
         244,
-        106,
+        122,
         100,
         13,
         if dn_on {
@@ -5771,18 +5853,6 @@ fn render_setup_general_pane(
         palette::INK_PLUM,
         hits,
         UiAction::ToggleDioramaMusicNotes,
-    );
-
-    // Row 5: Compact Hotkey Cheat-Sheet Strip
-    fb.fill_rect(190, 123, 154, 13, palette::CREAM_PAPER);
-    fb.stroke_rect(190, 123, 154, 13, palette::CEDAR_BASE);
-    font::draw_text_clipped(
-        fb,
-        194,
-        126,
-        146,
-        "Alt+Shf: T C L F | 1-6",
-        palette::BARK_DARK,
     );
 }
 
@@ -6876,7 +6946,17 @@ fn render_companion_card(
     hits.push(HitRect::new(8, 189, 164, 12, UiAction::OpenBaitShop));
 
     fb.fill_rect(10, 204, 160, 26, palette::PARCHMENT_MID);
-    fb.stroke_rect(10, 204, 160, 26, palette::CEDAR_BASE);
+    fb.stroke_rect(
+        10,
+        204,
+        160,
+        26,
+        if state.focus_goal_focused {
+            palette::AMBER_GOLD
+        } else {
+            palette::CEDAR_BASE
+        },
+    );
     if let Some(toast) = &state.toast_text {
         font::draw_text_clipped(fb, 14, 213, 152, toast, palette::PINE_BASE);
     } else if let Some(meeting) = &state.active_meeting_title {
@@ -6885,6 +6965,24 @@ fn render_companion_card(
     } else if let Some(ev_title) = &state.timer.linked_event_title {
         font::draw_text(fb, 14, 207, "Focus Block:", palette::PINE_BASE);
         font::draw_text_clipped(fb, 14, 218, 152, ev_title, palette::INK_PLUM);
+    } else if state.focus_goal_focused || state.active_focus_goal_display().is_some() {
+        let lbl = if matches!(state.locale, i18n::Locale::Id) {
+            "Target Fokus:"
+        } else {
+            "Focus Goal:"
+        };
+        font::draw_text(fb, 14, 207, lbl, palette::PINE_BASE);
+        let cur = if state.focus_goal_focused && ((state.anim_time * 2.0) as i32) % 2 == 0 {
+            "_"
+        } else {
+            ""
+        };
+        let disp = if state.focus_goal_focused {
+            format!("{}{}", state.save.focus_goal, cur)
+        } else {
+            state.active_focus_goal_display().unwrap_or("").to_string()
+        };
+        font::draw_text_clipped(fb, 14, 218, 152, &disp, palette::INK_PLUM);
     } else if let Some(quote) = &state.last_bottle_quote {
         font::draw_text(fb, 14, 207, s.bottle_lbl, palette::DENIM_COZY);
         font::draw_text_clipped(fb, 14, 218, 152, quote, palette::INK_PLUM);
@@ -6898,10 +6996,11 @@ fn render_companion_card(
         } else if state.timer.is_actively_focusing() {
             "Auto-fishing active..."
         } else {
-            "Click river or Start!"
+            "Click to set Focus Goal!"
         };
         font::draw_text_clipped(fb, 14, 213, 152, hint, palette::MUTED_STONE);
     }
+    hits.push(HitRect::new(10, 204, 160, 26, UiAction::FocusGoalInput));
 }
 
 /// Apply a UI click action to `GameState` and return any async `SyncCommand`s
@@ -7345,6 +7444,12 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::PetMapleFox => {
             state.pet_maple_fox();
         }
+        UiAction::PetFrostCapybara => {
+            state.pet_frost_capybara();
+        }
+        UiAction::PetFrostBird => {
+            state.pet_frost_bird();
+        }
         UiAction::CycleStatsWeek(delta) => {
             state.cycle_stats_week(delta);
         }
@@ -7440,6 +7545,22 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::CycleLanguage => {
             state.cycle_language();
         }
+        UiAction::AdjustCustomFocus(delta) => {
+            state.adjust_custom_focus_minutes(delta);
+        }
+        UiAction::AdjustCustomBreak(delta) => {
+            state.adjust_custom_break_minutes(delta);
+        }
+        UiAction::FocusGoalInput => {
+            state.focus_goal_focused = true;
+            state.task_input_focused = false;
+        }
+        UiAction::ClearFocusGoal => {
+            state.clear_focus_goal();
+        }
+        UiAction::ToggleLaunchOnStartup => {
+            state.toggle_launch_on_startup();
+        }
     }
     cmds
 }
@@ -7487,7 +7608,7 @@ pub fn handle_expanded_wheel(state: &mut GameState, step: i32) -> bool {
 /// Feature 22 & 24 — Lightweight keyboard shortcuts in Expanded Mode & Quick Popovers:
 /// `1..6` switch 6 Pillar tabs (Expanded), `Space` toggles Play/Pause, `M` toggles Mute, `Esc` dismisses/minimizes.
 pub fn handle_expanded_shortcut(state: &mut GameState, vk: u16) -> bool {
-    if state.ui_mode == UiMode::Minimized || state.task_input_focused {
+    if state.ui_mode == UiMode::Minimized || state.task_input_focused || state.focus_goal_focused {
         return false;
     }
     if state.ui_mode.is_popover() {

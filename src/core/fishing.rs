@@ -154,6 +154,8 @@ impl FishingMachine {
                                 | "fish_reef_squid"
                                 | "fish_copper_loach"
                                 | "fish_autumn_crayfish"
+                                | "fish_snow_smelt"
+                                | "fish_glacier_crayfish"
                         ) {
                             w *= 1.25;
                         }
@@ -175,6 +177,9 @@ impl FishingMachine {
                                 | "fish_golden_medaka"
                                 | "fish_harvest_salmon"
                                 | "fish_ember_koi"
+                                | "fish_winter_grayling"
+                                | "fish_aurora_trout"
+                                | "fish_celestial_sturgeon"
                         ) {
                             w *= 1.30;
                         }

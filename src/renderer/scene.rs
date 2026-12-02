@@ -39,6 +39,18 @@ pub fn render_diorama(
         );
         return;
     }
+    if biome == BiomeId::FrostpineValley {
+        crate::renderer::frostpine_valley::render_frostpine_valley_diorama(
+            fb,
+            assets,
+            state,
+            ox,
+            oy,
+            hits,
+            allow_peek_toolbar,
+        );
+        return;
+    }
     let biome_def = biome.def();
     let tod = state.current_time_of_day();
     let weather = state.effective_weather();
@@ -179,7 +191,7 @@ pub fn render_diorama(
                 }
             }
         },
-        BiomeId::MapleVale => unreachable!(),
+        BiomeId::MapleVale | BiomeId::FrostpineValley => unreachable!(),
     }
 
     // Reusable atmospheric mist assets (used in Misty weather + subtle gorge valley mist)
@@ -528,7 +540,7 @@ pub fn render_diorama(
                 fb, assets, ox, oy, tod, wind, t,
             );
         }
-        BiomeId::MapleVale => {}
+        BiomeId::MapleVale | BiomeId::FrostpineValley => {}
     }
 
     // -------------------------------------------------------------------------
@@ -553,7 +565,7 @@ pub fn render_diorama(
             let lily_f = ((t * 1.4) as usize) % lily_sheet.frames.max(1);
             fb.blit_sprite(lily_sheet, lily_f, ox + 93, oy + 72, Some(tod));
         }
-        BiomeId::CoralCove | BiomeId::MapleVale => {
+        BiomeId::CoralCove | BiomeId::MapleVale | BiomeId::FrostpineValley => {
             // Surface waves, lapping coastal foam, darting micro reef fish & rising pearl bubbles
             // are already rendered seamlessly inside `render_coral_cove_environment`.
         }
@@ -854,7 +866,7 @@ pub fn render_diorama(
     let boat_dx: i32 = match biome {
         BiomeId::CozyRiverbank => 0,
         BiomeId::BambooMistGorge => 8,
-        BiomeId::CoralCove | BiomeId::MapleVale => 0,
+        BiomeId::CoralCove | BiomeId::MapleVale | BiomeId::FrostpineValley => 0,
     };
     let has_boat = biome != BiomeId::CoralCove;
     let boat_frame = ((t * 2.0) as usize) % 2;
@@ -965,7 +977,7 @@ pub fn render_diorama(
         BiomeId::BambooMistGorge => (ox + 32, oy + 66 + bite_dip),
         // Cast directly out from the coastal promontory into the sunlit turquoise canyon!
         BiomeId::CoralCove => (ox + 68, oy + 39 + bite_dip),
-        BiomeId::MapleVale => (ox + 39, oy + 64 + bite_dip),
+        BiomeId::MapleVale | BiomeId::FrostpineValley => (ox + 39, oy + 64 + bite_dip),
     };
 
     if state.fishing.bobber_visible() {
@@ -1112,7 +1124,7 @@ pub fn render_diorama(
                 tod,
             );
         }
-        BiomeId::MapleVale => {}
+        BiomeId::MapleVale | BiomeId::FrostpineValley => {}
     }
 
     // Layer 7b — Clickable Mascot Frog "Si Kodock" perched on left boulder or right pier/rock!
@@ -1136,7 +1148,7 @@ pub fn render_diorama(
                     (145, 25 + (raw_fy - 42).clamp(-4, 2))
                 }
             }
-            BiomeId::MapleVale => (raw_fx, raw_fy),
+            BiomeId::MapleVale | BiomeId::FrostpineValley => (raw_fx, raw_fy),
         };
         fb.blit_sprite_flipped(
             assets.get("fx_frog"),
@@ -1229,7 +1241,7 @@ pub fn render_diorama(
             // Cozy Night Seaside Lantern radial glow + gentle underwater reef bioluminescence!
             crate::renderer::coral_cove::render_coral_cove_lighting(fb, ox, oy, tod, t);
         }
-        BiomeId::MapleVale => {}
+        BiomeId::MapleVale | BiomeId::FrostpineValley => {}
     }
 
     // Mist Plane 4 — Silky low-lying foreground mist ribbons gliding smoothly across

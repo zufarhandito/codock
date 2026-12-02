@@ -51,6 +51,10 @@ pub struct JournalSaveData {
     pub petted_maple_deer: bool,
     #[serde(default)]
     pub petted_maple_fox: bool,
+    #[serde(default)]
+    pub petted_frost_capybara: bool,
+    #[serde(default)]
+    pub petted_frost_bird: bool,
     /// One-time guard ensuring Smart Retroactive Migration runs cleanly once on pre-Feature-21 saves.
     #[serde(default)]
     pub migrated_v1: bool,
@@ -126,9 +130,27 @@ pub const STORY_LETTERS: &[StoryLetterDef] = &[
         chapter_tag: "*",
         title_en: "Keeper of Codock Island",
         title_id: "Penjaga Pulau Codock",
-        body_en: "Every shore on my map now bears your footsteps and calm hours of work. The journal is yours to continue -- the river never rushes, yet always arrives. Proud of you, always.",
-        body_id: "Setiap tepian di petaku kini menyimpan jejak dan jam fokusmu. Jurnal ini milikmu untuk dilanjutkan -- sungai tak pernah terburu, namun selalu sampai. Kakek bangga padamu.",
+        body_en: "Every shore on my map now bears your footsteps and calm hours of work. Yet beyond the northeast snow pass lies Frostpine Valley -- where a warm spring steams beneath snow-laden pines.",
+        body_id: "Setiap tepian di petaku kini menyimpan jejak dan jam fokusmu. Namun di balik celah salju timur laut ada Lembah Pinus Salju -- tempat mata air hangat mengepul di bawah hutan pinus.",
         requires_chapter: Some("ch4_maple"),
+    },
+    StoryLetterDef {
+        id: "letter_ch5_frostpine",
+        chapter_tag: "5",
+        title_en: "Winter Snowfall Pass",
+        title_id: "Lembah Pinus Salju",
+        body_en: "Bring a warm scarf and leave the skiff behind -- sit on the snowy cedar log beside the lantern. Greet the yuzu capybara and the tiny white snow fairy bird; under alpine mist swims the Frost Spirit Sturgeon.",
+        body_id: "Bawa syal hangat dan duduklah di batang kayu salju dekat lentera. Sapa kapibara yuzu dan burung peri salju putih di dahan pinus; di balik kabut dingin berenang Sturgeon Roh Salju.",
+        requires_chapter: Some("ch4_maple"),
+    },
+    StoryLetterDef {
+        id: "letter_ch5_epilogue",
+        chapter_tag: "+",
+        title_en: "Stillness Beneath Snow",
+        title_id: "Hening di Bawah Salju",
+        body_en: "Even in the deepest winter valley, warmth gathers wherever you sit quietly and focus. From pines to reefs to snowy peaks, the river never rushes, yet always arrives. Proud of you, always.",
+        body_id: "Bahkan di lembah salju terdalam, kehangatan tumbuh saat kau duduk tenang dan fokus. Dari pinus, karang, hingga puncak salju, sungai tak pernah terburu namun selalu sampai. Kakek bangga padamu.",
+        requires_chapter: Some("ch5_frostpine"),
     },
 ];
 
@@ -144,6 +166,7 @@ pub enum ObjectiveKind {
     TrophyCatches(u32),
     OwnAnyCharm,
     GreetMapleWildlife,
+    GreetFrostpineWildlife,
     MythicOrRareCatches { rare_target: u32 },
     FocusMinutesAndBundles { minutes: u32, bundles: u32 },
 }
@@ -312,6 +335,35 @@ const CH4_OBJS: [ChapterObjectiveDef; 4] = [
     },
 ];
 
+const CH5_OBJS: [ChapterObjectiveDef; 4] = [
+    ChapterObjectiveDef {
+        kind: ObjectiveKind::GreetFrostpineWildlife,
+        label_en: "Pet Capybara & Snow Bird",
+        label_id: "Sapa Kapibara & Burung Salju",
+    },
+    ChapterObjectiveDef {
+        kind: ObjectiveKind::DiscoverBiomeSpecies {
+            biome: BiomeId::FrostpineValley,
+            count: 6,
+        },
+        label_en: "Discover 6 Frostpine fish",
+        label_id: "Temukan 6 ikan Pinus Salju",
+    },
+    ChapterObjectiveDef {
+        kind: ObjectiveKind::MythicOrRareCatches { rare_target: 10 },
+        label_en: "Catch 1 Mythic (or 10 Rare)",
+        label_id: "Tangkap 1 Mythic / 10 Rare",
+    },
+    ChapterObjectiveDef {
+        kind: ObjectiveKind::FocusMinutesAndBundles {
+            minutes: 750,
+            bundles: 3,
+        },
+        label_en: "750m Focus & 3 Bundles",
+        label_id: "750m Fokus & 3 Bundle",
+    },
+];
+
 pub const STORY_CHAPTERS: &[StoryChapterDef] = &[
     StoryChapterDef {
         id: "ch1_riverbank",
@@ -379,15 +431,34 @@ pub const STORY_CHAPTERS: &[StoryChapterDef] = &[
         title_id: "Bab 4: Panen Musim Gugur",
         intro_letter_id: "letter_ch4_maple",
         reward_letter_id: "letter_finale",
-        unlocks_biome: None,
+        unlocks_biome: Some(BiomeId::FrostpineValley),
         reward_coins: 200,
         reward_bait_id: "bait_star",
         reward_bait_qty: 3,
         reward_material: None,
         reward_gear_id: Some("hat_keeper_crown"),
-        reward_summary_en: "Ending + Keeper Crown +200C",
-        reward_summary_id: "Tamat + Mahkota Penjaga +200C",
+        reward_summary_en: "Unlock Frostpine + Crown +200C",
+        reward_summary_id: "Buka Salju + Mahkota +200C",
         objectives: &CH4_OBJS,
+    },
+    StoryChapterDef {
+        id: "ch5_frostpine",
+        arc: StoryArcId::MainJourney,
+        chapter_num: 5,
+        biome: BiomeId::FrostpineValley,
+        title_en: "Ch.5: Stillness of Frostpine",
+        title_id: "Bab 5: Hening Pinus Salju",
+        intro_letter_id: "letter_ch5_frostpine",
+        reward_letter_id: "letter_ch5_epilogue",
+        unlocks_biome: None,
+        reward_coins: 250,
+        reward_bait_id: "bait_star",
+        reward_bait_qty: 4,
+        reward_material: Some(("mat_golden_scale", 2)),
+        reward_gear_id: None,
+        reward_summary_en: "Epilogue +250C +4 Star +2 Scale",
+        reward_summary_id: "Epilog +250C +4 Btg +2 Sisik",
+        objectives: &CH5_OBJS,
     },
 ];
 
@@ -632,6 +703,50 @@ pub const COZY_BUNDLES: &[CozyBundleDef] = &[
         reward_label_en: "Maple Lamp +150C +3 Star",
         reward_label_id: "Lentera Maple +150C +3 Btg",
     },
+    CozyBundleDef {
+        id: "bnd_frostpine",
+        arc: StoryArcId::MainJourney,
+        biome: BiomeId::FrostpineValley,
+        name_en: "Frostpine Winter Hearth",
+        name_id: "Hangat Pinus Salju",
+        slots: [
+            BundleSlotDef {
+                kind: BundleItemKind::Fish {
+                    item_id: "fish_snow_smelt",
+                },
+                hint_en: "Frostpine: Any / Rain",
+                hint_id: "Salju: Bebas / Hujan",
+            },
+            BundleSlotDef {
+                kind: BundleItemKind::Fish {
+                    item_id: "fish_alpine_char",
+                },
+                hint_en: "Frostpine: Morning",
+                hint_id: "Salju: Pagi hari",
+            },
+            BundleSlotDef {
+                kind: BundleItemKind::Fish {
+                    item_id: "fish_aurora_trout",
+                },
+                hint_en: "Frostpine: Mist + Luck",
+                hint_id: "Salju: Kabut + Hoki",
+            },
+            BundleSlotDef {
+                kind: BundleItemKind::Material {
+                    mat_id: "mat_glow_pebble",
+                    qty: 3,
+                },
+                hint_en: "Drops Eve/Night/Mist",
+                hint_id: "Drop Sore/Malam/Kabut",
+            },
+        ],
+        reward_gear_id: "decor_yuzu_tub",
+        reward_coins: 160,
+        reward_bait_id: "bait_star",
+        reward_bait_qty: 3,
+        reward_label_en: "Yuzu Tub +160C +3 Star",
+        reward_label_id: "Bak Yuzu +160C +3 Btg",
+    },
 ];
 
 pub const GRAND_BUNDLE_REWARD_GEAR: &str = "outer_heritage";
@@ -717,6 +832,16 @@ pub fn eval_objective(state: &GameState, kind: ObjectiveKind) -> (u32, u32, bool
             }
             (cur, 2, cur >= 2)
         }
+        ObjectiveKind::GreetFrostpineWildlife => {
+            let mut cur = 0u32;
+            if state.save.journal.petted_frost_capybara {
+                cur += 1;
+            }
+            if state.save.journal.petted_frost_bird {
+                cur += 1;
+            }
+            (cur, 2, cur >= 2)
+        }
         ObjectiveKind::MythicOrRareCatches { rare_target } => {
             let has_mythic = state.cfg.items.iter().any(|it| {
                 it.rarity == "Mythic"
@@ -781,6 +906,7 @@ pub fn is_letter_unread(save: &SaveData, letter: &StoryLetterDef) -> bool {
     is_letter_unlocked(save, letter) && !save.journal.read_letters.iter().any(|id| id == letter.id)
 }
 
+#[allow(dead_code)]
 pub fn is_base_story_complete(save: &SaveData) -> bool {
     is_chapter_claimed(save, "ch4_maple")
 }
@@ -804,6 +930,8 @@ fn is_rain_boosted(item_id: &str) -> bool {
             | "fish_reef_crab"
             | "fish_copper_loach"
             | "fish_autumn_crayfish"
+            | "fish_snow_smelt"
+            | "fish_glacier_crayfish"
     )
 }
 
@@ -823,6 +951,9 @@ fn is_mist_boosted(item_id: &str) -> bool {
             | "fish_golden_medaka"
             | "fish_harvest_salmon"
             | "fish_ember_koi"
+            | "fish_winter_grayling"
+            | "fish_aurora_trout"
+            | "fish_celestial_sturgeon"
     )
 }
 
@@ -1015,5 +1146,7 @@ pub fn merge_monotonic_journal(target: &mut SaveData, other: &SaveData) {
         .max(other.journal.rare_or_mythic_catches_total);
     target.journal.petted_maple_deer |= other.journal.petted_maple_deer;
     target.journal.petted_maple_fox |= other.journal.petted_maple_fox;
+    target.journal.petted_frost_capybara |= other.journal.petted_frost_capybara;
+    target.journal.petted_frost_bird |= other.journal.petted_frost_bird;
     target.journal.migrated_v1 |= other.journal.migrated_v1;
 }

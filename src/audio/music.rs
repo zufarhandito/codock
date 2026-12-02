@@ -66,6 +66,7 @@ impl MusicStation {
                 BiomeId::BambooMistGorge => "BIOME: BAMBOO",
                 BiomeId::CoralCove => "BIOME: CORAL",
                 BiomeId::MapleVale => "BIOME: MAPLE",
+                BiomeId::FrostpineValley => "BIOME: FROST",
             },
             MusicStation::EightBit => "8-BIT LULLABY",
             MusicStation::Off => "AMBIENCE ONLY",
@@ -82,6 +83,7 @@ impl MusicStation {
                 BiomeId::BambooMistGorge => 64,
                 BiomeId::CoralCove => 74,
                 BiomeId::MapleVale => 66,
+                BiomeId::FrostpineValley => 62,
             },
             MusicStation::EightBit => 76,
         }
@@ -244,11 +246,23 @@ const PROG_LOFI_B: [[i32; 4]; 4] = [
     [55, 60, 62, 65], // G7sus4
     [48, 55, 59, 62], // Cmaj9
 ];
+const PROG_LOFI_C: [[i32; 4]; 4] = [
+    [50, 53, 57, 64], // Dm9
+    [55, 59, 62, 64], // G13
+    [52, 55, 59, 62], // Em7
+    [57, 60, 62, 67], // Am11
+];
 const PROG_PIANO: [[i32; 4]; 4] = [
     [48, 55, 60, 64], // Cmaj
     [55, 59, 62, 66], // Gmaj7
     [57, 60, 64, 67], // Am7
     [53, 57, 60, 64], // Fmaj7
+];
+const PROG_PIANO_B: [[i32; 4]; 4] = [
+    [53, 57, 60, 64], // Fmaj7
+    [52, 55, 59, 64], // Em7
+    [57, 60, 64, 71], // Am9
+    [55, 59, 62, 64], // G6
 ];
 const PROG_BAMBOO: [[i32; 4]; 4] = [
     [50, 57, 62, 64], // Dsus2
@@ -268,10 +282,17 @@ const PROG_MAPLE: [[i32; 4]; 4] = [
     [55, 59, 62, 66], // Gmaj7
     [57, 61, 64, 66], // A6
 ];
+const PROG_FROSTPINE: [[i32; 4]; 4] = [
+    [51, 58, 62, 65], // Ebmaj9
+    [48, 55, 58, 62], // Cm9
+    [56, 60, 63, 67], // Abmaj7
+    [58, 62, 65, 67], // Bb6
+];
 
 const SCALE_C_PENT: [i32; 6] = [72, 74, 76, 79, 81, 84];
 const SCALE_D_ZEN: [i32; 6] = [69, 71, 74, 76, 79, 81];
 const SCALE_D_AUTUMN: [i32; 6] = [74, 76, 78, 81, 83, 86];
+const SCALE_EB_WINTER: [i32; 6] = [75, 77, 79, 82, 84, 87];
 
 pub struct CozyMusicEngine {
     rng: MusicRng,
@@ -373,25 +394,28 @@ impl CozyMusicEngine {
     fn active_chord(&self, station: MusicStation, biome: BiomeId) -> [i32; 4] {
         let bar = self.bar_idx % 4;
         match station {
-            MusicStation::LoFi => {
-                if self.prog_variant % 2 == 0 {
-                    PROG_LOFI_A[bar]
-                } else {
-                    PROG_LOFI_B[bar]
-                }
-            }
-            MusicStation::Piano => {
-                if self.prog_variant % 2 == 0 {
-                    PROG_PIANO[bar]
-                } else {
-                    PROG_LOFI_A[bar]
-                }
-            }
+            MusicStation::LoFi => match self.prog_variant % 3 {
+                0 => PROG_LOFI_A[bar],
+                1 => PROG_LOFI_B[bar],
+                _ => PROG_LOFI_C[bar],
+            },
+            MusicStation::Piano => match self.prog_variant % 3 {
+                0 => PROG_PIANO[bar],
+                1 => PROG_PIANO_B[bar],
+                _ => PROG_LOFI_A[bar],
+            },
             MusicStation::Biome => match biome {
-                BiomeId::CozyRiverbank => PROG_LOFI_A[bar],
+                BiomeId::CozyRiverbank => {
+                    if self.prog_variant % 2 == 0 {
+                        PROG_LOFI_A[bar]
+                    } else {
+                        PROG_LOFI_C[bar]
+                    }
+                }
                 BiomeId::BambooMistGorge => PROG_BAMBOO[bar],
                 BiomeId::CoralCove => PROG_CORAL[bar],
                 BiomeId::MapleVale => PROG_MAPLE[bar],
+                BiomeId::FrostpineValley => PROG_FROSTPINE[bar],
             },
             MusicStation::EightBit => {
                 if self.prog_variant % 2 == 0 {
@@ -429,6 +453,7 @@ impl CozyMusicEngine {
                     BiomeId::BambooMistGorge => (Timbre::KotoPluck, 2.4, 0.13),
                     BiomeId::CoralCove => (Timbre::Kalimba, 2.5, 0.135),
                     BiomeId::MapleVale => (Timbre::FeltPiano, 3.4, 0.145),
+                    BiomeId::FrostpineValley => (Timbre::FeltPiano, 3.9, 0.14),
                 },
                 MusicStation::EightBit => (Timbre::SoftPulse, 1.4, 0.085),
                 MusicStation::Off => return,
@@ -467,19 +492,23 @@ impl CozyMusicEngine {
                         lp: 0.0,
                     };
                 }
-                if step % 2 == 0 && self.rng.f32() < 0.78 {
+                if step % 2 == 0 && self.rng.f32() < 0.74 {
                     self.hat = HiHatDrum {
                         active: true,
                         age: 0.0,
-                        vel: if step % 4 == 2 { 0.065 } else { 0.042 },
+                        vel: if step % 4 == 2 { 0.054 } else { 0.036 },
                         hp_prev: 0.0,
                     };
                 }
+                // Warm bass passing step on bar turnaround (step 14) for organic groove
+                if step == 14 && self.bar_idx % 2 == 1 && self.rng.f32() < 0.65 {
+                    self.spawn_bass(chord[0] + 2, 0.75, 0.14);
+                }
                 // Occasional gentle Rhodes top-note fill on offbeats
-                if (step == 6 || step == 14) && self.rng.f32() < 0.42 * melody_boost {
+                if (step == 6 || step == 10 || step == 14) && self.rng.f32() < 0.44 * melody_boost {
                     let note = SCALE_C_PENT[(self.rng.next_u32() as usize) % SCALE_C_PENT.len()];
                     let pan = self.rng.range(-0.4, 0.4);
-                    self.spawn_note(Timbre::Rhodes, note, 1.5, 0.085 * melody_boost, pan);
+                    self.spawn_note(Timbre::Rhodes, note, 1.65, 0.092 * melody_boost, pan);
                 }
             }
             MusicStation::Piano => {
@@ -533,6 +562,16 @@ impl CozyMusicEngine {
                         let note = SCALE_D_AUTUMN[(self.rng.next_u32() as usize) % SCALE_D_AUTUMN.len()];
                         let pan = self.rng.range(-0.4, 0.4);
                         self.spawn_note(Timbre::MusicBox, note, 2.2, 0.085, pan);
+                    }
+                }
+                BiomeId::FrostpineValley => {
+                    // Ethereal crystalline winter celesta / snow-bell melody over warm felt chords
+                    if (step == 2 || step == 6 || step == 10 || step == 14)
+                        && self.rng.f32() < 0.56 * melody_boost
+                    {
+                        let note = SCALE_EB_WINTER[(self.rng.next_u32() as usize) % SCALE_EB_WINTER.len()];
+                        let pan = self.rng.range(-0.48, 0.48);
+                        self.spawn_note(Timbre::MusicBox, note, 2.7, 0.09 * melody_boost, pan);
                     }
                 }
             },

@@ -342,6 +342,22 @@ fn default_music_station() -> MusicStation {
     MusicStation::LoFi
 }
 
+fn default_custom_focus_minutes() -> u32 {
+    35
+}
+
+fn default_custom_break_minutes() -> u32 {
+    5
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FocusSessionLog {
+    pub date: String,
+    pub minutes: u32,
+    #[serde(default)]
+    pub goal: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SettingsData {
     pub scale: u32,
@@ -374,6 +390,12 @@ pub struct SettingsData {
     pub global_hotkeys_enabled: bool,
     #[serde(default = "default_auto_str")]
     pub language_override: String,
+    #[serde(default = "default_custom_focus_minutes")]
+    pub custom_focus_minutes: u32,
+    #[serde(default = "default_custom_break_minutes")]
+    pub custom_break_minutes: u32,
+    #[serde(default)]
+    pub launch_on_startup: bool,
     pub always_on_top: bool,
     pub time_mode: String,
     #[serde(default = "default_auto_str")]
@@ -435,6 +457,9 @@ impl Default for SettingsData {
             diorama_music_notes: true,
             global_hotkeys_enabled: true,
             language_override: "auto".to_string(),
+            custom_focus_minutes: default_custom_focus_minutes(),
+            custom_break_minutes: default_custom_break_minutes(),
+            launch_on_startup: false,
             always_on_top: true,
             time_mode: "auto".to_string(),
             weather_mode: "auto".to_string(),
@@ -534,6 +559,11 @@ pub struct SaveData {
     /// Feature 21: "The Old Angler's Journal" story chapters, Grandpa letters & manual Cozy Bundles.
     #[serde(default)]
     pub journal: JournalSaveData,
+    /// Feature 25: Current 1-line Focus Goal ("What am I working on?") & recent focus log.
+    #[serde(default)]
+    pub focus_goal: String,
+    #[serde(default)]
+    pub recent_focus_sessions: Vec<FocusSessionLog>,
 }
 
 impl Default for SaveData {
@@ -590,6 +620,8 @@ impl Default for SaveData {
             active_biome: biome::default_biome_id(),
             unlocked_biomes: biome::default_unlocked_biomes(),
             journal: JournalSaveData::default(),
+            focus_goal: String::new(),
+            recent_focus_sessions: Vec::new(),
         }
     }
 }
@@ -900,6 +932,7 @@ pub struct GameState {
     pub anim_time: f64,
     pub task_input: String,
     pub task_input_focused: bool,
+    pub focus_goal_focused: bool,
     pub selected_basket_idx: usize,
     pub basket_scroll: usize,
     pub task_scroll: usize,
@@ -910,6 +943,10 @@ pub struct GameState {
     pub maple_deer_cooldown: f64,
     pub maple_fox_react_timer: f64,
     pub maple_fox_cooldown: f64,
+    pub frost_capybara_react_timer: f64,
+    pub frost_capybara_cooldown: f64,
+    pub frost_bird_react_timer: f64,
+    pub frost_bird_cooldown: f64,
     pub world_selected_biome: BiomeId,
     pub world_map_card_open: bool,
     pub world_map_pan_x: f32,
@@ -1062,7 +1099,17 @@ impl GameState {
                 save.unlocked_biomes.push(b_id);
             }
         }
-        let migrated_journal = journal::migrate_legacy_save_journal(&mut save, &cfg);
+        let mut migrated_journal = journal::migrate_legacy_save_journal(&mut save, &cfg);
+        if journal::is_chapter_claimed(&save, "ch4_maple")
+            && !save
+                .unlocked_biomes
+                .iter()
+                .any(|id| id == BiomeId::FrostpineValley.id())
+        {
+            save.unlocked_biomes
+                .push(BiomeId::FrostpineValley.id().to_string());
+            migrated_journal = true;
+        }
         let init_chapter = journal::STORY_CHAPTERS
             .iter()
             .position(|c| !journal::is_chapter_claimed(&save, c.id))
@@ -1075,12 +1122,16 @@ impl GameState {
             .filter(|b| b.is_unlocked(&save.unlocked_biomes, &owned_dlc_app_ids))
             .map(|b| b.id.id().to_string())
             .collect();
-        let timer = FocusTimer::new(
+        let mut timer = FocusTimer::new(
             save.settings.focus_minutes,
             save.settings.break_minutes,
             fast_demo,
             &cfg,
         );
+        save.settings.custom_focus_minutes = save.settings.custom_focus_minutes.clamp(10, 120);
+        save.settings.custom_break_minutes = save.settings.custom_break_minutes.clamp(5, 30);
+        timer.custom_focus_minutes = save.settings.custom_focus_minutes;
+        timer.custom_break_minutes = save.settings.custom_break_minutes;
         let today = Local::now().format("%Y-%m-%d").to_string();
         let featured = economy::daily_featured_fish_id_for_biomes(&today, &effective_unlocked, &cfg);
         if save.daily_orders_date != today || save.daily_orders.is_empty() {
@@ -1135,6 +1186,7 @@ impl GameState {
             anim_time: 0.0,
             task_input: String::new(),
             task_input_focused: false,
+            focus_goal_focused: false,
             selected_basket_idx: 0,
             basket_scroll: 0,
             task_scroll: 0,
@@ -1145,6 +1197,10 @@ impl GameState {
             maple_deer_cooldown: 0.0,
             maple_fox_react_timer: 0.0,
             maple_fox_cooldown: 0.0,
+            frost_capybara_react_timer: 0.0,
+            frost_capybara_cooldown: 0.0,
+            frost_bird_react_timer: 0.0,
+            frost_bird_cooldown: 0.0,
             world_selected_biome: active_biome,
             world_map_card_open: false,
             world_map_pan_x: 0.0,
@@ -2435,6 +2491,85 @@ impl GameState {
         }
     }
 
+    /// Click the soaking Capybara with Golden Yuzu in Frostpine Valley for a cozy blissful wiggle,
+    /// warm heart reaction, and gentle zero-stress flavor bonus (`+3C` + 35% foraging material!).
+    pub fn pet_frost_capybara(&mut self) -> bool {
+        if self.meeting_stealth_active || self.active_biome() != BiomeId::FrostpineValley {
+            return false;
+        }
+        if !self.save.journal.petted_frost_capybara {
+            self.save.journal.petted_frost_capybara = true;
+            self.dirty_save = true;
+        }
+        self.frost_capybara_react_timer = 2.4;
+        self.push_sfx(SfxEvent::Cast);
+        if self.frost_capybara_cooldown <= 0.0 {
+            self.frost_capybara_cooldown = if self.timer.fast_demo { 6.0 } else { 45.0 };
+            self.save.coins = self.save.coins.saturating_add(3);
+            self.external_sparkle_timer = self.external_sparkle_timer.max(1.4);
+            let bonus_mat = if self.rng.f64() < 0.35 {
+                let mat_id = if self.rng.bool() {
+                    "mat_glow_pebble"
+                } else {
+                    "mat_river_moss"
+                };
+                self.add_material(mat_id, 1);
+                crafting::find_material(mat_id).map(|m| m.name(self.locale))
+            } else {
+                None
+            };
+            let msg = match (self.locale, bonus_mat) {
+                (Locale::En, Some(m)) => format!("Yuzu Capybara shares +1 {} +3C!", m),
+                (Locale::Id, Some(m)) => format!("Kapibara Yuzu beri +1 {} +3C!", m),
+                (Locale::En, None) => "Yuzu Capybara relaxes happily! +3C".to_string(),
+                (Locale::Id, None) => "Kapibara Yuzu merem nikmat! +3C".to_string(),
+            };
+            self.set_toast(msg);
+            self.dirty_save = true;
+            true
+        } else {
+            let msg = match self.locale {
+                Locale::En => "Yuzu Capybara enjoys the warm spring!",
+                Locale::Id => "Kapibara Yuzu santai berendam!",
+            };
+            self.set_toast(msg);
+            false
+        }
+    }
+
+    /// Click the perched Shima-Enaga snow fairy bird in Frostpine Valley for a fluffy wing-flutter,
+    /// rosy blush heart pop, and gentle zero-stress flavor bonus (`+3C` when off cooldown).
+    pub fn pet_frost_bird(&mut self) -> bool {
+        if self.meeting_stealth_active || self.active_biome() != BiomeId::FrostpineValley {
+            return false;
+        }
+        if !self.save.journal.petted_frost_bird {
+            self.save.journal.petted_frost_bird = true;
+            self.dirty_save = true;
+        }
+        self.frost_bird_react_timer = 2.2;
+        self.push_sfx(SfxEvent::CoinClink);
+        if self.frost_bird_cooldown <= 0.0 {
+            self.frost_bird_cooldown = if self.timer.fast_demo { 6.0 } else { 45.0 };
+            self.save.coins = self.save.coins.saturating_add(3);
+            self.external_sparkle_timer = self.external_sparkle_timer.max(1.4);
+            let msg = match self.locale {
+                Locale::En => "Shima-Enaga chirps & puffs up! +3C",
+                Locale::Id => "Shima-Enaga berkicau menggemaskan! +3C",
+            };
+            self.set_toast(msg);
+            self.dirty_save = true;
+            true
+        } else {
+            let msg = match self.locale {
+                Locale::En => "Shima-Enaga tilts its fluffy head!",
+                Locale::Id => "Shima-Enaga memiringkan kepala!",
+            };
+            self.set_toast(msg);
+            false
+        }
+    }
+
     pub fn item_display_name<'a>(&'a self, item_id: &'a str) -> &'a str {
         if let Some(it) = self.cfg.find_item(item_id) {
             match self.locale {
@@ -2473,9 +2608,77 @@ impl GameState {
     }
 
     pub fn set_timer_mode(&mut self, mode: TimerMode) {
+        self.timer.custom_focus_minutes = self.save.settings.custom_focus_minutes.clamp(10, 120);
+        self.timer.custom_break_minutes = self.save.settings.custom_break_minutes.clamp(5, 30);
         self.timer.set_mode(mode, &self.cfg);
         self.session_tracker.reset();
         self.session_haul = None;
+    }
+
+    pub fn adjust_custom_focus_minutes(&mut self, delta: i32) {
+        let cur = self.save.settings.custom_focus_minutes.clamp(10, 120) as i32;
+        let next = (cur + delta).clamp(10, 120) as u32;
+        self.save.settings.custom_focus_minutes = next;
+        self.timer.custom_focus_minutes = next;
+        self.timer.custom_break_minutes = self.save.settings.custom_break_minutes.clamp(5, 30);
+        if self.timer.mode != TimerMode::Custom {
+            self.timer.set_mode(TimerMode::Custom, &self.cfg);
+        } else if !self.timer.running {
+            self.timer.reset_phase_duration(&self.cfg);
+        }
+        self.dirty_save = true;
+    }
+
+    pub fn adjust_custom_break_minutes(&mut self, delta: i32) {
+        let cur = self.save.settings.custom_break_minutes.clamp(5, 30) as i32;
+        let next = (cur + delta).clamp(5, 30) as u32;
+        self.save.settings.custom_break_minutes = next;
+        self.timer.custom_break_minutes = next;
+        if self.timer.mode == TimerMode::Custom && !self.timer.running && self.timer.is_on_break() {
+            self.timer.reset_phase_duration(&self.cfg);
+        }
+        self.dirty_save = true;
+    }
+
+    pub fn clear_focus_goal(&mut self) {
+        self.save.focus_goal.clear();
+        self.focus_goal_focused = false;
+        self.dirty_save = true;
+    }
+
+    pub fn active_focus_goal_display(&self) -> Option<&str> {
+        let trimmed = self.save.focus_goal.trim();
+        if trimmed.is_empty() {
+            None
+        } else if self.meeting_stealth_active {
+            Some("[Focus Session]")
+        } else {
+            Some(trimmed)
+        }
+    }
+
+    pub fn toggle_launch_on_startup(&mut self) {
+        let target = !self.save.settings.launch_on_startup;
+        match crate::platform::startup::set_startup_enabled(target) {
+            Ok(()) => {
+                self.save.settings.launch_on_startup = target;
+                self.dirty_save = true;
+                let msg = match (target, self.locale) {
+                    (true, Locale::Id) => "Auto-Start Windows: AKTIF",
+                    (true, Locale::En) => "Windows Startup: ON",
+                    (false, Locale::Id) => "Auto-Start Windows: MATI",
+                    (false, Locale::En) => "Windows Startup: OFF",
+                };
+                self.set_toast(msg);
+            }
+            Err(err) => {
+                self.set_toast(format!("Startup err: {}", err));
+            }
+        }
+    }
+
+    pub fn sync_startup_from_os(&mut self) {
+        self.save.settings.launch_on_startup = crate::platform::startup::is_startup_enabled();
     }
 
     pub fn start_focus_for_event(&mut self, local_id: &str) {
@@ -3178,7 +3381,10 @@ impl GameState {
     pub fn target_world_map_pan(&self) -> f32 {
         if !self.world_map_card_open {
             0.0
-        } else if self.world_selected_biome == BiomeId::MapleVale {
+        } else if matches!(
+            self.world_selected_biome,
+            BiomeId::MapleVale | BiomeId::FrostpineValley
+        ) {
             crate::renderer::world_map::PAN_WHEN_EAST_DRAWER_OPEN
         } else {
             crate::renderer::world_map::PAN_WHEN_DRAWER_OPEN
@@ -3568,6 +3774,18 @@ impl GameState {
         if self.maple_fox_cooldown > 0.0 {
             self.maple_fox_cooldown = (self.maple_fox_cooldown - dt).max(0.0);
         }
+        if self.frost_capybara_react_timer > 0.0 {
+            self.frost_capybara_react_timer = (self.frost_capybara_react_timer - dt).max(0.0);
+        }
+        if self.frost_capybara_cooldown > 0.0 {
+            self.frost_capybara_cooldown = (self.frost_capybara_cooldown - dt).max(0.0);
+        }
+        if self.frost_bird_react_timer > 0.0 {
+            self.frost_bird_react_timer = (self.frost_bird_react_timer - dt).max(0.0);
+        }
+        if self.frost_bird_cooldown > 0.0 {
+            self.frost_bird_cooldown = (self.frost_bird_cooldown - dt).max(0.0);
+        }
 
         // Smooth camera pan easing for the Global Archipelago World Map
         let pan_target = self.target_world_map_pan();
@@ -3634,6 +3852,16 @@ impl GameState {
                     self.save.coins = self.save.coins.saturating_add(bonus_coins);
                     self.save.stats.completed_sessions =
                         self.save.stats.completed_sessions.saturating_add(1);
+                    let log_goal = self.save.focus_goal.trim().to_string();
+                    self.save.recent_focus_sessions.push(FocusSessionLog {
+                        date: self.today_date.clone(),
+                        minutes: completed_minutes,
+                        goal: log_goal,
+                    });
+                    if self.save.recent_focus_sessions.len() > 20 {
+                        let excess = self.save.recent_focus_sessions.len() - 20;
+                        self.save.recent_focus_sessions.drain(0..excess);
+                    }
                     *self
                         .save
                         .focus_stamps

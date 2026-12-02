@@ -1,3 +1,4 @@
+pub mod startup;
 #[cfg(windows)]
 pub mod tray;
 #[cfg(windows)]

@@ -2,6 +2,13 @@
 
 All notable changes to **Codock** are documented in this file.
 
+## [0.3.0] - 2026-12-02
+
+### Highlights
+- **Biome 5 — Frostpine Valley (*Lembah Pinus Salju*):** New `180×135` non-boxy floating winter pine diorama with 4-plane silky translucent mist, heavy snowfall (`CozyRain`), bank-seated Paper-Doll Angler, pettable **Yuzu Capybara** & **Shima-Enaga** snow fairy bird, 8 winter species (including Mythic *Frost Spirit Sturgeon*), 4-edge Winter Smart Notch, World Map northeast unlock, and `BIOME: FROST` (`62 BPM`) winter celesta radio!
+- **Journal Chapter 5 & Frostpine Cozy Bundle:** New Chapter 5 (*Stillness of Frostpine*), 2 new bilingual Grandpa Letters, Cozy Bundle #5 (*Frostpine Winter Hearth*) awarding exclusive steaming **Yuzu Tub** dock decor, plus automatic retroactive unlock for Chapter 4 veterans.
+- **Daily-Driver Productivity Polish:** Pure-Rust Windows Startup toggle (`SETUP -> GENERAL` & Tray), **Custom Focus/Break Timer** (`10–120m` / `5–30m`), editable 1-line **Focus Goal** with session history & Meeting Stealth privacy mask, native System Tray `Music & Presets >` submenu, and richer 3-bank Lo-Fi/Piano chord progressions.
+
 ## [0.2.0] - 2026-11-30
 
 ### Highlights

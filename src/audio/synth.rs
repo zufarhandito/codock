@@ -333,6 +333,7 @@ pub struct CozySynth {
     bamboo_gain: f32,
     coral_gain: f32,
     maple_gain: f32,
+    frostpine_gain: f32,
     rain_gain: f32,
     breeze_gain: f32,
     mist_gain: f32,
@@ -406,6 +407,7 @@ pub struct CozySynth {
     t_raindrop: f32,
     t_crackle: f32,
     t_maple_chime: f32,
+    t_frost_bell: f32,
 
     // Polyphonic fixed-capacity voice pool
     voices: [Voice; MAX_VOICES],
@@ -425,6 +427,7 @@ impl CozySynth {
             bamboo_gain: if initial.biome == BiomeId::BambooMistGorge { 1.0 } else { 0.0 },
             coral_gain: if initial.biome == BiomeId::CoralCove { 1.0 } else { 0.0 },
             maple_gain: if initial.biome == BiomeId::MapleVale { 1.0 } else { 0.0 },
+            frostpine_gain: if initial.biome == BiomeId::FrostpineValley { 1.0 } else { 0.0 },
             rain_gain: if initial.weather == WeatherKind::CozyRain || initial.mixer_rain {
                 1.0
             } else {
@@ -488,6 +491,7 @@ impl CozySynth {
             t_raindrop: 0.08,
             t_crackle: 0.14,
             t_maple_chime: 4.5,
+            t_frost_bell: 3.5,
             voices: [Voice::default(); MAX_VOICES],
         };
         // Warm up pink noise filters slightly to avoid initial startup transient
@@ -989,6 +993,46 @@ impl CozySynth {
                 );
             }
         }
+
+        // 7. Frostpine Valley crystalline alpine snow-chime & gentle warm spring droplet
+        if self.frostpine_gain > 0.25 {
+            self.t_frost_bell -= block_sec;
+            if self.t_frost_bell <= 0.0 {
+                self.t_frost_bell = self.rng.range(4.8, 9.2);
+                if self.rng.f32() < 0.62 {
+                    // Crystalline wintry alpine bell chime (Eb major pentatonic high shimmer)
+                    let notes = [622.25f32, 698.46, 783.99, 932.33, 1046.5];
+                    let hz = notes[(self.rng.next_u32() as usize) % notes.len()];
+                    let pan = self.rng.range(-0.45, 0.55);
+                    self.spawn_voice(
+                        VoiceBus::Ambient,
+                        VoiceKind::WindChime {
+                            freq_hz: hz,
+                            decay: 2.8,
+                        },
+                        0.0,
+                        1.35,
+                        0.048 * self.frostpine_gain,
+                        pan,
+                    );
+                } else {
+                    // Soft warm spring bubble pop beside Capybara's pocket!
+                    let base_hz = self.rng.range(420.0, 680.0);
+                    let pan = self.rng.range(-0.55, -0.15);
+                    self.spawn_voice(
+                        VoiceBus::Ambient,
+                        VoiceKind::WaterDrop {
+                            base_hz,
+                            chirp_ratio: 0.72,
+                        },
+                        0.0,
+                        0.09,
+                        0.042 * self.frostpine_gain,
+                        pan,
+                    );
+                }
+            }
+        }
     }
 
     #[inline]
@@ -1107,17 +1151,30 @@ impl CozySynth {
         let target_bamboo = if self.snap.biome == BiomeId::BambooMistGorge { 1.0 } else { 0.0 };
         let target_coral = if self.snap.biome == BiomeId::CoralCove { 1.0 } else { 0.0 };
         let target_maple = if self.snap.biome == BiomeId::MapleVale { 1.0 } else { 0.0 };
-        let target_rain = if self.snap.weather == WeatherKind::CozyRain || self.snap.mixer_rain {
+        let target_frostpine = if self.snap.biome == BiomeId::FrostpineValley { 1.0 } else { 0.0 };
+        let target_rain = if self.snap.mixer_rain {
             1.0
+        } else if self.snap.weather == WeatherKind::CozyRain {
+            if self.snap.biome == BiomeId::FrostpineValley {
+                0.36 // Soft hushed falling snow instead of harsh rain pattering!
+            } else {
+                1.0
+            }
         } else {
             0.0
         };
         let target_breeze = if self.snap.weather == WeatherKind::Breezy
             || self.snap.mixer_breeze
-            || self.snap.biome == BiomeId::MapleVale
+            || matches!(self.snap.biome, BiomeId::MapleVale | BiomeId::FrostpineValley)
         {
-            if self.snap.weather == WeatherKind::Breezy || self.snap.mixer_breeze {
+            if self.snap.weather == WeatherKind::Breezy
+                || self.snap.mixer_breeze
+                || (self.snap.biome == BiomeId::FrostpineValley
+                    && self.snap.weather == WeatherKind::CozyRain)
+            {
                 1.0
+            } else if self.snap.biome == BiomeId::FrostpineValley {
+                0.68
             } else {
                 0.55
             }
@@ -1153,6 +1210,7 @@ impl CozySynth {
             self.bamboo_gain += (target_bamboo - self.bamboo_gain) * cross_k;
             self.coral_gain += (target_coral - self.coral_gain) * cross_k;
             self.maple_gain += (target_maple - self.maple_gain) * cross_k;
+            self.frostpine_gain += (target_frostpine - self.frostpine_gain) * cross_k;
             self.rain_gain += (target_rain - self.rain_gain) * cross_k;
             self.breeze_gain += (target_breeze - self.breeze_gain) * cross_k;
             self.mist_gain += (target_mist - self.mist_gain) * cross_k;
@@ -1261,6 +1319,17 @@ impl CozySynth {
                         + self.rv_bab_r.process(nr) * 0.08 * mist_hush;
                     amb_l += ml * self.maple_gain;
                     amb_r += mr * self.maple_gain;
+                }
+
+                if self.frostpine_gain > 0.001 {
+                    // Serene snowmelt alpine brook + hushed crisp pine winter wind
+                    let hush = 0.60 + 0.40 * (TAU * 0.14 * t + 0.8).sin();
+                    let fl = self.rv_low_l.process(nl) * 0.24 * hush
+                        + self.bm_wind_l.process(nl) * 0.10 * mist_hush;
+                    let fr = self.rv_low_r.process(nr) * 0.24 * hush
+                        + self.bm_wind_r.process(nr) * 0.10 * mist_hush;
+                    amb_l += fl * self.frostpine_gain;
+                    amb_r += fr * self.frostpine_gain;
                 }
 
                 if self.rain_gain > 0.001 {

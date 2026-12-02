@@ -351,6 +351,16 @@ pub const GEAR_ITEMS: &[GearItemDef] = &[
         desc_id: "Hadiah Bundle Maple: lentera gugur hangat!",
         default_unlocked: false,
     },
+    GearItemDef {
+        id: "decor_yuzu_tub",
+        category: GearCategory::Decor,
+        sprite_id: "decor_yuzu_tub",
+        name_en: "Yuzu Tub",
+        name_id: "Bak Yuzu",
+        desc_en: "Frostpine Bundle reward: steaming golden yuzu!",
+        desc_id: "Hadiah Bundle Salju: bak yuzu hangat beruap!",
+        default_unlocked: false,
+    },
 ];
 
 pub const CRAFT_RECIPES: &[CraftRecipeDef] = &[

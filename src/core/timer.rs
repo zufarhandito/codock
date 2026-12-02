@@ -4,6 +4,7 @@ use crate::core::config::GameConfig;
 pub enum TimerMode {
     Pomodoro,
     DeepWork,
+    Custom,
     Stopwatch,
 }
 
@@ -36,6 +37,8 @@ pub struct FocusTimer {
     pub fast_demo: bool,
     pub focus_minutes: u32,
     pub break_minutes: u32,
+    pub custom_focus_minutes: u32,
+    pub custom_break_minutes: u32,
     /// Optional custom duration (in seconds) when focus session is linked to a Calendar Focus Block.
     pub custom_duration_secs: Option<f64>,
     pub linked_event_id: Option<String>,
@@ -55,6 +58,8 @@ impl FocusTimer {
             fast_demo,
             focus_minutes: focus_minutes.max(1),
             break_minutes: break_minutes.max(1),
+            custom_focus_minutes: 35,
+            custom_break_minutes: 5,
             custom_duration_secs: None,
             linked_event_id: None,
             linked_event_title: None,
@@ -83,6 +88,10 @@ impl FocusTimer {
             TimerMode::DeepWork => match self.phase {
                 TimerPhase::Focus => 50.0 * 60.0,
                 TimerPhase::Break => 10.0 * 60.0,
+            },
+            TimerMode::Custom => match self.phase {
+                TimerPhase::Focus => (self.custom_focus_minutes.clamp(10, 120) as f64) * 60.0,
+                TimerPhase::Break => (self.custom_break_minutes.clamp(5, 30) as f64) * 60.0,
             },
             TimerMode::Stopwatch => 0.0,
         }
@@ -163,7 +172,7 @@ impl FocusTimer {
     pub fn progress_ratio(&self, cfg: &GameConfig) -> f64 {
         match self.mode {
             TimerMode::Stopwatch => ((self.elapsed_secs % 1800.0) / 1800.0).clamp(0.0, 1.0),
-            TimerMode::Pomodoro | TimerMode::DeepWork => {
+            TimerMode::Pomodoro | TimerMode::DeepWork | TimerMode::Custom => {
                 let total = self.phase_duration_secs(cfg).max(1.0);
                 (1.0 - (self.remaining_secs / total)).clamp(0.0, 1.0)
             }
@@ -174,7 +183,7 @@ impl FocusTimer {
     pub fn display_clock(&self) -> String {
         let secs = match self.mode {
             TimerMode::Stopwatch => self.elapsed_secs.floor() as u32,
-            TimerMode::Pomodoro | TimerMode::DeepWork => {
+            TimerMode::Pomodoro | TimerMode::DeepWork | TimerMode::Custom => {
                 self.remaining_secs.ceil().max(0.0) as u32
             }
         };
@@ -203,7 +212,7 @@ impl FocusTimer {
             TimerMode::Stopwatch => {
                 self.elapsed_secs += dt;
             }
-            TimerMode::Pomodoro | TimerMode::DeepWork => {
+            TimerMode::Pomodoro | TimerMode::DeepWork | TimerMode::Custom => {
                 self.remaining_secs -= dt;
                 if self.remaining_secs <= 0.0 {
                     match self.phase {

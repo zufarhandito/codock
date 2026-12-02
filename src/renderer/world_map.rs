@@ -813,6 +813,7 @@ pub fn render_world_spots_map(
         [(96, 54), (106, 66), (124, 70), (144, 68), (166, 67)];
     const ROUTE_BAMBOO_CORAL: [(i32, i32); 4] = [(178, 41), (186, 50), (184, 59), (176, 66)];
     const ROUTE_TO_EAST: [(i32, i32); 5] = [(208, 43), (224, 45), (242, 47), (264, 50), (288, 52)];
+    const ROUTE_MAPLE_FROST: [(i32, i32); 4] = [(290, 50), (301, 41), (311, 33), (320, 26)];
 
     let route_hl = |a: BiomeId, b: BiomeId| -> bool {
         card_open
@@ -862,7 +863,8 @@ pub fn render_world_spots_map(
     );
     let east_hl = card_open
         && active_biome != selected_biome
-        && (active_biome == BiomeId::MapleVale || selected_biome == BiomeId::MapleVale);
+        && (matches!(active_biome, BiomeId::MapleVale | BiomeId::FrostpineValley)
+            || matches!(selected_biome, BiomeId::MapleVale | BiomeId::FrostpineValley));
     draw_dotted_route(
         fb,
         &ROUTE_TO_EAST,
@@ -872,6 +874,18 @@ pub fn render_world_spots_map(
         false,
         if east_hl { anim_step } else { 0 },
     );
+    let frost_hl = card_open
+        && active_biome != selected_biome
+        && (active_biome == BiomeId::FrostpineValley || selected_biome == BiomeId::FrostpineValley);
+    draw_dotted_route(
+        fb,
+        &ROUTE_MAPLE_FROST,
+        ox,
+        oy,
+        frost_hl,
+        true,
+        if frost_hl { anim_step } else { 0 },
+    );
 
     // 4. Vintage sailing ship anchored near the active biome (gently bobbing!)
     let ship_bob = if (t * 2.2).sin() > 0.35 { -1 } else { 0 };
@@ -880,6 +894,7 @@ pub fn render_world_spots_map(
         BiomeId::BambooMistGorge => (187, 48),
         BiomeId::CoralCove => (184, 57),
         BiomeId::MapleVale => (258, 56),
+        BiomeId::FrostpineValley => (309, 36),
     };
     draw_vintage_ship(fb, ox + ship_x, oy + ship_y + ship_bob);
 
@@ -1122,11 +1137,12 @@ pub fn render_world_spots_map(
         }
     };
 
-    let spots: [(BiomeId, i32, i32); 4] = [
+    let spots: [(BiomeId, i32, i32); 5] = [
         (BiomeId::CozyRiverbank, 87, 46),
         (BiomeId::BambooMistGorge, 175, 34),
         (BiomeId::CoralCove, 173, 67),
         (BiomeId::MapleVale, 286, 53),
+        (BiomeId::FrostpineValley, 320, 24),
     ];
     for (biome, bx, by) in spots {
         let lbl = biome.def().short_name(state.locale);
@@ -1139,21 +1155,6 @@ pub fn render_world_spots_map(
             pulse,
             hit_max_x,
             UiAction::SelectWorldBiome(biome),
-            hits,
-        );
-    }
-
-    // Uncharted far-northeast horizon waypoint (only interactive when unobstructed in Overview)
-    if !card_open {
-        draw_spot_pin(
-            fb,
-            ox + 322,
-            oy + 24,
-            "???",
-            PinStyle::Locked,
-            pulse,
-            hit_max_x,
-            UiAction::WorldFrontierHint,
             hits,
         );
     }

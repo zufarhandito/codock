@@ -45,6 +45,7 @@ impl BiomeNotchTheme {
             BiomeId::BambooMistGorge => Self::bamboo_mist_gorge(tod),
             BiomeId::CoralCove => Self::coral_cove(tod),
             BiomeId::MapleVale => Self::maple_vale(tod),
+            BiomeId::FrostpineValley => Self::frostpine_valley(tod),
         }
     }
 
@@ -303,6 +304,70 @@ impl BiomeNotchTheme {
             bobber_sprite: "prop_bobber",
         }
     }
+
+    pub fn frostpine_valley(tod: TimeOfDay) -> Self {
+        let (sky_top, sky_mid, hill_col, water_mid, water_deep, water_shimmer, water_accent) =
+            match tod {
+                TimeOfDay::Morning => (
+                    palette::WATER_FOAM,
+                    palette::CREAM_PAPER,
+                    palette::MOSS_SHADOW,
+                    palette::RIVER_SHALLOW,
+                    palette::RIVER_DEEP,
+                    palette::CREAM_PAPER,
+                    palette::WATER_FOAM,
+                ),
+                TimeOfDay::Day => (
+                    palette::RIVER_SHALLOW,
+                    palette::WATER_FOAM,
+                    palette::MOSS_SHADOW,
+                    palette::RIVER_SHALLOW,
+                    palette::RIVER_DEEP,
+                    palette::CREAM_PAPER,
+                    palette::WATER_FOAM,
+                ),
+                TimeOfDay::Evening => (
+                    palette::DENIM_COZY,
+                    palette::PEACH_SKIN,
+                    palette::DEEP_SLATE,
+                    palette::DENIM_COZY,
+                    palette::RIVER_DEEP,
+                    palette::HONEY_GLOW,
+                    palette::WATER_FOAM,
+                ),
+                TimeOfDay::Night => (
+                    palette::INK_PLUM,
+                    palette::RIVER_DEEP,
+                    palette::DEEP_SLATE,
+                    palette::RIVER_DEEP,
+                    palette::INK_PLUM,
+                    palette::WATER_FOAM,
+                    palette::HONEY_GLOW,
+                ),
+            };
+
+        Self {
+            sky_top,
+            sky_mid,
+            hill_col,
+            water_mid,
+            water_deep,
+            water_shimmer,
+            water_accent,
+            mini_pine_sprite: "scenery_mini_frostpine",
+            tree_cozy_sprite: "scenery_mini_frostpine",
+            tree_pine_sprite: "scenery_mini_frostpine",
+            bush_sprite: "scenery_snow_bush",
+            reeds_sprite: "scenery_reeds",
+            vines_sprite: "scenery_hanging_vines",
+            rock_large_sprite: "scenery_rock_mossy",
+            rock_mini_sprite: "prop_mini_rock",
+            tuft_mini_sprite: "prop_mini_tuft",
+            mini_dock_sprite: "prop_frost_mini_dock",
+            lantern_sprite: "prop_lantern",
+            bobber_sprite: "prop_bobber",
+        }
+    }
 }
 
 /// Render the minimized widget according to the Magnetic Multi-Edge Notch & Dock state machine.
@@ -548,8 +613,9 @@ fn render_top_organic_biome_notch(
                 }
             }
         }
-        BiomeId::CozyRiverbank | BiomeId::MapleVale => {
-            // Irregular distant treeline silhouette (pine green for Riverbank, layered autumn foliage for Maple Vale)
+        BiomeId::CozyRiverbank | BiomeId::MapleVale | BiomeId::FrostpineValley => {
+            // Irregular distant treeline silhouette (pine green for Riverbank, layered autumn foliage for Maple Vale,
+            // snow-frosted evergreen ridge for Frostpine Valley!)
             for hx in (core_x + 2)..(core_x + core_w - 2) {
                 let ridge = 2 + (((hx - core_x) * 7) / 13) % 3;
                 let hc = if biome == BiomeId::MapleVale {
@@ -562,10 +628,22 @@ fn render_top_organic_biome_notch(
                     } else {
                         palette::OAK_WARM
                     }
+                } else if biome == BiomeId::FrostpineValley {
+                    if is_night_or_eve {
+                        if ((hx / 5) % 2) == 0 { palette::DEEP_SLATE } else { palette::RIVER_DEEP }
+                    } else if ((hx / 5) % 3) == 0 {
+                        palette::PINE_BASE
+                    } else {
+                        palette::MOSS_SHADOW
+                    }
                 } else {
                     theme.hill_col
                 };
                 fb.fill_rect(hx, py + core_h - 7 - ridge, 1, ridge + 2, hc);
+                if biome == BiomeId::FrostpineValley {
+                    let cap = if is_night_or_eve { palette::RIVER_SHALLOW } else { palette::CREAM_PAPER };
+                    fb.put_pixel(hx, py + core_h - 7 - ridge, cap);
+                }
             }
             // Animated mini water strip along bottom of core
             let wy = py + core_h - 6;
@@ -617,15 +695,50 @@ fn render_top_organic_biome_notch(
         }
     }
 
-    // Rain streaks if CozyRain
+    // Rain streaks if CozyRain — OR heavy swirling snowflakes in Frostpine Valley!
     if weather == WeatherKind::CozyRain {
-        let rain_sheet = assets.get("fx_raindrop");
-        let fall = ((t * 26.0) as i32) % (core_h.max(8));
-        for rx_off in [22, 48, 76, core_w - 32] {
-            let rx = core_x + rx_off;
-            let ry = py + ((fall + rx_off) % (core_h - 6).max(4));
-            if rx > core_x + 4 && rx + 4 < core_x + core_w - 4 {
-                fb.blit_sprite(rain_sheet, 0, rx, ry, None);
+        if biome == BiomeId::FrostpineValley {
+            let snow_c = if is_night_or_eve {
+                palette::WATER_FOAM
+            } else {
+                palette::CREAM_PAPER
+            };
+            let snow_s = if is_night_or_eve {
+                palette::RIVER_SHALLOW
+            } else {
+                palette::WATER_FOAM
+            };
+            let fall = ((t * 16.0) as i32).max(0);
+            for i in 0..14i32 {
+                let rx = core_x + 8 + ((i * 11 + (fall / 2)) % (core_w - 16).max(8));
+                let ry = py + ((fall + i * 5) % (core_h - 3).max(4));
+                fb.put_pixel(rx, ry, if i % 2 == 0 { snow_c } else { snow_s });
+                if i % 3 == 0 && rx + 1 < core_x + core_w - 4 && ry + 1 < py + core_h - 1 {
+                    fb.put_pixel(rx + 1, ry, snow_c);
+                    fb.put_pixel(rx, ry + 1, snow_s);
+                }
+            }
+        } else {
+            let rain_sheet = assets.get("fx_raindrop");
+            let fall = ((t * 26.0) as i32) % (core_h.max(8));
+            for rx_off in [22, 48, 76, core_w - 32] {
+                let rx = core_x + rx_off;
+                let ry = py + ((fall + rx_off) % (core_h - 6).max(4));
+                if rx > core_x + 4 && rx + 4 < core_x + core_w - 4 {
+                    fb.blit_sprite(rain_sheet, 0, rx, ry, None);
+                }
+            }
+        }
+    } else if weather == WeatherKind::Misty && biome == BiomeId::FrostpineValley {
+        let fog_rgb = if is_night_or_eve {
+            [0x72u8, 0xA6, 0xBA]
+        } else {
+            [0xE8u8, 0xF0, 0xF0]
+        };
+        for my in (py + core_h / 2)..(py + core_h - 1) {
+            for mx in (core_x + 4)..(core_x + core_w - 4) {
+                let wave = 0.36 + 0.12 * ((mx as f64 * 0.12 + t * 0.18).sin() as f32);
+                fb.blend_opaque_pixel(mx, my, fog_rgb, wave);
             }
         }
     }
@@ -683,14 +796,14 @@ fn render_top_organic_biome_notch(
             fb.blit_sprite(vines_sheet, vines_f0, px + 24, py + core_h - 2, Some(tod));
             fb.blit_sprite(vines_sheet, vines_f1, px + w - 50, py + core_h - 2, Some(tod));
         }
-        BiomeId::CozyRiverbank | BiomeId::MapleVale => {
+        BiomeId::CozyRiverbank | BiomeId::MapleVale | BiomeId::FrostpineValley => {
             let reeds_sheet = assets.get(theme.reeds_sprite);
             let vines_sheet = assets.get(theme.vines_sprite);
             let reeds_f = ((t * 2.0 * wind) as usize) % reeds_sheet.frames.max(1);
             let vines_f0 = ((t * 1.5 * wind) as usize) % vines_sheet.frames.max(1);
             let vines_f1 = (((t * 1.5 * wind) as usize) + 1) % vines_sheet.frames.max(1);
 
-            // Left overhanging grove (crimson-gold maples & autumn bushes in Maple Vale!)
+            // Left overhanging grove
             fb.blit_sprite(pine_sheet, pine_f0, px, py, Some(tod));
             fb.blit_sprite(bush_sheet, bush_f, px + 3, py + core_h - 11, Some(tod));
             fb.blit_sprite(reeds_sheet, reeds_f, px + 16, py + core_h - 19, Some(tod));
@@ -710,6 +823,14 @@ fn render_top_organic_biome_notch(
                 ] {
                     fb.put_pixel(lx, ly, lc);
                     fb.put_pixel(lx + 1, ly + 1, palette::AMBER_GOLD);
+                }
+            } else if biome == BiomeId::FrostpineValley {
+                // Gentle snowy drift glints & falling flakes along Top Notch rim
+                let snow_c = if is_night_or_eve { palette::WATER_FOAM } else { palette::CREAM_PAPER };
+                let drop = ((t * 10.0) as i32) % (core_h.max(6));
+                for (idx, ox_s) in [26, 52, w / 2, w - 44, w - 28].iter().enumerate() {
+                    let sy = py + ((drop + (idx as i32) * 5) % (core_h - 2).max(2));
+                    fb.put_pixel(px + ox_s, sy, snow_c);
                 }
             } else {
                 // Dangling vines & wildflowers gently hanging below the waterline
@@ -981,6 +1102,13 @@ fn render_slim_side_tab_or_activity(
                 (palette::TERRACOTTA, palette::BARK_DARK)
             }
         }
+        BiomeId::FrostpineValley => {
+            if is_night {
+                (palette::RIVER_DEEP, palette::INK_PLUM)
+            } else {
+                (palette::DENIM_COZY, palette::RIVER_DEEP)
+            }
+        }
     };
     fb.fill_rect(px + 3, py + 4, (w - 6).max(1), (h - 8).max(1), inner_col);
     fb.fill_rect(px + 2, py + 20, (w - 4).max(1), 21, clock_band);
@@ -1019,8 +1147,11 @@ fn render_slim_side_tab_or_activity(
             fb.blit_sprite(assets.get(theme.rock_mini_sprite), 0, fx, py + 11, Some(tod));
             fb.blit_sprite(assets.get("scenery_bamboo_shoot"), 0, fx + 3, py + 10, Some(tod));
         }
-        BiomeId::CozyRiverbank | BiomeId::MapleVale => {
+        BiomeId::CozyRiverbank | BiomeId::MapleVale | BiomeId::FrostpineValley => {
             fb.blit_sprite(assets.get(theme.rock_mini_sprite), 0, fx, py + 11, Some(tod));
+            if biome == BiomeId::FrostpineValley {
+                fb.fill_rect(fx + 2, py + 12, 12, 2, if is_night { palette::WATER_FOAM } else { palette::CREAM_PAPER });
+            }
         }
     }
     let frog_f = if ((t * 0.7) as usize) % 8 == 0 { 1 } else { 0 };
@@ -1103,6 +1234,13 @@ fn draw_side_pill_shell(
                 (palette::DEEP_SLATE, palette::CORAL_FISH)
             } else {
                 (palette::BARK_DARK, palette::AMBER_GOLD)
+            }
+        }
+        BiomeId::FrostpineValley => {
+            if is_night {
+                (palette::INK_PLUM, palette::WATER_FOAM)
+            } else {
+                (palette::RIVER_DEEP, palette::CREAM_PAPER)
             }
         }
     };
@@ -1280,10 +1418,10 @@ fn render_bottom_taskbar_promenade(
                     fb.blit_sprite(bush_sheet, bush_f1, cx + 18, ph - 12, Some(tod));
                 }
             }
-            BiomeId::CozyRiverbank | BiomeId::MapleVale => {
+            BiomeId::CozyRiverbank | BiomeId::MapleVale | BiomeId::FrostpineValley => {
                 let rf = if idx % 2 == 0 { reeds_f0 } else { reeds_f1 };
                 if variant_a {
-                    if biome == BiomeId::MapleVale {
+                    if matches!(biome, BiomeId::MapleVale | BiomeId::FrostpineValley) {
                         fb.blit_sprite(assets.get(theme.mini_pine_sprite), bush_f0, cx, ph - 22, Some(tod));
                     } else {
                         fb.blit_sprite(reeds_sheet, rf, cx, ph - 22, Some(tod));
@@ -1333,8 +1471,8 @@ fn render_bottom_taskbar_promenade(
             fb.blit_sprite(bush_sheet, bush_f1, deck_x + 46, ph - 16, Some(tod));
             fb.blit_sprite(bush_sheet, bush_f0, deck_x + 2, ph - 17, Some(tod));
         }
-        BiomeId::MapleVale => {
-            // Swaying crimson-amber mini maples & pine framing the autumn timber dock!
+        BiomeId::MapleVale | BiomeId::FrostpineValley => {
+            // Swaying mini maples / snow-frosted spruces framing the timber dock!
             fb.blit_sprite(tree_pine, pine_f, deck_x + 45, ph - 32, Some(tod));
             fb.blit_sprite(tree_cozy, cozy_f, deck_x + 28, ph - 33, Some(tod));
             fb.blit_sprite(tree_cozy, cozy_f, deck_x + 12, ph - 31, Some(tod));
@@ -1487,7 +1625,7 @@ fn render_bottom_taskbar_promenade(
             fb.blit_sprite(tuft_mini, 0, deck_x - 8, ph - 10, Some(tod));
             fb.blit_sprite(rock_mini, 0, deck_x + 2, ph - 10, Some(tod));
         }
-        BiomeId::CozyRiverbank | BiomeId::MapleVale => {
+        BiomeId::CozyRiverbank | BiomeId::MapleVale | BiomeId::FrostpineValley => {
             fb.blit_sprite(rock_large, 0, deck_x + 54, ph - 14, Some(tod));
             fb.blit_sprite(tuft_mini, tuft_f, deck_x + 46, ph - 10, Some(tod));
             fb.blit_sprite(tuft_mini, tuft_f, deck_x - 10, ph - 10, Some(tod));

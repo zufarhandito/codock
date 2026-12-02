@@ -161,6 +161,27 @@ EXPECTED_SPECS: Dict[str, Tuple[int, int]] = {
     "sprites/scenery/scenery_mini_maple_16x22.png": (32, 22),
     "sprites/scenery/scenery_autumn_bush_24x16.png": (48, 16),
     "sprites/props/prop_autumn_mini_dock_54x16.png": (54, 16),
+    # Biome 5: Frostpine Valley (20 assets)
+    "sprites/fish/fish_ice_minnow_16x16.png": (16, 16),
+    "sprites/fish/fish_snow_smelt_16x16.png": (16, 16),
+    "sprites/fish/fish_frost_dace_16x16.png": (16, 16),
+    "sprites/fish/fish_glacier_crayfish_16x16.png": (16, 16),
+    "sprites/fish/fish_alpine_char_16x16.png": (16, 16),
+    "sprites/fish/fish_winter_grayling_16x16.png": (16, 16),
+    "sprites/fish/fish_aurora_trout_16x16.png": (16, 16),
+    "sprites/fish/fish_celestial_sturgeon_16x16.png": (16, 16),
+    "sprites/vfx/wildlife_snow_capybara_20x16.png": (80, 16),
+    "sprites/vfx/wildlife_shima_enaga_14x12.png": (56, 12),
+    "sprites/vfx/wildlife_winter_duck_12x10.png": (48, 10),
+    "sprites/scenery/scenery_frostpine_far_180x135.png": (180, 135),
+    "sprites/scenery/scenery_frostpine_trees_180x135.png": (180, 135),
+    "sprites/scenery/scenery_frostpine_mid_180x135.png": (180, 135),
+    "sprites/scenery/scenery_frostpine_hero_180x135.png": (180, 135),
+    "sprites/scenery/scenery_frostpine_fg_180x135.png": (180, 135),
+    "sprites/scenery/scenery_mini_frostpine_16x22.png": (32, 22),
+    "sprites/scenery/scenery_snow_bush_24x16.png": (48, 16),
+    "sprites/props/prop_frost_mini_dock_54x16.png": (54, 16),
+    "sprites/props/decor_yuzu_tub_16x16.png": (32, 16),
 }
 
 

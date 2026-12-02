@@ -1,8 +1,8 @@
 # Codock — Complete Project Context & AI Agent Handoff Document
 
-> **Last Updated:** 2026-11-29  
+> **Last Updated:** 2026-12-01  
 > **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
-> **Current Status:** Production-ready Windows desktop companion — **Build 1 (MVP)**, **Build 2 (Phase 2A + 2B Google Sync & Angler's Almanac)**, **Build 3 (Phase 3A + 3B Fishing & Living River Overhaul)**, **4-Plane Translucent Depth Mist**, **Feature 09: Magnetic Multi-Edge Smart Notch & 3-Side Lush Biome Redesign**, **Feature 10: Phase 4 (RPG Grid Bag + Lock, Tackle Bench Crafting, Live Custom Diorama Cosmetics)**, **Feature 11: Phase 5 (Multi-Biome Foundation, Anti-P2W `1.0×` Parity, `WORLD` Tab & Biome 2: Bamboo Mist Gorge)**, **Feature 12: Phase 6 (Biome 3: Coral Cove / *Teluk Karang*)**, **Feature 13: Pure-Rust Procedural Cozy Audio Engine**, **Feature 14: Menu UX Overhaul & 5-Pillar Re-Categorization (`FOCUS | WORLD | BAG | SHOP | SETUP`)**, **Feature 15: Cozy Break Session Haul Card**, **Feature 16: Modular Paper-Doll Wardrobe, Skin/Hair Studio & Outfit Boutique**, **Feature 17: Interactive Global Archipelago World Map**, **Feature 18: Cozy Living Desktop Pack**, **Feature 19: Biome 4 — Maple Vale (*Lembah Maple*) Tall Asymmetrical Autumn Village (`180×135`) & Roaming Wildlife**, **Feature 20: Multi-Monitor Edge Snapping, Angler's Almanac UX Polish, Extended Focus History & Maple Vale Wildlife Micro-Interactions**, and **Feature 21: "The Old Angler's Journal" (Guided 4-Chapter Story, 5 Bilingual Grandpa Letters, 4 Manual-Donation Cozy Bundles, Fishpedia Habitat Clues, Smart Retroactive Migration & Monotonic Cloud Merge)** are all **complete, tested (49/49 pass, 0 warnings), and visually QA'd**.
+> **Current Status:** Production-ready Windows desktop companion — Features **01–26** complete, including **Feature 24 (`v0.2.0` Lo-Fi Music Engine + Quick Popovers)**, **Feature 25 (Windows Startup Toggle, Custom Timer + Focus Goal & Tray Audio Submenu)**, and **Feature 26 (Biome 5 — Frostpine Valley / *Lembah Pinus Salju* with 4-Layer Misty Pines, Organic Floating Silhouette, Bank-Seated Angler, Pettable Capybara & Shima-Enaga, 8 Winter Species, Chapter 5 + Bundle #5 `decor_yuzu_tub`, 4-Edge Winter Smart Notch, World Map Northeast Unlock & Winter Celesta Biome Radio)** — **55/55 tests pass, 0 warnings, 167/167 assets verified**.
 
 ---
 
@@ -23,8 +23,8 @@
 | Release Binary Size | **~3.3 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
 | Live Private Memory | **~3.6 MB** | `< 40 MB` |
 | Live Working Set RAM | **~15 MB** | `< 40 MB` |
-| Unit Tests | **51 passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
-| Pixel Art Assets | **147 / 147 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
+| Unit Tests | **55 passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
+| Pixel Art Assets | **167 / 167 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
 
 ---
 
@@ -390,7 +390,8 @@ All 51 unit tests run in `< 1s` via `cargo test`:
 - [x] Feature 21 — "The Old Angler's Journal" (Guided 4-Chapter Main Story, 5 bilingual Grandpa Letters, 4 Manual-Donation Cozy Bundles, 5 new exclusive stat-free cosmetics, Fishpedia Habitat Clues, Smart Retroactive Migration, Monotonic Cloud Merge, Expedition Postcard DLC isolation & `--unlock-all` QA flag, `147/147` sprites, 49/49 tests)
 - [x] Feature 22 — Icon-First UI Overhaul, Expanded Hover Tooltips & Desktop Ergonomics (`src/renderer/icons.rs` 33 mini icons, Active-Expands Top Nav, single-row 10-icon Wardrobe bar, Expanded hover glow + `IDC_HAND` + 150ms tooltips, dashboard `WM_MOUSEWHEEL` scroll, `1–5`/`Space`/`M`/`Esc` shortcuts, `[🎁 BND]` 1-click jump, `147/147` sprites, 50/50 tests)
 - [x] Feature 23 — Release Pipeline, Embedded Si Kodock App Icon & One-Click Auto-Updater (`assets/app_icon.ico` + `build.rs`, pure-Rust GitHub Releases updater with SHA-256 + progress bar + safe restart, `scripts/package_release.ps1`, `.github/workflows/release.yml`, `.agents/skills/riliskan/SKILL.md`, `147/147` sprites, 51/51 tests)
-- [x] **Feature 24 — Cozy Audio & Lo-Fi Studio + 1-Click Quick Productivity Popovers (`src/audio/music.rs` pure-Rust procedural Lo-Fi / Felt Piano / Biome Adaptive / 8-Bit Lullaby synth, 6-layer mixer `Rain`/`Fire`/`Wind`/`Vinyl`/`Brown`/`Thunder`, 4 1-click Mood Presets, Pomodoro Auto-Mood, 1-click Peek Quick-Bar `[Tasks][Agenda][Audio]`, 3 Compact `264×240` Quick Popovers with Smart Auto-Close + Sticky Pin, 6-Pillar Top Nav `[1..6]` with dedicated `AUDIO` tab & decluttered `SETUP -> GENERAL`, Windows Global Hotkeys `Alt+Shift+T/C/L/F`, wooden mini-radio + BPM notes & Si Kodock taskbar head-bob, `147/147` sprites, 53/53 tests)**
+- [x] Feature 24 — Cozy Audio & Lo-Fi Studio + 1-Click Quick Productivity Popovers (`src/audio/music.rs` pure-Rust procedural Lo-Fi / Felt Piano / Biome Adaptive / 8-Bit Lullaby synth, 6-layer mixer `Rain`/`Fire`/`Wind`/`Vinyl`/`Brown`/`Thunder`, 4 1-click Mood Presets, Pomodoro Auto-Mood, 1-click Peek Quick-Bar `[Tasks][Agenda][Audio]`, 3 Compact `264×240` Quick Popovers with Smart Auto-Close + Sticky Pin, 6-Pillar Top Nav `[1..6]` with dedicated `AUDIO` tab & decluttered `SETUP -> GENERAL`, Windows Global Hotkeys `Alt+Shift+T/C/L/F`, wooden mini-radio + BPM notes & Si Kodock taskbar head-bob, `147/147` sprites, 53/53 tests)
+- [x] **Feature 25 — Windows Startup Toggle, Custom Timer + Focus Goal & Tray Audio Submenu (`src/platform/startup.rs` pure-Rust HKCU Run registry toggle, `TimerMode::Custom` `10..120m` Focus / `5..30m` Break inline steppers, 1-line `Focus Goal` in `FOCUS` + Companion Card + `recent_focus_sessions` log with Meeting Stealth masking, System Tray `Music & Presets >` submenu + Quick Popover shortcuts, richer 3-bank Lo-Fi/Piano progressions & bass passing notes, `147/147` sprites, 54/54 tests)**
 
 ### Backlog / Saved Future Ideas
 - [ ] **Biome 5+ Expansion & Quests:** Add future cozy spots (*Snowy Hot Spring*, *Moonlit Sakura Shrine*, or Steam Scenery DLC packs using `BiomeAccess::DlcEntitlement`) in the far-northeast cloud frontier (`???`) and optional Cozy Exploration Quests.

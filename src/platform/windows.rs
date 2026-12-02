@@ -1,16 +1,18 @@
 #![cfg(windows)]
 
 use crate::assets::AssetBank;
-use crate::audio::AudioHandle;
+use crate::audio::{AudioHandle, AudioPreset, MusicStation};
 use crate::core::dock::{
     bottom_deck_hover_rect, compute_dock_ratio, compute_window_pos_for_edge,
     detect_drop_edge_multi, resolve_monitor_by_origin, DockEdge, SnapSlide, WorkArea,
 };
 use crate::core::state::{GameState, QuickPopoverKind, UiMode};
 use crate::platform::tray::{
-    TrayHandle, IDM_QUIT, IDM_RESET_POS, IDM_SCALE_1X, IDM_SCALE_2X, IDM_SCALE_3X,
-    IDM_TOGGLE_AUDIO, IDM_TOGGLE_EXPAND, IDM_TOGGLE_FOCUS, IDM_TOGGLE_HIDE, IDM_TOGGLE_NOTCH,
-    WM_TRAY_ICON,
+    TrayHandle, IDM_MUSIC_8BIT, IDM_MUSIC_BIOME, IDM_MUSIC_LOFI, IDM_MUSIC_OFF, IDM_MUSIC_PIANO,
+    IDM_PRESET_CAMP, IDM_PRESET_LOFI, IDM_PRESET_WORK, IDM_PRESET_ZEN, IDM_QUICK_AGENDA,
+    IDM_QUICK_AUDIO, IDM_QUICK_TASKS, IDM_QUIT, IDM_RESET_POS, IDM_SCALE_1X, IDM_SCALE_2X,
+    IDM_SCALE_3X, IDM_TOGGLE_AUDIO, IDM_TOGGLE_EXPAND, IDM_TOGGLE_FOCUS, IDM_TOGGLE_HIDE,
+    IDM_TOGGLE_NOTCH, IDM_TOGGLE_STARTUP, WM_TRAY_ICON,
 };
 use crate::renderer::almanac_ui::{
     self, AlmanacAction, AlmanacHitRect, AlmanacModal, AlmanacState, AlmanacView, ALMANAC_H,
@@ -858,8 +860,9 @@ impl AppRuntime {
             return;
         }
 
-        // Clicked outside task input -> unfocus input & start window drag!
+        // Clicked outside task/goal input -> unfocus inputs & start window drag!
         self.state.task_input_focused = false;
+        self.state.focus_goal_focused = false;
         let mut pt = POINT { x: 0, y: 0 };
         unsafe {
             GetCursorPos(&mut pt);
@@ -1338,6 +1341,9 @@ unsafe extern "system" fn wnd_proc(
                 app.state.save.settings.scale,
                 app.state.save.settings.notch_auto_hide,
                 app.state.save.settings.sound_enabled,
+                app.state.save.settings.music_station,
+                app.state.active_audio_preset,
+                app.state.save.settings.launch_on_startup,
             );
             0
         }
@@ -1384,11 +1390,17 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_CHAR => {
-            if app.state.ui_mode != UiMode::Minimized && app.state.task_input_focused {
+            if app.state.ui_mode != UiMode::Minimized {
                 if let Some(ch) = char::from_u32(wparam as u32) {
-                    if ch.is_ascii() && !ch.is_ascii_control() && app.state.task_input.len() < 42 {
-                        app.state.task_input.push(ch);
-                        app.render_and_present();
+                    if ch.is_ascii() && !ch.is_ascii_control() {
+                        if app.state.task_input_focused && app.state.task_input.len() < 42 {
+                            app.state.task_input.push(ch);
+                            app.render_and_present();
+                        } else if app.state.focus_goal_focused && app.state.save.focus_goal.len() < 36 {
+                            app.state.save.focus_goal.push(ch);
+                            app.state.dirty_save = true;
+                            app.render_and_present();
+                        }
                     }
                 }
             }
@@ -1433,6 +1445,16 @@ unsafe extern "system" fn wnd_proc(
                     app.state.task_input_focused = false;
                     app.render_and_present();
                 }
+            } else if app.state.ui_mode != UiMode::Minimized && app.state.focus_goal_focused {
+                if vk == VK_BACK {
+                    app.state.save.focus_goal.pop();
+                    app.state.dirty_save = true;
+                    app.render_and_present();
+                } else if vk == VK_RETURN || vk == VK_ESCAPE {
+                    app.state.focus_goal_focused = false;
+                    app.flush_save(false);
+                    app.render_and_present();
+                }
             } else if app.state.ui_mode != UiMode::Minimized
                 && ui::handle_expanded_shortcut(&mut app.state, vk)
             {
@@ -1452,6 +1474,9 @@ unsafe extern "system" fn wnd_proc(
                     app.state.save.settings.scale,
                     app.state.save.settings.notch_auto_hide,
                     app.state.save.settings.sound_enabled,
+                    app.state.save.settings.music_station,
+                    app.state.active_audio_preset,
+                    app.state.save.settings.launch_on_startup,
                 );
             } else if event == WM_LBUTTONDBLCLK || event == WM_LBUTTONUP {
                 if app.state.hidden_to_tray {
@@ -1468,6 +1493,37 @@ unsafe extern "system" fn wnd_proc(
             let cmd = wparam & 0xFFFF;
             match cmd {
                 IDM_TOGGLE_FOCUS => app.state.toggle_focus(),
+                IDM_QUICK_TASKS => {
+                    if app.state.hidden_to_tray {
+                        app.toggle_hide_to_tray();
+                    }
+                    app.state.open_quick_popover(QuickPopoverKind::Tasks);
+                    SetForegroundWindow(hwnd);
+                }
+                IDM_QUICK_AGENDA => {
+                    if app.state.hidden_to_tray {
+                        app.toggle_hide_to_tray();
+                    }
+                    app.state.open_quick_popover(QuickPopoverKind::Agenda);
+                    SetForegroundWindow(hwnd);
+                }
+                IDM_QUICK_AUDIO => {
+                    if app.state.hidden_to_tray {
+                        app.toggle_hide_to_tray();
+                    }
+                    app.state.open_quick_popover(QuickPopoverKind::Audio);
+                    SetForegroundWindow(hwnd);
+                }
+                IDM_MUSIC_LOFI => app.state.set_music_station(MusicStation::LoFi),
+                IDM_MUSIC_PIANO => app.state.set_music_station(MusicStation::Piano),
+                IDM_MUSIC_BIOME => app.state.set_music_station(MusicStation::Biome),
+                IDM_MUSIC_8BIT => app.state.set_music_station(MusicStation::EightBit),
+                IDM_MUSIC_OFF => app.state.set_music_station(MusicStation::Off),
+                IDM_PRESET_LOFI => app.state.apply_audio_preset(AudioPreset::RainyLofi),
+                IDM_PRESET_WORK => app.state.apply_audio_preset(AudioPreset::DeepWork),
+                IDM_PRESET_CAMP => app.state.apply_audio_preset(AudioPreset::NightCamp),
+                IDM_PRESET_ZEN => app.state.apply_audio_preset(AudioPreset::ZenStudy),
+                IDM_TOGGLE_STARTUP => app.state.toggle_launch_on_startup(),
                 IDM_TOGGLE_EXPAND => {
                     if app.state.hidden_to_tray {
                         app.toggle_hide_to_tray();
@@ -1643,6 +1699,7 @@ pub fn run_windows_app(
         let raw_ptr: *mut AppRuntime = &mut *runtime;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, raw_ptr as isize);
 
+        runtime.state.sync_startup_from_os();
         runtime.sync_global_hotkeys();
         runtime.render_and_present();
         ShowWindow(hwnd, SW_SHOW);

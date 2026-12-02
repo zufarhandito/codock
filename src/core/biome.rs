@@ -18,15 +18,17 @@ pub enum BiomeId {
     BambooMistGorge,
     CoralCove,
     MapleVale,
+    FrostpineValley,
 }
 
 impl BiomeId {
     #[allow(dead_code)]
-    pub const ALL: [BiomeId; 4] = [
+    pub const ALL: [BiomeId; 5] = [
         BiomeId::CozyRiverbank,
         BiomeId::BambooMistGorge,
         BiomeId::CoralCove,
         BiomeId::MapleVale,
+        BiomeId::FrostpineValley,
     ];
 
     pub fn id(self) -> &'static str {
@@ -35,6 +37,7 @@ impl BiomeId {
             BiomeId::BambooMistGorge => "bamboo_mist_gorge",
             BiomeId::CoralCove => "coral_cove",
             BiomeId::MapleVale => "maple_vale",
+            BiomeId::FrostpineValley => "frostpine_valley",
         }
     }
 
@@ -43,6 +46,7 @@ impl BiomeId {
             "bamboo_mist_gorge" => BiomeId::BambooMistGorge,
             "coral_cove" => BiomeId::CoralCove,
             "maple_vale" => BiomeId::MapleVale,
+            "frostpine_valley" => BiomeId::FrostpineValley,
             _ => BiomeId::CozyRiverbank,
         }
     }
@@ -52,10 +56,10 @@ impl BiomeId {
     }
 
     /// Per-biome logical Peek diorama dimensions `(width, height)`.
-    /// Maple Vale uses a tall scenic `180x135` valley silhouette; Biomes 1-3 stay `180x90`.
+    /// Maple Vale & Frostpine Valley use a tall scenic `180x135` valley silhouette; Biomes 1-3 stay `180x90`.
     pub fn peek_dimensions(self) -> (u32, u32) {
         match self {
-            BiomeId::MapleVale => (180, 135),
+            BiomeId::MapleVale | BiomeId::FrostpineValley => (180, 135),
             _ => (180, 90),
         }
     }
@@ -188,6 +192,8 @@ impl BiomeDef {
             (BiomeAccess::StoryChapter { chapter: 3 }, Locale::Id) => "BAB 2",
             (BiomeAccess::StoryChapter { chapter: 4 }, Locale::En) => "CH.3",
             (BiomeAccess::StoryChapter { chapter: 4 }, Locale::Id) => "BAB 3",
+            (BiomeAccess::StoryChapter { chapter: 5 }, Locale::En) => "CH.4",
+            (BiomeAccess::StoryChapter { chapter: 5 }, Locale::Id) => "BAB 4",
             (BiomeAccess::StoryChapter { .. }, Locale::En) => "STORY",
             (BiomeAccess::StoryChapter { .. }, Locale::Id) => "CERITA",
             (BiomeAccess::Unlockable { .. }, Locale::En) => "UNLOCK",
@@ -198,7 +204,7 @@ impl BiomeDef {
     }
 }
 
-pub const BIOMES: [BiomeDef; 4] = [
+pub const BIOMES: [BiomeDef; 5] = [
     BiomeDef {
         id: BiomeId::CozyRiverbank,
         access: BiomeAccess::Starter,
@@ -275,6 +281,25 @@ pub const BIOMES: [BiomeDef; 4] = [
         bg_sprite: "scenery_maple_vale_bg",
         dock_sprite: "prop_autumn_mini_dock",
     },
+    BiomeDef {
+        id: BiomeId::FrostpineValley,
+        access: BiomeAccess::StoryChapter { chapter: 5 },
+        is_base_game: true,
+        economy_parity_mult: 1.0,
+        ambient_mist: true,
+        name_en: "Frostpine Valley",
+        name_id: "Lembah Pinus Salju",
+        short_en: "FROST",
+        short_id: "SALJU",
+        vibe_en: "ALPINE SNOWFALL",
+        vibe_id: "PINUS SALJU",
+        desc_en: "Snowy alpine pines, drifting mist & cozy winter wildlife.",
+        desc_id: "Hutan pinus salju, kabut lembah & satwa musim dingin.",
+        emblem_sprite: "scenery_mini_frostpine",
+        mountains_sprite: "scenery_frostpine_far",
+        bg_sprite: "scenery_frostpine_hero",
+        dock_sprite: "prop_frost_mini_dock",
+    },
 ];
 
 pub fn biome_def(id: BiomeId) -> &'static BiomeDef {
@@ -283,6 +308,7 @@ pub fn biome_def(id: BiomeId) -> &'static BiomeDef {
         BiomeId::BambooMistGorge => &BIOMES[1],
         BiomeId::CoralCove => &BIOMES[2],
         BiomeId::MapleVale => &BIOMES[3],
+        BiomeId::FrostpineValley => &BIOMES[4],
     }
 }
 

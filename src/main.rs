@@ -1076,6 +1076,104 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     state.maple_deer_react_timer = 0.0;
     state.maple_fox_react_timer = 0.0;
 
+    // 16b. Feature 26 Previews: Biome 5 — Frostpine Valley (Day, Night, Pet Hearts, World Map, Smart Notch & Journal)
+    state.save.active_biome = core::biome::BiomeId::FrostpineValley.id().to_string();
+    state.save.equipped_decor = "decor_yuzu_tub".to_string();
+    state.save.rod_level = 3;
+    state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    state.anim_time = 3.6;
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.dock_edge = core::dock::DockEdge::Floating;
+    state.save.settings.notch_auto_hide = false;
+    state.hovered = false;
+
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    state.frost_capybara_react_timer = 1.9;
+    state.frost_bird_react_timer = 1.8;
+    ui::render_app(&mut mv_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&mv_fb, &preview_dir.join("rust_frostpine_day_2x.png"));
+    state.frost_capybara_react_timer = 0.0;
+    state.frost_bird_react_timer = 0.0;
+
+    state.save.settings.time_mode = "night".to_string();
+    state.save.settings.weather_mode = "misty".to_string();
+    ui::render_app(&mut mv_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&mv_fb, &preview_dir.join("rust_frostpine_night_2x.png"));
+
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "misty".to_string();
+    ui::render_app(&mut mv_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&mv_fb, &preview_dir.join("rust_frostpine_misty_2x.png"));
+
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "rain".to_string();
+    ui::render_app(&mut mv_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&mv_fb, &preview_dir.join("rust_frostpine_snowstorm_2x.png"));
+
+    // Expanded 360x240 World Map showing Frostpine Valley northeast pin + cropped 180x90 Frostpine Valley diorama
+    state.ui_mode = UiMode::Expanded;
+    state.active_tab = ActiveTab::World;
+    state.world_sub_view = core::state::WorldSubView::Spots;
+    state.world_map_card_open = false;
+    state.snap_world_map_pan();
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut world_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_frostpine_world_2x.png"));
+
+    // Expanded Journal Ch.5 + 5-pill header layout check
+    state.world_sub_view = core::state::WorldSubView::Journal;
+    state.journal_selected_chapter = 4;
+    ui::render_app(&mut world_fb, assets, state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_frostpine_journal_2x.png"));
+
+    // Frostpine Valley 4-Edge Smart Notch Sheet (Top Day/Night, Left/Right Tabs, Bottom Winter Promenade)
+    let mut fsheet = Framebuffer::new(480, 168);
+    fsheet.fill_rect(0, 0, 480, 168, [22, 20, 28, 255]);
+    state.ui_mode = UiMode::Minimized;
+    state.save.settings.notch_auto_hide = true;
+    state.dock.force_collapse();
+    renderer::font::draw_text(
+        &mut fsheet,
+        10,
+        6,
+        "FROSTPINE VALLEY: TOP (DAY/NIGHT), LEFT/RIGHT TABS & BOTTOM PROMENADE",
+        renderer::palette::WATER_FOAM,
+    );
+    fsheet.fill_rect(10, 16, 460, 2, [46, 44, 58, 255]);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Top;
+    state.save.settings.time_mode = "day".to_string();
+    state.save.settings.weather_mode = "sunny".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut fsheet, &tmp_fb, 14, 24);
+
+    state.save.settings.time_mode = "night".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut fsheet, &tmp_fb, 166, 24);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Left;
+    state.save.settings.time_mode = "day".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut fsheet, &tmp_fb, 376, 22);
+
+    state.save.settings.dock_edge = core::dock::DockEdge::Right;
+    state.save.settings.time_mode = "night".to_string();
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut fsheet, &tmp_fb, 424, 22);
+
+    fsheet.fill_rect(10, 88, 460, 54, [30, 32, 42, 255]);
+    fsheet.fill_rect(10, 142, 460, 16, [18, 20, 26, 255]);
+    fsheet.fill_rect(10, 142, 460, 1, [52, 56, 68, 255]);
+    state.save.settings.dock_edge = core::dock::DockEdge::Bottom;
+    state.save.settings.time_mode = "night".to_string();
+    state.dock.promenade_logical_w = 460;
+    ui::render_app(&mut tmp_fb, assets, state, &mut tmp_hits);
+    blit_fb(&mut fsheet, &tmp_fb, 10, 98);
+    save_fb_png_2x(&fsheet, &preview_dir.join("rust_frostpine_notch_2x.png"));
+    state.save.equipped_decor = "decor_coffee".to_string();
+
     // Angler's Almanac Monthly Focus Heatmap + Recurring Scope Modal Previews
     let today_d = chrono::Local::now().date_naive();
     for (days_ago, mins, stamps) in [
@@ -1291,6 +1389,15 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     f24.active_tab = ActiveTab::Audio;
     ui::render_app(&mut world_fb, assets, &f24, &mut mv_hits);
     save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_audio_2x.png"));
+
+    // 6. Feature 25 Preview: Focus Custom Timer Mode + Focus Goal in Companion Card
+    f24.active_tab = ActiveTab::FocusTasks;
+    f24.save.focus_goal = "Ship Codock v0.2.1 polish".to_string();
+    f24.toast_text = None;
+    f24.set_timer_mode(core::timer::TimerMode::Custom);
+    f24.adjust_custom_focus_minutes(10); // 45m focus
+    ui::render_app(&mut world_fb, assets, &f24, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_focus_custom_2x.png"));
 }
 
 #[cfg(test)]
@@ -1440,8 +1547,8 @@ mod tests {
         let bank = AssetBank::load_from_root(&root);
         assert_eq!(
             bank.sprites.len(),
-            147,
-            "All 147 modular sprites (142 prior + 5 Feature 21 Journal/Bundle exclusive cosmetics) must load"
+            167,
+            "All 167 modular sprites (147 prior + 20 Feature 26 Frostpine Valley assets) must load"
         );
         assert_eq!(bank.fallback_count, 0, "Zero missing-asset fallbacks expected");
 
@@ -1830,14 +1937,15 @@ mod tests {
         let cfg = GameConfig::embedded_default();
         assert_eq!(
             cfg.items.len(),
-            37,
-            "12 Riverbank + 8 Bamboo Gorge + 8 Coral Cove + 8 Maple Vale fish + 1 Message Bottle expected"
+            45,
+            "12 Riverbank + 8 Bamboo Gorge + 8 Coral Cove + 8 Maple Vale + 8 Frostpine Valley fish + 1 Message Bottle expected"
         );
-        assert_eq!(cfg.fish_items().len(), 36);
+        assert_eq!(cfg.fish_items().len(), 44);
         assert_eq!(cfg.fish_for_biome("cozy_riverbank").len(), 12);
         assert_eq!(cfg.fish_for_biome("bamboo_mist_gorge").len(), 8);
         assert_eq!(cfg.fish_for_biome("coral_cove").len(), 8);
         assert_eq!(cfg.fish_for_biome("maple_vale").len(), 8);
+        assert_eq!(cfg.fish_for_biome("frostpine_valley").len(), 8);
 
         let carp = cfg.find_item("fish_carp").unwrap(); // 280..780g (span 500)
         assert_eq!(FishingMachine::compute_grade(carp, 280), 1);
@@ -2293,7 +2401,7 @@ mod tests {
         let start_x = state.dock.taskbar_frog.x;
         let mut saw_jump = false;
         let mut max_dx = 0.0f64;
-        for _ in 0..400 {
+        for _ in 0..700 {
             state.tick(0.05);
             if state.dock.taskbar_frog.y_lift > 1.0 {
                 saw_jump = true;
@@ -3503,9 +3611,10 @@ mod tests {
         assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CozyRiverbank)));
         assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::BambooMistGorge)));
         assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::CoralCove)));
+        assert!(hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::MapleVale)));
         assert!(
-            hits.iter().any(|h| h.action == UiAction::WorldFrontierHint),
-            "Overview map must expose clickable Eastern Frontier '???' waypoint"
+            hits.iter().any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::FrostpineValley)),
+            "Overview map must expose clickable northeast Frostpine Valley waypoint"
         );
         assert!(
             !hits.iter().any(|h| h.action == UiAction::CloseWorldSpotCard),
@@ -4521,9 +4630,9 @@ mod tests {
         assert_eq!(carp_en1, "Any time");
         assert_eq!(carp_en2, "Any bait");
 
-        // 2. Base completion count isolates base-game 36 species cleanly
+        // 2. Base completion count isolates base-game 44 species cleanly
         let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
-        assert_eq!(state.base_discovered_fish_count(), (0, 36));
+        assert_eq!(state.base_discovered_fish_count(), (0, 44));
         state.save.basket.push(BasketItem {
             item_id: "fish_carp".to_string(),
             weight_g: 420,
@@ -4950,5 +5059,212 @@ mod tests {
         // Shortcut '6' switches cleanly to Setup (6-pillar nav!)
         assert!(handle_expanded_shortcut(&mut state, 0x36));
         assert_eq!(state.active_tab, ActiveTab::Setup);
+    }
+
+    #[test]
+    fn test_feature25_startup_custom_timer_focus_goal_and_ui_hard_alpha() {
+        use crate::core::state::{ActiveTab, SetupSubView, UiMode};
+        use crate::core::timer::TimerMode;
+        use crate::platform::startup::format_startup_command;
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+        use std::path::Path;
+
+        // 1. Windows Startup command formatting quotes paths with spaces safely
+        let cmd = format_startup_command(Path::new("C:\\Users\\Cozy Dev\\Apps\\codock.exe"));
+        assert_eq!(cmd, "\"C:\\Users\\Cozy Dev\\Apps\\codock.exe\"");
+
+        // 2. Custom Timer duration clamping (10..=120m focus, 5..=30m break) & session logging
+        let root = resolve_resource_root();
+        let bank = AssetBank::load_from_root(&root);
+        let cfg = GameConfig::load(&root);
+        let mut state = GameState::new(cfg, SaveData::default(), false, Locale::En);
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::FocusTasks;
+
+        apply_ui_action(&mut state, UiAction::SetTimerMode(TimerMode::Custom));
+        assert_eq!(state.timer.mode, TimerMode::Custom);
+        assert_eq!(state.timer.display_clock(), "35:00");
+
+        apply_ui_action(&mut state, UiAction::AdjustCustomFocus(10));
+        assert_eq!(state.save.settings.custom_focus_minutes, 45);
+        assert_eq!(state.timer.display_clock(), "45:00");
+
+        apply_ui_action(&mut state, UiAction::AdjustCustomFocus(200));
+        assert_eq!(state.save.settings.custom_focus_minutes, 120);
+
+        apply_ui_action(&mut state, UiAction::AdjustCustomBreak(10));
+        assert_eq!(state.save.settings.custom_break_minutes, 15);
+
+        // 3. Focus Goal privacy mask under Meeting Stealth & session history logging
+        state.save.focus_goal = "Refactor auth API".to_string();
+        assert_eq!(state.active_focus_goal_display(), Some("Refactor auth API"));
+        state.meeting_stealth_active = true;
+        assert_eq!(state.active_focus_goal_display(), Some("[Focus Session]"));
+        state.meeting_stealth_active = false;
+
+        // Complete a fast-demo custom session -> logs FocusSessionLog with goal!
+        let mut demo = GameState::new(GameConfig::embedded_default(), SaveData::default(), true, Locale::En);
+        demo.save.focus_goal = "Write tests".to_string();
+        demo.set_timer_mode(TimerMode::Custom);
+        demo.toggle_focus();
+        for _ in 0..260 {
+            demo.tick(0.25);
+        }
+        assert_eq!(demo.save.recent_focus_sessions.len(), 1);
+        assert_eq!(demo.save.recent_focus_sessions[0].goal, "Write tests");
+
+        // 4. UI exposes Custom Timer controls, Focus Goal input, and Startup toggle with hard alpha
+        let mut fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        let mut hits = Vec::new();
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::AdjustCustomFocus(5)));
+        assert!(hits.iter().any(|h| h.action == UiAction::AdjustCustomBreak(5)));
+        assert!(hits.iter().any(|h| h.action == UiAction::FocusGoalInput));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        state.active_tab = ActiveTab::Setup;
+        state.setup_sub_view = SetupSubView::General;
+        ui::render_app(&mut fb, &bank, &state, &mut hits);
+        assert!(hits.iter().any(|h| h.action == UiAction::ToggleLaunchOnStartup));
+        for chunk in fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+    }
+
+    #[test]
+    fn test_feature26_frostpine_valley_biome_wildlife_audio_and_journal() {
+        use crate::audio::music::MusicStation;
+        use crate::audio::synth::{AudioSnapshot, CozySynth};
+        use crate::core::biome::BiomeId;
+        use crate::core::dock::DockEdge;
+        use crate::core::fishing::FishingMachine;
+        use crate::core::journal;
+        use crate::core::state::{SaveData, TimeOfDay, WeatherKind, WorldSubView};
+        use crate::renderer::ui::{apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let cfg = GameConfig::load(&root);
+        let bank = AssetBank::load_from_root(&root);
+
+        // 1. Verify all 8 Frostpine Valley winter species & exact 1.0x Anti-P2W economy parity
+        let frost_fish = cfg.fish_for_biome("frostpine_valley");
+        assert_eq!(frost_fish.len(), 8);
+        assert!(frost_fish.iter().any(|f| f.id == "fish_celestial_sturgeon" && f.rarity == "Mythic"));
+        assert!(frost_fish.iter().any(|f| f.id == "fish_aurora_trout" && f.rarity == "Rare"));
+        let avg_val = |biome_id: &str| -> f64 {
+            let weights = FishingMachine::effective_weights_biome(
+                &cfg,
+                biome_id,
+                TimeOfDay::Day,
+                WeatherKind::Sunny,
+                0.0,
+                false,
+            );
+            let sum_w: f64 = weights.iter().map(|(_, w)| *w).sum();
+            weights.iter().map(|(it, w)| (it.base_price as f64) * (*w / sum_w)).sum()
+        };
+        let m_avg = avg_val("maple_vale");
+        let f_avg = avg_val("frostpine_valley");
+        assert!(
+            (f_avg - m_avg).abs() / m_avg < 0.02,
+            "Frostpine Valley must maintain 1.0x Anti-P2W economy parity: frost={:.2}, maple={:.2}",
+            f_avg,
+            m_avg
+        );
+
+        // 2. Retroactive unlock guard: pre-existing saves with ch4_maple claimed automatically unlock Frostpine
+        let mut legacy = SaveData::default();
+        legacy.journal.claimed_chapters.push("ch4_maple".to_string());
+        legacy.journal.migrated_v1 = true;
+        let mut state = GameState::new(cfg.clone(), legacy, true, Locale::En);
+        assert!(
+            state.is_biome_unlocked(BiomeId::FrostpineValley),
+            "Saves that completed Ch.4 must retroactively unlock Frostpine Valley"
+        );
+        assert!(state.sail_to_biome(BiomeId::FrostpineValley));
+        assert_eq!(state.active_biome().peek_dimensions(), (180, 135));
+
+        // 3. Render 180x135 Peek (Day + Night Misty) & verify hard binary alpha + non-boxy organic silhouette + pettable wildlife hitboxes!
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = DockEdge::Floating;
+        state.save.settings.notch_auto_hide = false;
+        let mut fb = Framebuffer::new(180, 135);
+        let mut hits = Vec::new();
+        for (tod_s, w_s) in [("day", "sunny"), ("evening", "breezy"), ("night", "misty"), ("day", "rain")] {
+            state.save.settings.time_mode = tod_s.to_string();
+            state.save.settings.weather_mode = w_s.to_string();
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+            // Top-left & bottom-left outer corners must remain transparent (non-boxy silhouette!)
+            assert_eq!(fb.alpha_at(0, 0), 0);
+            assert_eq!(fb.alpha_at(179, 0), 0);
+            assert_eq!(fb.alpha_at(0, 134), 0);
+            assert_eq!(fb.alpha_at(179, 134), 0);
+        }
+        assert!(hits.iter().any(|h| h.action == UiAction::PetFrostCapybara));
+        assert!(hits.iter().any(|h| h.action == UiAction::PetFrostBird));
+
+        // 4. Petting Capybara & Shima-Enaga awards coins, triggers heart timers & completes Ch.5 wildlife objective!
+        let coins_before = state.save.coins;
+        apply_ui_action(&mut state, UiAction::PetFrostCapybara);
+        apply_ui_action(&mut state, UiAction::PetFrostBird);
+        assert!(state.save.journal.petted_frost_capybara);
+        assert!(state.save.journal.petted_frost_bird);
+        assert!(state.frost_capybara_react_timer > 1.5);
+        assert!(state.frost_bird_react_timer > 1.5);
+        assert!(state.save.coins >= coins_before + 6);
+        let (cur, target, done) =
+            journal::eval_objective(&state, journal::ObjectiveKind::GreetFrostpineWildlife);
+        assert_eq!((cur, target, done), (2, 2, true));
+
+        // 5. World Map northeast node exposes Frostpine Valley pin, Expanded Journal & Bundles render cleanly
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::World;
+        state.world_sub_view = WorldSubView::Spots;
+        state.world_map_card_open = false;
+        let mut exp_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+        assert!(hits
+            .iter()
+            .any(|h| h.action == UiAction::SelectWorldBiome(BiomeId::FrostpineValley)));
+        for sub in [WorldSubView::Journal, WorldSubView::Bundles, WorldSubView::Fishpedia] {
+            state.world_sub_view = sub;
+            ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+            for chunk in exp_fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+
+        // 6. All 4 Smart Notch edges render Frostpine Valley with strict binary alpha
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.notch_auto_hide = true;
+        state.dock.force_collapse();
+        for edge in [DockEdge::Top, DockEdge::Left, DockEdge::Right, DockEdge::Bottom] {
+            state.save.settings.dock_edge = edge;
+            let mut nfb = Framebuffer::new(180, 90);
+            ui::render_app(&mut nfb, &bank, &state, &mut hits);
+            for chunk in nfb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255);
+            }
+        }
+
+        // 7. Frostpine Valley procedural Winter Audio & BIOME: FROST (62 BPM) Music Engine render clean stereo PCM
+        let mut snap = AudioSnapshot::default();
+        snap.enabled = true;
+        snap.biome = BiomeId::FrostpineValley;
+        snap.music_station = MusicStation::Biome;
+        snap.music_volume = 0.7;
+        snap.ambient_volume = 0.7;
+        assert_eq!(MusicStation::Biome.display_title(BiomeId::FrostpineValley), "BIOME: FROST");
+        assert_eq!(MusicStation::Biome.bpm(BiomeId::FrostpineValley), 62);
+        let mut synth = CozySynth::new(snap);
+        let mut pcm = vec![0i16; 4096 * 2];
+        synth.render_i16(&mut pcm);
+        let peak = pcm.iter().map(|&s| s.unsigned_abs()).max().unwrap_or(0);
+        assert!(peak > 120 && peak < i16::MAX as u16, "Frostpine audio peak out of bounds: {peak}");
     }
 }
