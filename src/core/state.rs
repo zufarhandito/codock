@@ -16,7 +16,7 @@ use crate::core::wardrobe::{self, AnglerAppearance, OutfitFilter, WardrobeSlot};
 use crate::net::protocol::{
     sanitize_line, ClientMsg, GuestAppearanceDto, MAX_CHAT_CHARS, PROTOCOL_VERSION,
 };
-use crate::net::room::{ConnectionStatus, MultiplayerState, OutgoingNetAction};
+use crate::net::room::{ConnectionStatus, MultiplayerState, OutgoingNetAction, PendingRoomIntent};
 use crate::net::NetEvent;
 use crate::renderer::palette;
 use crate::sync::db::{CalendarEventRow, CalendarRow, GoogleTaskRow, TaskListRow};
@@ -361,7 +361,7 @@ fn default_mp_nickname() -> String {
 }
 
 fn default_mp_server_url() -> String {
-    "ws://127.0.0.1:8080/ws".to_string()
+    "wss://codock.distnc.my.id/ws".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -1181,7 +1181,9 @@ impl GameState {
         if save.settings.mp_nickname.trim().is_empty() {
             save.settings.mp_nickname = default_mp_nickname();
         }
-        if save.settings.mp_server_url.trim().is_empty() {
+        if save.settings.mp_server_url.trim().is_empty()
+            || save.settings.mp_server_url == "ws://127.0.0.1:8080/ws"
+        {
             save.settings.mp_server_url = default_mp_server_url();
         }
         let mut mp = MultiplayerState::default();
@@ -4263,7 +4265,7 @@ impl GameState {
         self.mp.server_url_input = url.clone();
         self.dirty_save = true;
 
-        let (player_id, auth_provider) = if let Some(acc) = &self.sync_ui.account {
+        let (base_id, auth_provider) = if let Some(acc) = &self.sync_ui.account {
             if !acc.email.is_empty() {
                 (format!("g_{}", acc.email), "google".to_string())
             } else {
@@ -4272,6 +4274,10 @@ impl GameState {
         } else {
             (self.save.settings.mp_guest_id.clone(), "guest".to_string())
         };
+        // Unique per-instance suffix so 2+ Codock windows on the same PC (sharing save.json)
+        // never collide on `player_id` and always render side-by-side as distinct anglers!
+        let inst_tag = format!("{:04x}", (std::process::id() ^ self.rng.u32(..)) & 0xFFFF);
+        let player_id = format!("{base_id}#{inst_tag}");
         self.mp.local_player_id = player_id.clone();
         self.mp.status = ConnectionStatus::Connecting;
         self.mp.last_status_note = Some(match self.locale {
@@ -4305,7 +4311,10 @@ impl GameState {
 
     pub fn mp_create_room(&mut self, is_public: bool) {
         if self.mp.status != ConnectionStatus::Connected {
-            self.mp_connect();
+            self.mp.pending_room_intent = Some(PendingRoomIntent::CreateRoom(is_public));
+            if self.mp.status == ConnectionStatus::Offline {
+                self.mp_connect();
+            }
             return;
         }
         let biome_id = self.home_biome().id().to_string();
@@ -4334,10 +4343,10 @@ impl GameState {
             return;
         }
         if self.mp.status != ConnectionStatus::Connected {
-            self.mp.last_status_note = Some(match self.locale {
-                Locale::En => "Connect to server first!".to_string(),
-                Locale::Id => "Hubungkan ke server dulu!".to_string(),
-            });
+            self.mp.pending_room_intent = Some(PendingRoomIntent::JoinRoom(code));
+            if self.mp.status == ConnectionStatus::Offline {
+                self.mp_connect();
+            }
             return;
         }
         self.mp
@@ -4365,6 +4374,8 @@ impl GameState {
             self.mp
                 .pending_actions
                 .push(OutgoingNetAction::Send(ClientMsg::ListPublicRooms));
+        } else if self.mp.status == ConnectionStatus::Offline {
+            self.mp_connect();
         }
     }
 
@@ -4441,9 +4452,22 @@ impl GameState {
                 self.mp.last_status_note = Some(reason);
             }
             NetEvent::Message(srv) => {
+                let is_welcome = matches!(srv, crate::net::protocol::ServerMsg::Welcome { .. });
                 let sfx_hint =
                     self.mp
                         .apply_server_msg(srv, self.locale, self.save.settings.mp_mute_chat);
+                if is_welcome {
+                    if let Some(intent) = self.mp.pending_room_intent.take() {
+                        match intent {
+                            PendingRoomIntent::CreateRoom(is_public) => {
+                                self.mp_create_room(is_public);
+                            }
+                            PendingRoomIntent::JoinRoom(code) => {
+                                self.mp_join_room(&code);
+                            }
+                        }
+                    }
+                }
                 if !self.save.settings.mp_mute_guest_sfx && !self.meeting_stealth_active {
                     match sfx_hint {
                         Some("join") | Some("emote") | Some("chat") => {

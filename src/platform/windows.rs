@@ -38,14 +38,14 @@ use windows_sys::Win32::Graphics::Gdi::{
     MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, RegisterHotKey, ReleaseCapture, SetCapture, TrackMouseEvent, UnregisterHotKey,
-    MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_DOWN, VK_ESCAPE,
-    VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+    MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_CONTROL, VK_DOWN,
+    VK_ESCAPE, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
@@ -94,6 +94,35 @@ pub fn copy_text_to_clipboard(text: &str) -> bool {
         }
         CloseClipboard();
         true
+    }
+}
+
+pub fn paste_text_from_clipboard() -> Option<String> {
+    const CF_UNICODETEXT: u32 = 13;
+    unsafe {
+        if OpenClipboard(ptr::null_mut()) == 0 {
+            return None;
+        }
+        let handle = GetClipboardData(CF_UNICODETEXT);
+        let result = if !handle.is_null() {
+            let ptr = GlobalLock(handle) as *const u16;
+            if !ptr.is_null() {
+                let mut len = 0usize;
+                while len < 1024 && *ptr.add(len) != 0 {
+                    len += 1;
+                }
+                let slice = std::slice::from_raw_parts(ptr, len);
+                let text = String::from_utf16_lossy(slice);
+                GlobalUnlock(handle);
+                Some(text)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        CloseClipboard();
+        result
     }
 }
 
@@ -1085,7 +1114,24 @@ unsafe extern "system" fn almanac_wnd_proc(
         }
         WM_KEYDOWN => {
             let vk = wparam as u16;
-            if vk == VK_BACK {
+            let ctrl = (GetKeyState(VK_CONTROL as i32) as u16 & 0x8000) != 0;
+            if ctrl && vk == 0x56 {
+                if let Some(clip) = paste_text_from_clipboard() {
+                    let mut changed = false;
+                    if let Some(win) = &mut app.almanac {
+                        if win.ui_state.modal.is_some() {
+                            for ch in clip.chars().filter(|c| c.is_ascii() && !c.is_ascii_control()) {
+                                if almanac_ui::handle_almanac_char(&mut win.ui_state, ch) {
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                    if changed {
+                        app.render_and_present_almanac();
+                    }
+                }
+            } else if vk == VK_BACK {
                 let changed = app
                     .almanac
                     .as_mut()
@@ -1506,9 +1552,23 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_KEYDOWN => {
             let vk = wparam as u16;
+            let ctrl = (GetKeyState(VK_CONTROL as i32) as u16 & 0x8000) != 0;
             if app.state.ui_mode != UiMode::Minimized && app.state.task_input_focused {
-                if vk == VK_BACK {
-                    app.state.task_input.pop();
+                if ctrl && vk == 0x56 {
+                    if let Some(clip) = paste_text_from_clipboard() {
+                        for ch in clip.chars().filter(|c| c.is_ascii() && !c.is_ascii_control()) {
+                            if app.state.task_input.len() < 42 {
+                                app.state.task_input.push(ch);
+                            }
+                        }
+                        app.render_and_present();
+                    }
+                } else if vk == VK_BACK {
+                    if ctrl {
+                        app.state.task_input.clear();
+                    } else {
+                        app.state.task_input.pop();
+                    }
                     app.render_and_present();
                 } else if vk == VK_RETURN {
                     let cmds = ui::apply_ui_action(&mut app.state, UiAction::AddTask);
@@ -1522,8 +1582,22 @@ unsafe extern "system" fn wnd_proc(
                     app.render_and_present();
                 }
             } else if app.state.ui_mode != UiMode::Minimized && app.state.focus_goal_focused {
-                if vk == VK_BACK {
-                    app.state.save.focus_goal.pop();
+                if ctrl && vk == 0x56 {
+                    if let Some(clip) = paste_text_from_clipboard() {
+                        for ch in clip.chars().filter(|c| c.is_ascii() && !c.is_ascii_control()) {
+                            if app.state.save.focus_goal.len() < 36 {
+                                app.state.save.focus_goal.push(ch);
+                            }
+                        }
+                        app.state.dirty_save = true;
+                        app.render_and_present();
+                    }
+                } else if vk == VK_BACK {
+                    if ctrl {
+                        app.state.save.focus_goal.clear();
+                    } else {
+                        app.state.save.focus_goal.pop();
+                    }
                     app.state.dirty_save = true;
                     app.render_and_present();
                 } else if vk == VK_RETURN || vk == VK_ESCAPE {
@@ -1533,19 +1607,90 @@ unsafe extern "system" fn wnd_proc(
                 }
             } else if app.state.ui_mode != UiMode::Minimized && app.state.mp.focused_input.is_some() {
                 let field = app.state.mp.focused_input.unwrap();
-                if vk == VK_BACK {
+                if ctrl && vk == 0x56 {
+                    if let Some(clip) = paste_text_from_clipboard() {
+                        match field {
+                            "nick" => {
+                                for ch in clip.chars().filter(|c| c.is_ascii() && !c.is_ascii_control()) {
+                                    if app.state.mp.nick_input.len() < 16 {
+                                        app.state.mp.nick_input.push(ch);
+                                    }
+                                }
+                            }
+                            "server" => {
+                                let clean: String = clip
+                                    .trim()
+                                    .chars()
+                                    .filter(|c| c.is_ascii() && !c.is_ascii_control())
+                                    .take(96)
+                                    .collect();
+                                if clean.starts_with("ws://") || clean.starts_with("wss://") {
+                                    app.state.mp.server_url_input = clean;
+                                } else {
+                                    for ch in clean.chars() {
+                                        if app.state.mp.server_url_input.len() < 96 {
+                                            app.state.mp.server_url_input.push(ch);
+                                        }
+                                    }
+                                }
+                            }
+                            "code" => {
+                                let clean: String = clip
+                                    .chars()
+                                    .filter(|c| c.is_ascii_alphanumeric())
+                                    .map(|c| c.to_ascii_uppercase())
+                                    .take(6)
+                                    .collect();
+                                if clean.len() >= 4 {
+                                    app.state.mp.join_code_input = clean;
+                                } else {
+                                    for ch in clean.chars() {
+                                        if app.state.mp.join_code_input.len() < 6 {
+                                            app.state.mp.join_code_input.push(ch);
+                                        }
+                                    }
+                                }
+                            }
+                            "chat" => {
+                                for ch in clip.chars().filter(|c| c.is_ascii() && !c.is_ascii_control()) {
+                                    if app.state.mp.chat_input.len() < crate::net::protocol::MAX_CHAT_CHARS {
+                                        app.state.mp.chat_input.push(ch);
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                        app.render_and_present();
+                    }
+                } else if vk == VK_BACK {
                     match field {
                         "nick" => {
-                            app.state.mp.nick_input.pop();
+                            if ctrl {
+                                app.state.mp.nick_input.clear();
+                            } else {
+                                app.state.mp.nick_input.pop();
+                            }
                         }
                         "server" => {
-                            app.state.mp.server_url_input.pop();
+                            if ctrl {
+                                app.state.mp.server_url_input.clear();
+                            } else {
+                                app.state.mp.server_url_input.pop();
+                            }
                         }
                         "code" => {
-                            app.state.mp.join_code_input.pop();
+                            if ctrl {
+                                app.state.mp.join_code_input.clear();
+                            } else {
+                                app.state.mp.join_code_input.pop();
+                            }
                         }
                         "chat" => {
-                            app.state.mp.chat_input.pop();
+                            if ctrl {
+                                app.state.mp.chat_input.clear();
+                            } else {
+                                app.state.mp.chat_input.pop();
+                            }
                         }
                         _ => {}
                     }

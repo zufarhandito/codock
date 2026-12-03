@@ -2,6 +2,13 @@
 
 All notable changes to **Codock** are documented in this file.
 
+## [0.4.0] - 2026-12-03
+
+### Highlights
+- **Cozy Room Multiplayer (Phase M1 — Host + 3 Guests):** Create or join a cozy 6-char room directly in `WORLD -> PARTY` and see up to 4 real Paper-Doll anglers (outfits, rods, boats, bobbers & catch toasts) fishing side-by-side across all 5 biomes, with **Free Biome Visiting** so guests can visit any Host biome without skipping solo progression!
+- **3-Tier Ephemeral RAM-Only Chat & 1-Click Jakarta Server:** Express yourself with 6 Pixel Emotes, 6 Quick Phrases, and 80-char custom chat stored strictly in RAM (auto-wiped on room close), with **1-Click Auto-Connect** to the permanent Jakarta server (`wss://codock.distnc.my.id/ws`) and optional `[LAN]` custom URL toggle.
+- **Universal Clipboard Paste & Multi-Instance Polish:** Added native Win32 **`Ctrl+V` paste** & **`Ctrl+Backspace` clear** across all text inputs (Room Code, Chat, Focus Goal, Tasks), plus per-instance session IDs so testing or running multiple windows side-by-side never collides.
+
 ## [0.3.0] - 2026-12-02
 
 ### Highlights

@@ -103,6 +103,12 @@ pub enum OutgoingNetAction {
     Send(ClientMsg),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PendingRoomIntent {
+    CreateRoom(bool),
+    JoinRoom(String),
+}
+
 #[derive(Debug, Clone)]
 pub struct MultiplayerState {
     pub status: ConnectionStatus,
@@ -144,6 +150,10 @@ pub struct MultiplayerState {
     pub ping_accum: f64,
     /// Visual hover highlight for guest nameplate on the diorama (`player_id`).
     pub hovered_guest_id: Option<String>,
+    /// Queued Create/Join room action executed automatically right after `ServerMsg::Welcome`.
+    pub pending_room_intent: Option<PendingRoomIntent>,
+    /// Optional toggle to reveal custom Server URL input for LAN / self-hosted servers.
+    pub show_custom_host: bool,
 }
 
 impl Default for MultiplayerState {
@@ -174,6 +184,8 @@ impl Default for MultiplayerState {
             last_sent_pose_key: String::new(),
             ping_accum: 0.0,
             hovered_guest_id: None,
+            pending_room_intent: None,
+            show_custom_host: false,
         }
     }
 }

@@ -1,0 +1,1019 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { BIOMES, SITE } from '../data/site';
+
+const biomesJson = JSON.stringify(BIOMES);
+const healthUrl = SITE.serverHealthUrl;
+---
+
+<BaseLayout>
+  <!-- V5 AUTHENTIC 1:1 CODOCK-SCALE 440x220 6-LAYER MAPLE VALE HERO -->
+  <section class="hero" id="hero-section">
+    <div class="hero-bg-stage" id="hero-bg-stage">
+      <canvas id="maple-hero-canvas" width="440" height="220" aria-label="Codock Maple Vale 16-bit Pixel Art Scene"></canvas>
+    </div>
+
+    <div class="hero-overlay-content">
+      <div class="live-badge">
+        <span class="dot-live"></span>
+        <span id="live-server-text" data-page-i18n="hero_live">
+          Server Jakarta Online • codock.distnc.my.id
+        </span>
+      </div>
+
+      <h1 class="hero-title" data-page-i18n="hero_title">
+        Teman Mancing Pixel-Art di Atas Taskbar-mu.
+      </h1>
+
+      <p class="hero-sub" data-page-i18n="hero_sub">
+        Pendamping kerja Windows super ringan berbasis Pure Rust. Fokus dengan Pomodoro, dengarkan Lo-Fi bawaan, dan mabar santai bareng teman (Host + 3 Tamu) langsung di tepi layar.
+      </p>
+
+      <div class="hero-ctas">
+        <a href={SITE.releasesUrl} target="_blank" rel="noopener" class="cozy-btn btn-sage" data-page-i18n="cta_download">
+          ⬇ Unduh Gratis (Windows)
+        </a>
+        <a href="#biomes" class="cozy-btn btn-gold" data-page-i18n="cta_explore">
+          Jelajahi 5 Biome
+        </a>
+      </div>
+
+      <div class="hero-meta-row">
+        <span><img src="/images/sprites/bait_star_16x16.png" class="px" alt="" /> Pure Rust • ~3.3 MB</span>
+        <span><img src="/images/sprites/decor_coffee_16x16.png" class="px" alt="" /> &lt; 15 MB RAM • 0% GPU</span>
+        <span>
+          <img src="/images/sprites/hat_keeper_crown_16x16.png" class="px" alt="" />
+          <b data-page-i18n="spec_fair">100% Gratis &amp; Zero P2W</b>
+        </span>
+      </div>
+    </div>
+
+    <div class="taskbar-horizon">
+      <div class="tb-apps">
+        <span class="tb-dot">⊞</span>
+        <span class="tb-dot">📁</span>
+        <span class="tb-dot">💻</span>
+        <span class="tb-dot active">
+          <img src="/images/app_icon_preview.png" class="px" style="width:16px;height:16px" alt="" />
+        </span>
+      </div>
+      <span class="pixel-font" style="font-size:11px; color:#F4CE72;">MAPLE VALE • P:3 • DEEP WORK 24:18</span>
+    </div>
+  </section>
+
+  <!-- SEAMLESS SWIMMING FISH RIVER PARADE -->
+  <div class="fish-river" aria-hidden="true">
+    <div class="fish-track">
+      {[0, 1].map(() => (
+        <>
+          <img src="/images/sprites/fish_koi_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/fish_aurora_trout_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/scenery_lily_pad_20x10.png" class="px" style="width:48px;height:24px" alt="" />
+          <img src="/images/sprites/fish_golden_carp_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/fish_spirit_koi_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/fish_pearl_manta_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/fish_ember_koi_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/fish_seahorse_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/fish_mist_dragon_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/fish_clownfish_16x16.png" class="px" alt="" />
+          <img src="/images/sprites/fish_celestial_sturgeon_16x16.png" class="px" alt="" />
+        </>
+      ))}
+    </div>
+  </div>
+
+  <!-- OPEN 5-BIOME EXPLORER -->
+  <section id="biomes" class="biomes-sec">
+    <div class="container">
+      <div class="sec-head">
+        <div class="sec-eyebrow">
+          <img src="/images/sprites/decor_bonsai_16x16.png" class="px" alt="" />
+          <span data-page-i18n="biomes_kicker">DUNIA HIDUP 16-BIT</span>
+        </div>
+        <h2 class="sec-title" data-page-i18n="biomes_title">5 Biome Buatan Tangan + Cuaca Dinamis</h2>
+        <p class="sec-desc" data-page-i18n="biomes_desc">
+          Klik tiap biome untuk melihat suasana aslinya. Saat mabar, tamu bebas mampir ke biome mana saja milik Host!
+        </p>
+      </div>
+
+      <div class="biome-pills">
+        {Object.entries(BIOMES).map(([key, b], idx) => (
+          <button class={`biome-pill ${idx === 0 ? 'active' : ''}`} data-biome={key}>
+            <img src={b.icon} class="px" alt="" /> {b.label}
+          </button>
+        ))}
+      </div>
+
+      <div class="biome-open-stage">
+        <div class="biome-art-float">
+          <img src="/images/sprites/scenery_rock_mossy_20x16.png" class="px ground-rock" alt="" />
+          <img id="biome-img" src={BIOMES.riverbank.img} alt="Biome" class="px main-diorama" />
+          <img src="/images/sprites/scenery_fern_clump_16x12.png" class="px ground-fern" alt="" />
+        </div>
+
+        <div class="biome-copy">
+          <h3 id="biome-name">{BIOMES.riverbank.name.id}</h3>
+          <p id="biome-desc">{BIOMES.riverbank.desc.id}</p>
+          <div class="biome-fish-row" id="biome-fish-row"></div>
+          <a href="#download" class="cozy-btn btn-oak" data-page-i18n="biome_cta">Coba Mancing Sekarang →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OPEN STORYBOOK FEATURE SHOWCASE -->
+  <section id="features" class="features-sec">
+    <div class="container">
+      <div class="sec-head">
+        <div class="sec-eyebrow">
+          <img src="/images/sprites/charm_frog_bell_16x16.png" class="px" alt="" />
+          <span data-page-i18n="feat_kicker">KENAPA CODOCK?</span>
+        </div>
+        <h2 class="sec-title" data-page-i18n="feat_title">Dibuat untuk Fokus Santai, Tanpa Stres</h2>
+        <p class="sec-desc" data-page-i18n="feat_desc">
+          Tidak ada ikan kabur kalau telat klik, tidak ada pinalti, tidak ada iklan. Cuma teman kerja yang adem.
+        </p>
+      </div>
+
+      <div class="story-rows">
+        <div class="story-row">
+          <div class="story-visual">
+            <img src="/images/rust_tab_world_party_room_2x.png" alt="Cozy Room Multiplayer" class="px shot" />
+          </div>
+          <div class="story-text">
+            <div class="story-kicker">
+              <img src="/images/sprites/hat_beanie_16x16.png" class="px" alt="" />
+              <span>MULTIPLAYER COZY ROOM</span>
+            </div>
+            <h3 data-page-i18n="f1_title">Mabar Host + 3 Tamu Langsung di Diorama</h3>
+            <p data-page-i18n="f1_desc">
+              Buat room 1-klik, salin kode 6 huruf, lalu nongkrong mancing bareng teman. Tamu bebas mampir ke biome terkunci milik Host tanpa merusak progres solo.
+            </p>
+            <ul class="story-bullets">
+              <li><img src="/images/sprites/bait_firefly_16x16.png" class="px" alt="" /> <span data-page-i18n="f1_b1">6 Pixel Emotes, 6 Quick Phrases &amp; Chat RAM-only</span></li>
+              <li><img src="/images/sprites/mat_river_pearl_16x16.png" class="px" alt="" /> <span data-page-i18n="f1_b2">Otomatis terhapus dari memori saat room selesai</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="story-row flip">
+          <div class="story-visual">
+            <img src="/images/rust_tab_focus_custom_2x.png" alt="Pomodoro & Tasks" class="px shot" />
+          </div>
+          <div class="story-text">
+            <div class="story-kicker">
+              <img src="/images/sprites/decor_coffee_16x16.png" class="px" alt="" />
+              <span>ZERO-STRESS PRODUCTIVITY</span>
+            </div>
+            <h3 data-page-i18n="f2_title">Pomodoro, Google Tasks &amp; Meeting Stealth</h3>
+            <p data-page-i18n="f2_desc">
+              Atur durasi fokus kustom &amp; target sesi. Hubungkan Google Calendar agar Codock otomatis pause dan mute saat kamu masuk online meeting.
+            </p>
+            <ul class="story-bullets">
+              <li><img src="/images/sprites/decor_teapot_16x16.png" class="px" alt="" /> <span data-page-i18n="f2_b1">Auto-fish saat fokus, break haul card saat jeda</span></li>
+              <li><img src="/images/sprites/decor_windchime_16x16.png" class="px" alt="" /> <span data-page-i18n="f2_b2">Smart Notch magnetik di 4 sisi layar</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="story-row">
+          <div class="story-visual">
+            <img src="/images/rust_tab_audio_2x.png" alt="Audio Studio" class="px shot" />
+          </div>
+          <div class="story-text">
+            <div class="story-kicker">
+              <img src="/images/sprites/decor_windchime_16x16.png" class="px" alt="" />
+              <span>PURE-RUST AUDIO STUDIO</span>
+            </div>
+            <h3 data-page-i18n="f3_title">Radio Lo-Fi, Piano, 8-Bit &amp; Mixer Suasana</h3>
+            <p data-page-i18n="f3_desc">
+              Audio prosedural murni tanpa file MP3 berat. Racik sendiri hujan, api unggun, vinyl crackle, dan brown noise dengan 0% CPU saat dimute.
+            </p>
+          </div>
+        </div>
+
+        <div class="story-row flip">
+          <div class="story-visual">
+            <img src="/images/rust_wardrobe_studio_2x.png" alt="Paper-Doll Wardrobe" class="px shot" />
+          </div>
+          <div class="story-text">
+            <div class="story-kicker">
+              <img src="/images/sprites/hat_bamboo_16x16.png" class="px" alt="" />
+              <span>8-SLOT PAPER-DOLL WARDROBE</span>
+            </div>
+            <h3 data-page-i18n="f4_title">Dandani Angler-mu, Terlihat Live oleh Semua Teman</h3>
+            <p data-page-i18n="f4_desc">
+              Padukan topi, rambut, warna kulit, baju, rompi, syal, celana, dan boots—100% kosmetik bebas Pay-to-Win yang langsung tersinkron di room multiplayer!
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OPEN ROADMAP -->
+  <section id="roadmap" class="roadmap-sec">
+    <div class="container">
+      <div class="sec-head">
+        <div class="sec-eyebrow">
+          <img src="/images/sprites/bait_star_16x16.png" class="px" alt="" />
+          <span data-page-i18n="rm_kicker">SEGERA HADIR</span>
+        </div>
+        <h2 class="sec-title" data-page-i18n="rm_title">Roadmap Terbuka Codock</h2>
+        <p class="sec-desc" data-page-i18n="rm_sub">
+          Fondasi protokol &amp; database sudah siap—update berikutnya turun mulus tanpa reset save!
+        </p>
+      </div>
+
+      <div class="roadmap-items">
+        <div class="rm-open">
+          <div class="rm-sprite-cluster">
+            <img src="/images/sprites/bait_worm_16x16.png" class="px" alt="" />
+            <img src="/images/sprites/bait_firefly_16x16.png" class="px" alt="" />
+            <img src="/images/sprites/bait_star_16x16.png" class="px" alt="" />
+          </div>
+          <h4 data-page-i18n="rm1_t">Racik Umpan Sendiri</h4>
+          <p data-page-i18n="rm1_d">Kombinasi 3 slot (Base + Aroma + Aditif) untuk mengubah peluang &amp; target ikan secara realistis saat mabar!</p>
+        </div>
+
+        <div class="rm-open">
+          <div class="rm-sprite-cluster">
+            <img src="/images/sprites/fish_golden_carp_16x16.png" class="px" alt="" />
+            <img src="/images/sprites/hat_keeper_crown_16x16.png" class="px" alt="" />
+            <img src="/images/sprites/charm_golden_lure_16x16.png" class="px" alt="" />
+          </div>
+          <h4 data-page-i18n="rm2_t">Weekend Fishing Derby</h4>
+          <p data-page-i18n="rm2_d">Lomba mancing santai akhir pekan dengan kategori Open Craft &amp; Classic plus trofi kosmetik Zero P2W.</p>
+        </div>
+
+        <div class="rm-open">
+          <div class="rm-sprite-cluster">
+            <img src="/images/sprites/decor_coffee_16x16.png" class="px" alt="" />
+            <img src="/images/sprites/decor_teapot_16x16.png" class="px" alt="" />
+          </div>
+          <h4 data-page-i18n="rm3_t">Shared Focus Co-Op</h4>
+          <p data-page-i18n="rm3_d">Pomodoro bareng satu room dengan perayaan santai saat target fokus selesai bersamaan.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WOODEN PIER DOWNLOAD & SUPPORT -->
+  <section id="download" class="download-sec">
+    <div class="container">
+      <img src="/images/sprites/scenery_river_dock_64x48.png" alt="Wooden Pier" class="px pier-deco" />
+      <h2 class="sec-title" data-page-i18n="dl_title">Siap Mancing Sambil Fokus?</h2>
+      <p class="sec-desc" style="max-width:560px; margin:0 auto;" data-page-i18n="dl_sub">
+        Gratis untuk Windows 10/11 (x64). File portabel .zip (~3.3 MB), ekstrak &amp; langsung jalankan codock.exe dengan auto-updater bawaan.
+      </p>
+
+      <div class="dl-actions">
+        <a href={SITE.releasesUrl} target="_blank" rel="noopener" class="cozy-btn btn-sage" data-page-i18n="dl_btn">
+          ⬇ Unduh Codock v{SITE.latestVersion} (.ZIP)
+        </a>
+        <a href="/changelog" class="cozy-btn btn-paper">Changelog</a>
+        <a href="/guide" class="cozy-btn btn-paper" data-page-i18n="btn_guide">Panduan &amp; FAQ</a>
+      </div>
+
+      <p class="dl-trust-line" data-page-i18n="dl_trust">
+        Tips SmartScreen: klik More info → Run anyway untuk aplikasi indie gratis. Save 100% lokal • Chat multiplayer RAM-only • Server Jakarta wss://codock.distnc.my.id/ws.
+      </p>
+
+      <div class="support-row">
+        <span class="support-label" data-page-i18n="sup_lbl">Bantu biaya server VPS Jakarta:</span>
+        <a href={SITE.support.trakteer} target="_blank" rel="noopener" class="cozy-btn btn-gold" style="padding:8px 14px; font-size:11.5px;">Trakteer</a>
+        <a href={SITE.support.saweria} target="_blank" rel="noopener" class="cozy-btn btn-oak" style="padding:8px 14px; font-size:11.5px;">Saweria</a>
+        <a href={SITE.support.kofi} target="_blank" rel="noopener" class="cozy-btn btn-paper" style="padding:8px 14px; font-size:11.5px;">Ko-fi</a>
+      </div>
+    </div>
+  </section>
+
+  <script define:vars={{ biomesJson, healthUrl }}>
+    const BIOMES = JSON.parse(biomesJson);
+    const PAGE_I18N = {
+      id: {
+        hero_live: 'Server Jakarta Online • codock.distnc.my.id',
+        hero_title: 'Teman Mancing Pixel-Art di Atas Taskbar-mu.',
+        hero_sub: 'Pendamping kerja Windows super ringan berbasis Pure Rust. Fokus dengan Pomodoro, dengarkan Lo-Fi bawaan, dan mabar santai bareng teman (Host + 3 Tamu) langsung di tepi layar.',
+        cta_download: '⬇ Unduh Gratis (Windows)',
+        cta_explore: 'Jelajahi 5 Biome',
+        spec_fair: '100% Gratis & Zero P2W',
+        biomes_kicker: 'DUNIA HIDUP 16-BIT',
+        biomes_title: '5 Biome Buatan Tangan + Cuaca Dinamis',
+        biomes_desc: 'Klik tiap biome untuk melihat suasana aslinya. Saat mabar, tamu bebas mampir ke biome mana saja milik Host!',
+        biome_cta: 'Coba Mancing Sekarang →',
+        feat_kicker: 'KENAPA CODOCK?',
+        feat_title: 'Dibuat untuk Fokus Santai, Tanpa Stres',
+        feat_desc: 'Tidak ada ikan kabur kalau telat klik, tidak ada pinalti, tidak ada iklan. Cuma teman kerja yang adem.',
+        f1_title: 'Mabar Host + 3 Tamu Langsung di Diorama',
+        f1_desc: 'Buat room 1-klik, salin kode 6 huruf, lalu nongkrong mancing bareng teman. Tamu bebas mampir ke biome terkunci milik Host tanpa merusak progres solo.',
+        f1_b1: '6 Pixel Emotes, 6 Quick Phrases & Chat RAM-only',
+        f1_b2: 'Otomatis terhapus dari memori saat room selesai',
+        f2_title: 'Pomodoro, Google Tasks & Meeting Stealth',
+        f2_desc: 'Atur durasi fokus kustom & target sesi. Hubungkan Google Calendar agar Codock otomatis pause dan mute saat kamu masuk online meeting.',
+        f2_b1: 'Auto-fish saat fokus, break haul card saat jeda',
+        f2_b2: 'Smart Notch magnetik di 4 sisi layar',
+        f3_title: 'Radio Lo-Fi, Piano, 8-Bit & Mixer Suasana',
+        f3_desc: 'Audio prosedural murni tanpa file MP3 berat. Racik sendiri hujan, api unggun, vinyl crackle, dan brown noise dengan 0% CPU saat dimute.',
+        f4_title: 'Dandani Angler-mu, Terlihat Live oleh Semua Teman',
+        f4_desc: 'Padukan topi, rambut, warna kulit, baju, rompi, syal, celana, dan boots—100% kosmetik bebas Pay-to-Win yang langsung tersinkron di room multiplayer!',
+        rm_kicker: 'SEGERA HADIR',
+        rm_title: 'Roadmap Terbuka Codock',
+        rm_sub: 'Fondasi protokol & database sudah siap—update berikutnya turun mulus tanpa reset save!',
+        rm1_t: 'Racik Umpan Sendiri',
+        rm1_d: 'Kombinasi 3 slot (Base + Aroma + Aditif) untuk mengubah peluang & target ikan secara realistis saat mabar!',
+        rm2_t: 'Weekend Fishing Derby',
+        rm2_d: 'Lomba mancing santai akhir pekan dengan kategori Open Craft & Classic plus trofi kosmetik Zero P2W.',
+        rm3_t: 'Shared Focus Co-Op',
+        rm3_d: 'Pomodoro bareng satu room dengan perayaan santai saat target fokus selesai bersamaan.',
+        dl_title: 'Siap Mancing Sambil Fokus?',
+        dl_sub: 'Gratis untuk Windows 10/11 (x64). File portabel .zip (~3.3 MB), ekstrak & langsung jalankan codock.exe dengan auto-updater bawaan.',
+        dl_btn: '⬇ Unduh Codock Terbaru (.ZIP)',
+        btn_guide: 'Panduan & FAQ',
+        dl_trust: 'Tips SmartScreen: klik More info → Run anyway untuk aplikasi indie gratis. Save 100% lokal • Chat multiplayer RAM-only • Server Jakarta wss://codock.distnc.my.id/ws.',
+        sup_lbl: 'Bantu biaya server VPS Jakarta:',
+      },
+      en: {
+        hero_live: 'Jakarta Server Online • codock.distnc.my.id',
+        hero_title: 'Your Cozy Pixel Fishing Buddy Above the Taskbar.',
+        hero_sub: 'Ultra-lightweight Pure Rust Windows companion. Focus with Pomodoro, listen to built-in Lo-Fi radio, and fish with friends (Host + 3 Guests) right along your screen edge.',
+        cta_download: '⬇ Download Free (Windows)',
+        cta_explore: 'Explore 5 Biomes',
+        spec_fair: '100% Free & Zero P2W',
+        biomes_kicker: 'LIVING 16-BIT WORLD',
+        biomes_title: '5 Handcrafted Biomes + Dynamic Weather',
+        biomes_desc: 'Click any biome to preview its pixel-art diorama. In multiplayer, guests can freely visit any Host biome!',
+        biome_cta: 'Start Fishing Now →',
+        feat_kicker: 'WHY CODOCK?',
+        feat_title: 'Built for Calm Focus, Zero Stress',
+        feat_desc: 'No escaping fish on missed clicks, no penalties, no ads. Just a peaceful desk buddy.',
+        f1_title: 'Host + 3 Guests Live on the Same Diorama',
+        f1_desc: 'Create a room in 1 click, copy the 6-char code, and fish side-by-side. Guests freely visit locked Host biomes without skipping solo progression.',
+        f1_b1: '6 Pixel Emotes, 6 Quick Phrases & RAM-only Chat',
+        f1_b2: 'Automatically wiped from memory when the room closes',
+        f2_title: 'Pomodoro, Google Tasks & Meeting Stealth',
+        f2_desc: 'Set custom focus timers & session goals. Connect Google Calendar so Codock automatically pauses and mutes during live meetings.',
+        f2_b1: 'Auto-fish while focusing, cozy haul card on breaks',
+        f2_b2: 'Magnetic Smart Notch docking on all 4 screen edges',
+        f3_title: 'Built-in Lo-Fi, Piano, 8-Bit & Ambient Mixer',
+        f3_desc: 'Pure-Rust procedural audio with zero heavy MP3s. Mix rain, campfire, vinyl crackle, and brown noise at 0% CPU when muted.',
+        f4_title: 'Dress Your Angler, Synced Live for Everyone',
+        f4_desc: 'Mix hats, hair, skin, shirts, outerwear, scarves, pants, and boots—100% cosmetic, zero Pay-to-Win, visible live in multiplayer!',
+        rm_kicker: 'COMING SOON',
+        rm_title: 'Codock Open Roadmap',
+        rm_sub: 'Protocol and database hooks are already ready—upcoming updates land smoothly with zero save resets!',
+        rm1_t: 'Custom Bait Alchemy',
+        rm1_d: 'Mix 3 slots (Base + Scent + Additive) to craft unique bait recipes that shift catch odds & species!',
+        rm2_t: 'Weekend Fishing Derby',
+        rm2_d: 'Relaxed weekend fishing events with Open Craft & Classic tiers plus cosmetic Zero-P2W trophies.',
+        rm3_t: 'Shared Focus Co-Op',
+        rm3_d: 'Synced room Pomodoro sessions with cozy group celebrations when focus blocks finish together.',
+        dl_title: 'Ready to Fish While You Focus?',
+        dl_sub: 'Free for Windows 10/11 (x64). Portable .zip (~3.3 MB), extract & run codock.exe with built-in auto-updater.',
+        dl_btn: '⬇ Download Latest Codock (.ZIP)',
+        btn_guide: 'Guide & FAQ',
+        dl_trust: 'SmartScreen tip: click More info → Run anyway for free indie apps. 100% local saves • RAM-only chat • Jakarta server wss://codock.distnc.my.id/ws.',
+        sup_lbl: 'Support the Jakarta VPS server:',
+      },
+    };
+
+    let currentLang = document.documentElement.lang === 'en' ? 'en' : 'id';
+    let currentBiome = 'riverbank';
+    let liveStats = null;
+
+    function updateServerBadge() {
+      const el = document.getElementById('live-server-text');
+      if (!el) return;
+      if (liveStats) {
+        el.textContent =
+          currentLang === 'en'
+            ? `Jakarta Server Online • ${liveStats.online_sessions} Anglers • ${liveStats.active_rooms} Rooms`
+            : `Server Jakarta Online • ${liveStats.online_sessions} Angler • ${liveStats.active_rooms} Room`;
+      } else {
+        el.textContent = PAGE_I18N[currentLang].hero_live;
+      }
+    }
+
+    function renderBiome() {
+      const b = BIOMES[currentBiome];
+      if (!b) return;
+      document.getElementById('biome-img').src = b.img;
+      document.getElementById('biome-name').textContent = b.name[currentLang];
+      document.getElementById('biome-desc').textContent = b.desc[currentLang];
+      document.getElementById('biome-fish-row').innerHTML = b.fish
+        .map((f) => `<img src="/images/sprites/${f}" class="px" alt="" />`)
+        .join('');
+    }
+
+    function applyPageLang(lang) {
+      currentLang = lang === 'en' ? 'en' : 'id';
+      document.querySelectorAll('[data-page-i18n]').forEach((el) => {
+        const key = el.dataset.pageI18n;
+        if (PAGE_I18N[currentLang][key]) el.textContent = PAGE_I18N[currentLang][key];
+      });
+      updateServerBadge();
+      renderBiome();
+    }
+
+    window.addEventListener('codock:lang', (e) => applyPageLang(e.detail));
+    document.querySelectorAll('[data-biome]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentBiome = btn.dataset.biome;
+        document.querySelectorAll('[data-biome]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderBiome();
+      });
+    });
+
+    applyPageLang(currentLang);
+
+    // Fetch live Jakarta multiplayer server status
+    fetch(healthUrl)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.status === 'ok') {
+          liveStats = data;
+          updateServerBadge();
+        }
+      })
+      .catch(() => {});
+
+    // =========================================================================
+    // V5 AUTHENTIC 1:1 CODOCK-SCALE 440x220 6-LAYER MAPLE VALE HERO ENGINE
+    // - 6 parallax depth layers (40 KB total!) + 2 silky drifting mist planes
+    // - Real-time animated mirror-lake reflection (shimmering strips, zero seam)
+    // - 10 real multi-frame Codock sprites at exact 1:1 native pixel scale
+    //   (2 boats, 3 anglers, Si Kodock, deer, fox, duck, campfire, clouds)
+    // - Native Day / Evening / Night Bayer-dithered skies, moonlight, lanterns,
+    //   chimney smoke, falling maple leaves & fireflies at buttery 60 FPS!
+    // =========================================================================
+    (function initMapleValeExpandedHero() {
+      const canvas = document.getElementById('maple-hero-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      const W = 440;
+      const H = 220;
+      const WATER_Y = 152;
+      const BASE = '/images/maple_expanded/';
+
+      // Offscreen buffer for upper world (y = 0..WATER_Y) used for live mirror-lake reflections
+      const aboveCanvas = document.createElement('canvas');
+      aboveCanvas.width = W;
+      aboveCanvas.height = WATER_Y;
+      const actx = aboveCanvas.getContext('2d');
+      actx.imageSmoothingEnabled = false;
+
+      // Pre-render authentic 16-bit Bayer 2x2 pixel-dithered skies once per mood
+      const SKY_BANDS = {
+        day: [
+          [123, 165, 186], // river_shallow
+          [203, 227, 230], // water_foam
+          [244, 235, 217], // cream_paper
+        ],
+        evening: [
+          [82, 71, 108],   // cozy twilight plum-indigo
+          [199, 104, 82],  // terracotta sunset
+          [242, 198, 128], // golden honey horizon
+        ],
+        night: [
+          [26, 30, 50],    // deep midnight indigo
+          [42, 51, 78],    // starry slate blue
+          [66, 78, 106],   // horizon moonlight mist
+        ],
+      };
+      const WATER_GRAD = {
+        day: ['#7BA5BA', '#57859F', '#3E657D'],
+        evening: ['#A46E6A', '#6D546B', '#403B54'],
+        night: ['#2F4260', '#23334D', '#182438'],
+      };
+
+      const bayer2 = [
+        [0, 2],
+        [3, 1],
+      ];
+      function buildDitheredSky(bands) {
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = WATER_Y;
+        const g = c.getContext('2d');
+        const img = g.createImageData(W, WATER_Y);
+        const d = img.data;
+        const [c0, c1, c2] = bands;
+        for (let y = 0; y < WATER_Y; y++) {
+          for (let x = 0; x < W; x++) {
+            let col;
+            if (y < 34) {
+              col = c0;
+            } else if (y < 42) {
+              const tt = (y - 34) / 8;
+              col = tt > (bayer2[y & 1][x & 1] + 0.5) / 4 ? c1 : c0;
+            } else if (y < 82) {
+              col = c1;
+            } else if (y < 90) {
+              const tt = (y - 82) / 8;
+              col = tt > (bayer2[y & 1][x & 1] + 0.5) / 4 ? c2 : c1;
+            } else {
+              col = c2;
+            }
+            const idx = (y * W + x) * 4;
+            d[idx] = col[0];
+            d[idx + 1] = col[1];
+            d[idx + 2] = col[2];
+            d[idx + 3] = 255;
+          }
+        }
+        g.putImageData(img, 0, 0);
+        return c;
+      }
+
+      const skyCache = {
+        day: buildDitheredSky(SKY_BANDS.day),
+        evening: buildDitheredSky(SKY_BANDS.evening),
+        night: buildDitheredSky(SKY_BANDS.night),
+      };
+
+      // Load all 6 depth layers + 10 authentic multi-frame Codock sprites (45.4 KB total)
+      const assetFiles = {
+        l1: 'layer1_far_peaks.png',
+        l2: 'layer2_mist_far.png',
+        l3: 'layer3_upper_village.png',
+        l4: 'layer4_mist_mid.png',
+        l5: 'layer5_lakeside_shore.png',
+        l6: 'layer6_fg_frame.png',
+        boatLantern: 'boat_lantern_bob_48x24.png',
+        boatCedar: 'boat_cedar_bob_48x24.png',
+        anglerIdle: 'char_angler_idle_32x32.png',
+        anglerBreak: 'char_angler_break_32x32.png',
+        deer: 'wildlife_autumn_deer_20x20.png',
+        fox: 'wildlife_autumn_fox_16x12.png',
+        duck: 'wildlife_autumn_duck_12x10.png',
+        frog: 'fx_frog_16x16.png',
+        campfire: 'prop_campfire_16x16.png',
+        cloud: 'scenery_sky_cloud_24x12.png',
+      };
+      const imgs = {};
+      for (const [k, file] of Object.entries(assetFiles)) {
+        const im = new Image();
+        im.src = BASE + file;
+        imgs[k] = im;
+      }
+      const ready = (im) => im && im.complete && im.naturalWidth > 0;
+
+      // Helper to draw a sprite frame with optional horizontal flip (pixel-snapped)
+      function drawFrame(targetCtx, im, frameIdx, fw, fh, dx, dy, flip = false) {
+        if (!ready(im)) return;
+        const sx = (frameIdx % Math.max(1, Math.floor(im.naturalWidth / fw))) * fw;
+        const rx = Math.round(dx);
+        const ry = Math.round(dy);
+        if (!flip) {
+          targetCtx.drawImage(im, sx, 0, fw, fh, rx, ry, fw, fh);
+        } else {
+          targetCtx.save();
+          targetCtx.translate(rx + fw, ry);
+          targetCtx.scale(-1, 1);
+          targetCtx.drawImage(im, sx, 0, fw, fh, 0, 0, fw, fh);
+          targetCtx.restore();
+        }
+      }
+
+      // Seamless horizontal-tileable mist band
+      function drawTiledMist(targetCtx, im, offsetX, alpha) {
+        if (!ready(im)) return;
+        targetCtx.save();
+        targetCtx.globalAlpha = alpha;
+        const ox = Math.round(((offsetX % W) + W) % W);
+        targetCtx.drawImage(im, ox - W, 0);
+        targetCtx.drawImage(im, ox, 0);
+        targetCtx.restore();
+      }
+
+      // Draw crisp pixel fishing rod + gently swaying curved line + bobber + water ripple
+      function drawFishingRig(xHand, yHand, dir, rodLen, bobberX, bobberY, bobberCol, t, phase) {
+        const sway = Math.sin(t * 1.9 + phase) * 0.9;
+        for (let i = 0; i < rodLen; i++) {
+          const rx = Math.round(xHand + dir * i);
+          const ry = Math.round(yHand - i * 0.72 + (i / rodLen) * sway);
+          ctx.fillStyle = i < rodLen * 0.55 ? '#5E3D31' : '#C68B59';
+          ctx.fillRect(rx, ry, 1, 1);
+        }
+        const tipX = xHand + dir * (rodLen - 1);
+        const tipY = yHand - (rodLen - 1) * 0.72 + sway;
+        const curBobY = bobberY + Math.round(Math.sin(t * 2.6 + phase) * 0.65);
+
+        ctx.fillStyle = '#F4EBD9';
+        const steps = 28;
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const lx = Math.round(tipX + (bobberX - tipX) * u);
+          const ly = Math.round(tipY + (curBobY - tipY) * (u * u * 0.35 + u * 0.65));
+          ctx.fillRect(lx, ly, 1, 1);
+        }
+        // Bobber
+        ctx.fillStyle = '#F4EBD9';
+        ctx.fillRect(Math.round(bobberX), Math.round(curBobY - 1), 1, 1);
+        ctx.fillStyle = bobberCol;
+        ctx.fillRect(Math.round(bobberX), Math.round(curBobY), 1, 1);
+
+        // Expanding gentle pixel water ripple ring
+        const rCycle = (t * 0.65 + phase) % 1.0;
+        const rad = Math.round(2 + rCycle * 5);
+        ctx.save();
+        ctx.globalAlpha = (1.0 - rCycle) * 0.75;
+        ctx.fillStyle = '#CBE3E6';
+        ctx.fillRect(Math.round(bobberX - rad), Math.round(curBobY + 1), 2, 1);
+        ctx.fillRect(Math.round(bobberX + rad - 1), Math.round(curBobY + 1), 2, 1);
+        ctx.restore();
+      }
+
+      // Draw warm flickering lantern radial halo
+      function drawGlow(x, y, r, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const grad = ctx.createRadialGradient(x, y, 0.5, x, y, r);
+        grad.addColorStop(0, '#FFF0A6');
+        grad.addColorStop(0.5, 'rgba(240, 185, 84, 0.48)');
+        grad.addColorStop(1, 'rgba(240, 185, 84, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Subtle damped mouse parallax (kept well inside scale(1.04) bleed margin)
+      let targetPx = 0;
+      let curPx = 0;
+      window.addEventListener('mousemove', (e) => {
+        targetPx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      });
+
+      // Exact artwork anchors (440x220 pixel space)
+      const chimneys = [
+        { x: 67, y: 102, layer: 3 },
+        { x: 341, y: 82, layer: 3 },
+        { x: 407, y: 90, layer: 3 },
+        { x: 291, y: 101, layer: 3 },
+        { x: 361, y: 109, layer: 5 },
+      ];
+      const clouds = [
+        { x: 64, y: 24, spd: 2.0 },
+        { x: 296, y: 18, spd: 1.5 },
+        { x: 192, y: 34, spd: 1.1 },
+      ];
+      const stars = Array.from({ length: 42 }, (_, i) => ({
+        x: (i * 53 + 19) % W,
+        y: 5 + ((i * 23) % 86),
+        phase: i * 1.35,
+      }));
+      const leafCols = ['#C76852', '#E67E5A', '#F0B954', '#B55068', '#FFF0A6'];
+      const leaves = Array.from({ length: 24 }, (_, i) => ({
+        x: (i * 39) % W,
+        y: (i * 27) % H,
+        vx: -3.8 - (i % 4) * 1.1,
+        vy: 5.5 + (i % 4) * 1.7,
+        phase: i * 0.9,
+        col: leafCols[i % leafCols.length],
+        sz: i % 4 === 0 ? 2 : 1,
+      }));
+      const fireflies = Array.from({ length: 16 }, (_, i) => ({
+        x: 24 + ((i * 37) % (W - 48)),
+        y: 120 + ((i * 19) % 74),
+        phase: i * 1.7,
+      }));
+
+      // Roaming cozy wildlife state (1:1 Codock natural speeds & gentle pauses)
+      const deer = { x: 118, dir: 1, wait: 1.4, minX: 108, maxX: 146 };
+      const fox = { x: 266, dir: 1, wait: 0.9, minX: 256, maxX: 280 };
+      const duck = { x: 248, dir: -1, minX: 230, maxX: 274 };
+
+      // Auto-pause when scrolled off screen or tab hidden (0% wasted CPU!)
+      let heroVisible = true;
+      const heroEl = document.getElementById('hero-section');
+      if (heroEl && 'IntersectionObserver' in window) {
+        new IntersectionObserver((entries) => {
+          heroVisible = entries[0]?.isIntersecting ?? true;
+        }).observe(heroEl);
+      }
+
+      const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let lastTs = performance.now();
+      let t = 0;
+
+      function updateRoamer(ent, dt, speed, pauseMin, pauseMax) {
+        if (ent.wait > 0) {
+          ent.wait -= dt;
+          return false;
+        }
+        ent.x += ent.dir * speed * dt;
+        if (ent.x >= ent.maxX) {
+          ent.x = ent.maxX;
+          ent.dir = -1;
+          ent.wait = pauseMin + ((Math.sin(t * 3.1) + 1) * 0.5) * (pauseMax - pauseMin);
+        } else if (ent.x <= ent.minX) {
+          ent.x = ent.minX;
+          ent.dir = 1;
+          ent.wait = pauseMin + ((Math.cos(t * 2.7) + 1) * 0.5) * (pauseMax - pauseMin);
+        }
+        return true;
+      }
+
+      function render(now) {
+        requestAnimationFrame(render);
+        if (!heroVisible || document.hidden) {
+          lastTs = now;
+          return;
+        }
+        const rawDt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        const dt = reducedMotion ? 0 : rawDt;
+        t += dt;
+
+        curPx += (targetPx - curPx) * (reducedMotion ? 0 : 0.05);
+        const px1 = Math.round(-curPx * 1.0);
+        const px3 = Math.round(-curPx * 2.2);
+        const px5 = Math.round(-curPx * 3.6);
+        const px6 = Math.round(-curPx * 5.2);
+
+        const mood = document.documentElement.dataset.mood || 'day';
+
+        // ---------------------------------------------------------------------
+        // 1. COMPOSITE UPPER SCENE (0..WATER_Y) INTO OFFSCREEN `aboveCanvas`
+        //    (Used both for sharp display & real-time shimmering mirror lake!)
+        // ---------------------------------------------------------------------
+        actx.clearRect(0, 0, W, WATER_Y);
+        actx.drawImage(skyCache[mood] || skyCache.day, 0, 0);
+
+        // Twinkling stars & crescent moon at Night
+        if (mood === 'night') {
+          for (const s of stars) {
+            const tw = Math.sin(t * 2.4 + s.phase);
+            if (tw > -0.2) {
+              actx.fillStyle = tw > 0.55 ? '#FFF0A6' : '#CBE3E6';
+              actx.fillRect(s.x, s.y, 1, 1);
+            }
+          }
+          // Crisp 16-bit pixel crescent moon (reflected live in mirror lake!)
+          const mx = 114 + px1;
+          const my = 32;
+          actx.fillStyle = '#FFF0A6';
+          actx.beginPath();
+          actx.arc(mx, my, 7, 0, Math.PI * 2);
+          actx.fill();
+          actx.fillStyle = '#1A1E32';
+          actx.beginPath();
+          actx.arc(mx + 3, my - 2, 6, 0, Math.PI * 2);
+          actx.fill();
+        }
+
+        // Drifting clouds
+        for (const cl of clouds) {
+          const cx = ((cl.x + t * cl.spd) % (W + 40)) - 26;
+          actx.save();
+          actx.globalAlpha = mood === 'night' ? 0.35 : mood === 'evening' ? 0.82 : 0.96;
+          drawFrame(actx, imgs.cloud, 0, 24, 12, cx + px1, cl.y);
+          actx.restore();
+        }
+
+        // Layer 1: Far Mountain Peaks
+        if (ready(imgs.l1)) actx.drawImage(imgs.l1, px1, 0);
+
+        // Layer 2: Seamless Silky Far Valley Mist
+        drawTiledMist(actx, imgs.l2, t * 2.4 + px1 * 1.4, mood === 'night' ? 0.28 : 0.52);
+
+        // Layer 3: Upper Hillside Village, Bell Tower & Autumn Forest
+        if (ready(imgs.l3)) actx.drawImage(imgs.l3, px3, 0);
+
+        // Chimney smoke wisps on Layer 3 cottages
+        for (const ch of chimneys) {
+          if (ch.layer !== 3) continue;
+          for (let p = 0; p < 3; p++) {
+            const age = (t * 0.34 + p * 0.33 + ch.x * 0.01) % 1.0;
+            const sx = Math.round(ch.x + px3 + Math.sin(age * 5.2 + ch.x) * 1.8 + age * 3.5);
+            const sy = Math.round(ch.y - age * 15);
+            actx.save();
+            actx.globalAlpha = (1.0 - age) * (mood === 'night' ? 0.26 : 0.45);
+            actx.fillStyle = '#F4EBD9';
+            actx.fillRect(sx, sy, age > 0.55 ? 2 : 1, age > 0.45 ? 2 : 1);
+            actx.restore();
+          }
+        }
+
+        // Layer 4: Seamless Mid Lakeside Mist
+        drawTiledMist(actx, imgs.l4, -t * 1.8 + px3 * 1.5, mood === 'night' ? 0.22 : 0.45);
+
+        // Layer 5 (upper portion 0..WATER_Y): Lakeside Timber Lodges, Stone Bridge & Promenade
+        if (ready(imgs.l5)) actx.drawImage(imgs.l5, 0, 0, W, WATER_Y, px5, 0, W, WATER_Y);
+
+        // Waterfront Lodge chimney smoke
+        for (const ch of chimneys) {
+          if (ch.layer !== 5) continue;
+          for (let p = 0; p < 3; p++) {
+            const age = (t * 0.36 + p * 0.33) % 1.0;
+            const sx = Math.round(ch.x + px5 + Math.sin(age * 5.0) * 1.8 + age * 3.2);
+            const sy = Math.round(ch.y - age * 16);
+            actx.save();
+            actx.globalAlpha = (1.0 - age) * (mood === 'night' ? 0.28 : 0.48);
+            actx.fillStyle = '#F4EBD9';
+            actx.fillRect(sx, sy, age > 0.5 ? 2 : 1, 2);
+            actx.restore();
+          }
+        }
+
+        // Subtle atmospheric mood tint over daytime pixel layers (keeps palette rich & cohesive!)
+        if (mood === 'evening') {
+          actx.save();
+          actx.fillStyle = 'rgba(214, 118, 68, 0.16)';
+          actx.fillRect(0, 62, W, WATER_Y - 62);
+          actx.restore();
+        } else if (mood === 'night') {
+          actx.save();
+          actx.fillStyle = 'rgba(22, 29, 58, 0.46)';
+          actx.fillRect(0, 56, W, WATER_Y - 56);
+          actx.restore();
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. RENDER MAIN 440x220 CANVAS: UPPER WORLD + LIVE MIRROR LAKE!
+        // ---------------------------------------------------------------------
+        ctx.clearRect(0, 0, W, H);
+        ctx.drawImage(aboveCanvas, 0, 0);
+
+        // Base mirror-lake gradient (WATER_Y..H)
+        const wg = WATER_GRAD[mood] || WATER_GRAD.day;
+        const waterGrad = ctx.createLinearGradient(0, WATER_Y, 0, H);
+        waterGrad.addColorStop(0, wg[0]);
+        waterGrad.addColorStop(0.45, wg[1]);
+        waterGrad.addColorStop(1, wg[2]);
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(0, WATER_Y, W, H - WATER_Y);
+
+        // Real-time shimmering flipped reflection (2px horizontal wave strips — ultra-fast & seamless!)
+        const waterH = H - WATER_Y;
+        const stripH = 2;
+        for (let dy = 0; dy < waterH; dy += stripH) {
+          const frac = dy / waterH;
+          const srcY = Math.max(0, Math.floor(WATER_Y - 2 - dy * 0.90));
+          const waveDx = Math.round(Math.sin(t * 2.0 + dy * 0.36) * (1.1 + frac * 0.95));
+          ctx.save();
+          ctx.globalAlpha = (mood === 'night' ? 0.44 : 0.50) * (1.0 - 0.46 * frac);
+          ctx.drawImage(aboveCanvas, 0, srcY, W, stripH, waveDx, WATER_Y + dy, W, stripH);
+          ctx.restore();
+        }
+
+        // Crisp waterline foam & delicate animated shimmer dashes
+        ctx.fillStyle = mood === 'night' ? '#5E7A96' : '#CBE3E6';
+        for (let x = 0; x < W; x += 4) {
+          ctx.fillRect(x, WATER_Y, 3, 1);
+        }
+        ctx.fillStyle = mood === 'night' ? 'rgba(203, 227, 230, 0.35)' : 'rgba(255, 240, 166, 0.42)';
+        for (let g = 0; g < 16; g++) {
+          const gx = Math.round(((g * 31 + t * (2.6 + (g % 3))) % (W - 32)) + 16);
+          const gy = WATER_Y + 6 + ((g * 7) % (waterH - 12));
+          if (Math.sin(t * 2.8 + g * 1.9) > 0.35) {
+            ctx.fillRect(gx, gy, 3 + (g % 2), 1);
+          }
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. LAYER 5 WATERFRONT STRUCTURES OVER MIRROR LAKE
+        //    (Cedar Pier + Cozy Mossy Mini-Island + Si Kodock's Mossy Rock!)
+        // ---------------------------------------------------------------------
+        if (ready(imgs.l5)) {
+          ctx.drawImage(imgs.l5, 0, WATER_Y, W, H - WATER_Y, px5, WATER_Y, W, H - WATER_Y);
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. REAL MULTI-FRAME ANIMATED CODOCK ACTORS (1:1 NATIVE PIXEL SCALE!)
+        // ---------------------------------------------------------------------
+        // Si Kodock (6f) perched solidly on his mossy stone beside the stone arch bridge!
+        const frogCycle = t % 4.5;
+        const frogFrame = frogCycle < 0.9 ? Math.floor((frogCycle / 0.9) * 6) : 0;
+        drawFrame(ctx, imgs.frog, frogFrame, 16, 16, 45 + px5, WATER_Y - 16);
+
+        // Strolling Autumn Deer (4f) on left stone promenade
+        const deerMoving = updateRoamer(deer, dt, 6.2, 1.6, 3.2);
+        const deerFrame = deerMoving ? Math.floor(t * 5.2) % 4 : 0;
+        drawFrame(ctx, imgs.deer, deerFrame, 20, 20, deer.x + px5, WATER_Y - 19, deer.dir > 0);
+
+        // Trotting Red Fox (4f) on right promenade (clear of pier lantern!)
+        const foxMoving = updateRoamer(fox, dt, 7.4, 1.4, 2.8);
+        const foxFrame = foxMoving ? Math.floor(t * 6.0) % 4 : 0;
+        drawFrame(ctx, imgs.fox, foxFrame, 16, 12, fox.x + px5, WATER_Y - 11, fox.dir < 0);
+
+        // Gliding Autumn Mallard Duck (4f) on calm mirror lake + foam wake
+        duck.x += duck.dir * 5.0 * dt;
+        if (duck.x < duck.minX) { duck.x = duck.minX; duck.dir = 1; }
+        if (duck.x > duck.maxX) { duck.x = duck.maxX; duck.dir = -1; }
+        const duckFrame = Math.floor(t * 4.5) % 4;
+        const duckY = WATER_Y + 26 + Math.round(Math.sin(t * 3.0) * 0.5);
+        drawFrame(ctx, imgs.duck, duckFrame, 12, 10, duck.x + px5, duckY, duck.dir > 0);
+        ctx.fillStyle = 'rgba(203, 227, 230, 0.55)';
+        ctx.fillRect(Math.round(duck.x + px5 + (duck.dir > 0 ? -3 : 13)), duckY + 7, 3, 1);
+
+        // Boat 1 (Lantern Boat, facing left) + Chibi Fishing Angler + live fishing rod!
+        const bob1 = Math.round(Math.sin(t * 2.1) * 0.9);
+        const boat1Frame = Math.floor(t * 2.2) % 2;
+        const angler1Frame = Math.floor(t * 2.6) % 4;
+        const b1x = 184 + px5;
+        drawFrame(ctx, imgs.boatLantern, boat1Frame, 48, 24, b1x, WATER_Y + 14 + bob1);
+        drawFrame(ctx, imgs.anglerIdle, angler1Frame, 32, 32, b1x + 10, WATER_Y - 2 + bob1);
+        drawFishingRig(b1x + 19, WATER_Y + 18 + bob1, -1, 18, b1x - 8, WATER_Y + 34, '#E67E5A', t, 0.4);
+
+        // Boat 2 (Cedar Boat, facing right) + Chibi Fishing Angler + live fishing rod!
+        const bob2 = Math.round(Math.sin(t * 1.9 + 1.8) * 0.9);
+        const boat2Frame = Math.floor(t * 2.0 + 1) % 2;
+        const angler2Frame = Math.floor(t * 2.4 + 2) % 4;
+        const b2x = 108 + px5;
+        drawFrame(ctx, imgs.boatCedar, boat2Frame, 48, 24, b2x, WATER_Y + 24 + bob2, true);
+        drawFrame(ctx, imgs.anglerIdle, angler2Frame, 32, 32, b2x + 8, WATER_Y + 8 + bob2, true);
+        drawFishingRig(b2x + 31, WATER_Y + 28 + bob2, 1, 16, b2x + 55, WATER_Y + 42, '#F0B954', t, 2.1);
+
+        // Pier Coffee-Break Angler (4f) relaxing on the cedar pier + warm coffee steam!
+        const breakFrame = Math.floor(t * 2.2) % 4;
+        drawFrame(ctx, imgs.anglerBreak, breakFrame, 32, 32, 312 + px5, WATER_Y - 15);
+        for (let st = 0; st < 2; st++) {
+          const sa = (t * 0.8 + st * 0.5) % 1.0;
+          ctx.save();
+          ctx.globalAlpha = (1.0 - sa) * 0.6;
+          ctx.fillStyle = '#F4EBD9';
+          ctx.fillRect(Math.round(321 + px5 + Math.sin(sa * 6) * 1.2), Math.round(WATER_Y - 3 - sa * 6), 1, 1);
+          ctx.restore();
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. LAYER 6 FOREGROUND FRAMING + CRACKLING CAMPFIRE (1.0x PARALLAX!)
+        // ---------------------------------------------------------------------
+        if (ready(imgs.l6)) ctx.drawImage(imgs.l6, px6, 0);
+
+        // Subtle dark cooling veil on foreground at Night (before warm glowing lights!)
+        if (mood === 'night') {
+          ctx.save();
+          ctx.fillStyle = 'rgba(18, 24, 48, 0.24)';
+          ctx.fillRect(0, WATER_Y, W, H - WATER_Y);
+          ctx.restore();
+        }
+
+        // Crackling Campfire (4f) on bottom-right mossy granite promontory + sparks!
+        const fireFrame = Math.floor(t * 7.5) % 4;
+        const fireX = W - 66 + px6;
+        const fireY = H - 24;
+        drawFrame(ctx, imgs.campfire, fireFrame, 16, 16, fireX, fireY);
+        for (let sp = 0; sp < 4; sp++) {
+          const sa = (t * 0.75 + sp * 0.25) % 1.0;
+          ctx.save();
+          ctx.globalAlpha = (1.0 - sa) * 0.9;
+          ctx.fillStyle = sa < 0.45 ? '#FFF0A6' : '#E67E5A';
+          ctx.fillRect(
+            Math.round(fireX + 7 + Math.sin(sa * 8 + sp * 2) * 3.5),
+            Math.round(fireY + 5 - sa * 16),
+            1,
+            1
+          );
+          ctx.restore();
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. WARM LANTERN & CAMPFIRE GLOW HALOS, FALLING MAPLE LEAVES & FIREFLIES
+        // ---------------------------------------------------------------------
+        const glowBase = mood === 'night' ? 0.56 : mood === 'evening' ? 0.34 : 0.16;
+        const flick = Math.sin(t * 7.2) * 0.04;
+        drawGlow(74 + px3, 124, 9, glowBase * 0.75 + flick);
+        drawGlow(89 + px5, 137, 9, glowBase * 0.8 + flick);
+        drawGlow(273 + px5, 143, 9, glowBase * 0.8 + flick);
+        drawGlow(368 + px5, 143, 10, glowBase * 0.85 + flick);
+        drawGlow(296 + px5, 154, 14, glowBase + flick);
+        drawGlow(375 + px5, 157, 11, glowBase * 0.9 + flick);
+        drawGlow(b1x + 3, WATER_Y + 26 + bob1, 12, glowBase * 0.95 + flick);
+        drawGlow(fireX + 8, fireY + 9, 20, Math.min(0.85, glowBase * 1.25 + Math.sin(t * 11) * 0.06));
+
+        // Gently fluttering autumn maple leaves
+        for (const lf of leaves) {
+          lf.x += (lf.vx + Math.sin(t * 2.0 + lf.phase) * 3.8) * dt;
+          lf.y += lf.vy * dt;
+          if (lf.y > H + 4) { lf.y = -3; lf.x = (lf.x + W) % W; }
+          if (lf.x < -4) lf.x = W + 2;
+          ctx.fillStyle = lf.col;
+          const lw = lf.sz + (Math.sin(t * 4.8 + lf.phase) > 0 ? 1 : 0);
+          ctx.fillRect(Math.round(lf.x), Math.round(lf.y), lw, lf.sz);
+        }
+
+        // Magical glowing fireflies at Evening & Night
+        if (mood === 'night' || mood === 'evening') {
+          for (const ff of fireflies) {
+            const p = (0.35 + 0.65 * Math.sin(t * 3.2 + ff.phase)) * (mood === 'night' ? 0.95 : 0.55);
+            const fx = Math.round(ff.x + px5 + Math.sin(t * 0.85 + ff.phase) * 6);
+            const fy = Math.round(ff.y + Math.cos(t * 1.05 + ff.phase) * 4);
+            ctx.save();
+            ctx.globalAlpha = p;
+            ctx.fillStyle = '#FFF0A6';
+            ctx.fillRect(fx, fy, 1, 1);
+            ctx.restore();
+          }
+        }
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</BaseLayout>

@@ -59,7 +59,7 @@ Defined in [`src/renderer/multiplayer.rs`](../../src/renderer/multiplayer.rs) (`
 
 All new settings live in `SettingsData` (`src/core/state.rs`) with `#[serde(default)]` so existing `save.json` files upgrade seamlessly:
 - `mp_nickname` (default `"Angler"`)
-- `mp_server_url` (default `"ws://127.0.0.1:8080/ws"`)
+- `mp_server_url` (default `"wss://codock.distnc.my.id/ws"` — auto-connects on `WORLD → PARTY` open or 1-click Create/Join Room; custom LAN/self-host URL remains editable via the `[LAN]` toggle!)
 - `mp_guest_id` (auto-generated random hex ID on first launch if empty; Google email identity used automatically when signed in)
 - `mp_hide_guests_deep_work` (default `false`)
 - `mp_mute_chat` (default `false`)

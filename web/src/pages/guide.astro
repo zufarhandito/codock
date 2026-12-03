@@ -1,0 +1,96 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../data/site';
+---
+
+<BaseLayout title="Guide & FAQ — Codock" description="Panduan cepat, tips mabar Cozy Room, dan FAQ Windows SmartScreen untuk Codock.">
+  <div class="container subpage-wrap">
+    <div class="sec-eyebrow">
+      <img src="/images/sprites/decor_coffee_16x16.png" class="px" alt="" />
+      <span>QUICK START &amp; FAQ</span>
+    </div>
+    <h1 class="sec-title" style="margin-bottom:8px;">Codock Guide</h1>
+    <p class="sec-desc" style="margin-bottom:24px;" data-g="intro">
+      Mulai mancing sambil fokus dalam 30 detik—tanpa ribet dan tanpa stres.
+    </p>
+
+    <article class="subpage-entry">
+      <h2 data-g="s1_t">1. Instalasi Portabel &amp; Windows SmartScreen</h2>
+      <ul>
+        <li data-g="s1_1">Unduh file <b>Codock-windows-x64.zip</b> dari GitHub Releases lalu ekstrak ke folder pilihanmu.</li>
+        <li data-g="s1_2">Jalankan <b>codock.exe</b>. Jika muncul peringatan Windows SmartScreen (karena aplikasi indie gratis belum memakai sertifikat berbayar), klik <b>More info → Run anyway</b>.</li>
+        <li data-g="s1_3">Save data disimpan 100% lokal di PC kamu (dan opsional sinkronisasi ke Google Drive pribadimu).</li>
+      </ul>
+    </article>
+
+    <article class="subpage-entry">
+      <h2 data-g="s2_t">2. Cara Mabar di Cozy Room (Host + 3 Tamu)</h2>
+      <ul>
+        <li data-g="s2_1">Buka tab <b>DUNIA → PARTY</b>. Codock otomatis terhubung ke server Jakarta permanen (<code>{SITE.serverWsUrl}</code>).</li>
+        <li data-g="s2_2">Klik <b>+ BUAT ROOM PRIVAT</b> atau <b>+ BUAT ROOM PUBLIK</b>, lalu klik <b>COPY</b> untuk menyalin kode 6 huruf.</li>
+        <li data-g="s2_3">Teman tinggal klik kotak <b>CODE</b>, tekan <b>Ctrl+V</b>, lalu klik <b>GABUNG</b>—langsung muncul berdampingan di diorama!</li>
+        <li data-g="s2_4">Chat room 100% tersimpan di RAM sementara saja dan otomatis musnah begitu room selesai.</li>
+      </ul>
+    </article>
+
+    <article class="subpage-entry">
+      <h2 data-g="s3_t">3. Tips Smart Notch &amp; Produktivitas</h2>
+      <ul>
+        <li data-g="s3_1">Seret diorama Codock ke sisi <b>Atas, Bawah, Kiri, atau Kanan</b> monitor mana pun untuk menempel otomatis sebagai Smart Notch.</li>
+        <li data-g="s3_2">Aktifkan <b>Meeting Stealth</b> di <b>SETUP → ACCOUNT</b> agar timer &amp; audio otomatis pause/mute saat jadwal meeting Google Calendar sedang berlangsung.</li>
+        <li data-g="s3_3">Klik <b>Si Kodock</b> (katak maskot) saat muncul di tepi sungai untuk bonus +15% Luck Blessing!</li>
+      </ul>
+    </article>
+
+    <div style="margin-top:28px; display:flex; gap:12px; flex-wrap:wrap;">
+      <a href={SITE.releasesUrl} target="_blank" rel="noopener" class="cozy-btn btn-sage">⬇ Download Codock</a>
+      <a href="/" class="cozy-btn btn-paper">← Home</a>
+    </div>
+  </div>
+
+  <script is:inline>
+    const G_I18N = {
+      id: {
+        intro: 'Mulai mancing sambil fokus dalam 30 detik—tanpa ribet dan tanpa stres.',
+        s1_t: '1. Instalasi Portabel & Windows SmartScreen',
+        s1_1: 'Unduh file Codock-windows-x64.zip dari GitHub Releases lalu ekstrak ke folder pilihanmu.',
+        s1_2: 'Jalankan codock.exe. Jika muncul peringatan Windows SmartScreen (karena aplikasi indie gratis belum memakai sertifikat berbayar), klik More info → Run anyway.',
+        s1_3: 'Save data disimpan 100% lokal di PC kamu (dan opsional sinkronisasi ke Google Drive pribadimu).',
+        s2_t: '2. Cara Mabar di Cozy Room (Host + 3 Tamu)',
+        s2_1: 'Buka tab DUNIA → PARTY. Codock otomatis terhubung ke server Jakarta permanen (wss://codock.distnc.my.id/ws).',
+        s2_2: 'Klik + BUAT ROOM PRIVAT atau + BUAT ROOM PUBLIK, lalu klik COPY untuk menyalin kode 6 huruf.',
+        s2_3: 'Teman tinggal klik kotak CODE, tekan Ctrl+V, lalu klik GABUNG—langsung muncul berdampingan di diorama!',
+        s2_4: 'Chat room 100% tersimpan di RAM sementara saja dan otomatis musnah begitu room selesai.',
+        s3_t: '3. Tips Smart Notch & Produktivitas',
+        s3_1: 'Seret diorama Codock ke sisi Atas, Bawah, Kiri, atau Kanan monitor mana pun untuk menempel otomatis sebagai Smart Notch.',
+        s3_2: 'Aktifkan Meeting Stealth di SETUP → ACCOUNT agar timer & audio otomatis pause/mute saat jadwal meeting Google Calendar sedang berlangsung.',
+        s3_3: 'Klik Si Kodock (katak maskot) saat muncul di tepi sungai untuk bonus +15% Luck Blessing!',
+      },
+      en: {
+        intro: 'Start fishing while focusing in 30 seconds—cozy and stress-free.',
+        s1_t: '1. Portable Install & Windows SmartScreen',
+        s1_1: 'Download Codock-windows-x64.zip from GitHub Releases and extract it anywhere.',
+        s1_2: 'Run codock.exe. If Windows SmartScreen appears (common for free unsigned indie apps), click More info → Run anyway.',
+        s1_3: 'Your save stays 100% local on your PC (with optional private Google Drive cloud sync).',
+        s2_t: '2. Playing Together in Cozy Rooms (Host + 3 Guests)',
+        s2_1: 'Open WORLD → PARTY. Codock automatically connects to the permanent Jakarta server (wss://codock.distnc.my.id/ws).',
+        s2_2: 'Click + CREATE PRIVATE or + CREATE PUBLIC, then click COPY to copy the 6-character code.',
+        s2_3: 'Friends click the CODE box, press Ctrl+V, and hit JOIN—appearing side-by-side live on the diorama!',
+        s2_4: 'Room chat lives strictly in temporary RAM and is automatically wiped when the room closes.',
+        s3_t: '3. Smart Notch & Productivity Tips',
+        s3_1: 'Drag Codock to the Top, Bottom, Left, or Right edge of any monitor to dock magnetically as a Smart Notch.',
+        s3_2: 'Enable Meeting Stealth in SETUP → ACCOUNT to auto-pause timers and mute audio during Google Calendar meetings.',
+        s3_3: 'Click Si Kodock the frog whenever it visits the shoreline for a +15% Luck Blessing!',
+      },
+    };
+    function applyG(lang) {
+      const l = lang === 'en' ? 'en' : 'id';
+      document.querySelectorAll('[data-g]').forEach((el) => {
+        const k = el.dataset.g;
+        if (G_I18N[l][k]) el.textContent = G_I18N[l][k];
+      });
+    }
+    window.addEventListener('codock:lang', (e) => applyG(e.detail));
+    applyG(document.documentElement.lang);
+  </script>
+</BaseLayout>

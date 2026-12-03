@@ -1,0 +1,70 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { CHANGELOG, SITE } from '../data/site';
+
+const logJson = JSON.stringify(CHANGELOG);
+---
+
+<BaseLayout title="Changelog — Codock" description="Riwayat pembaruan dan fitur terbaru Codock.">
+  <div class="container subpage-wrap">
+    <div class="sec-eyebrow">
+      <img src="/images/sprites/decor_maple_lamp_16x16.png" class="px" alt="" />
+      <span>RELEASE HISTORY</span>
+    </div>
+    <h1 class="sec-title" style="margin-bottom:8px;">Codock Changelog</h1>
+    <p class="sec-desc" style="margin-bottom:24px;" id="cl-sub">
+      Setiap pembaruan dikirim langsung via auto-updater bawaan di dalam aplikasi Codock.
+    </p>
+
+    <div id="cl-list">
+      {CHANGELOG.map((entry) => (
+        <article class="subpage-entry">
+          <div>
+            <span class="ver-tag">{entry.version}</span>
+            <span style="font-size:12.5px; font-weight:700; opacity:0.75;">{entry.date} • {entry.badge}</span>
+          </div>
+          <h2>{entry.title.id}</h2>
+          <ul>
+            {entry.items.id.map((it) => <li>{it}</li>)}
+          </ul>
+        </article>
+      ))}
+    </div>
+
+    <div style="margin-top:28px; display:flex; gap:12px; flex-wrap:wrap;">
+      <a href={SITE.releasesUrl} target="_blank" rel="noopener" class="cozy-btn btn-sage">
+        ⬇ GitHub Releases
+      </a>
+      <a href="/" class="cozy-btn btn-paper">← Home</a>
+    </div>
+  </div>
+
+  <script define:vars={{ logJson }}>
+    const LOG = JSON.parse(logJson);
+    function renderLog(lang) {
+      const l = lang === 'en' ? 'en' : 'id';
+      const sub = document.getElementById('cl-sub');
+      if (sub) {
+        sub.textContent =
+          l === 'en'
+            ? 'Every update is delivered automatically via the built-in Codock auto-updater.'
+            : 'Setiap pembaruan dikirim langsung via auto-updater bawaan di dalam aplikasi Codock.';
+      }
+      const list = document.getElementById('cl-list');
+      if (!list) return;
+      list.innerHTML = LOG.map(
+        (e) => `
+        <article class="subpage-entry">
+          <div>
+            <span class="ver-tag">${e.version}</span>
+            <span style="font-size:12.5px; font-weight:700; opacity:0.75;">${e.date} • ${e.badge}</span>
+          </div>
+          <h2>${e.title[l]}</h2>
+          <ul>${e.items[l].map((i) => `<li>${i}</li>`).join('')}</ul>
+        </article>`
+      ).join('');
+    }
+    window.addEventListener('codock:lang', (e) => renderLog(e.detail));
+    renderLog(document.documentElement.lang);
+  </script>
+</BaseLayout>

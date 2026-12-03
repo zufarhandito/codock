@@ -2,7 +2,7 @@
 
 > **Last Updated:** 2026-12-03  
 > **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
-> **Current Status:** Production-ready Windows desktop companion — Features **01–27** complete, including **Feature 26 (`v0.3.0` Biome 5 — Frostpine Valley)** and **Feature 27 (Phase M1 Cozy Room Multiplayer: Host + 3 Visible Guests across all 5 Biomes, Free Biome Visiting, 3-Tier Ephemeral RAM-Only Chat, `WORLD -> PARTY` UI, Future-Proof `BaitEffectProfile`/`BaitNetworkSummary` Hooks, Standalone Rust `codock-server` in `server/`, Systemd VPS Deploy & GitHub Actions Linux Build)** — **56/56 client tests + 2/2 server tests pass, 0 warnings, 167/167 assets verified**.
+> **Current Status:** Production-ready Windows desktop companion (**v0.4.0**) — Features **01–28** complete, including **Feature 27 (Phase M1 Cozy Room Multiplayer: Host + 3 Visible Guests across all 5 Biomes, Free Biome Visiting, 3-Tier Ephemeral RAM-Only Chat, 1-Click Auto-Connect to Permanent Jakarta VPS `wss://codock.distnc.my.id/ws`, Universal `Ctrl+V` Paste & Multi-Instance Support)** and **Feature 28 (Official Codock Astro 5 Website in `web/` with Full-Screen 6-Layer Expanded 1:1 Scale Maple Vale Hero `440×220` (`45.4 KB`), Live Mirror-Lake Reflections, Bilingual `ID`/`EN`, 3 Moods, Live Server Counter & Cloudflare Pages Deploy Guide for `distnc.my.id`)** — **56/56 client tests + 2/2 server tests pass, 0 warnings, 167/167 assets verified**.
 
 ---
 

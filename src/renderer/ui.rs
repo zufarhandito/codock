@@ -190,6 +190,7 @@ pub enum UiAction {
     MpToggleHideDeepWork,
     MpToggleMuteChat,
     MpToggleMuteGuestSfx,
+    MpToggleCustomHost,
 }
 
 #[derive(Debug, Clone)]
@@ -1688,18 +1689,18 @@ fn render_world_party_pane(
         ConnectionStatus::Connecting | ConnectionStatus::Reconnecting
     );
 
-    // Left Column Top Card (x=10..176, y=41..98): Identity, Host, Connect & Create Room
+    // Left Column Top Card (x=10..176, y=41..98): Identity + 1-Click Create Room (optional [LAN] host)
     fb.fill_rect(10, 41, 166, 57, palette::CREAM_PAPER);
     fb.stroke_rect(10, 41, 166, 57, palette::INK_PLUM);
 
-    // Nickname input box (y=44..54)
+    // Nickname input box (y=43..54) + tiny [LAN] toggle for self-hosters
     let nick_foc = state.mp.focused_input == Some("nick");
     font::draw_text(fb, 13, 46, "NAME", palette::DEEP_SLATE);
-    fb.fill_rect(40, 43, 132, 11, palette::CREAM_PAPER);
+    fb.fill_rect(40, 43, 102, 11, palette::CREAM_PAPER);
     fb.stroke_rect(
         40,
         43,
-        132,
+        102,
         11,
         if nick_foc {
             palette::AMBER_GOLD
@@ -1712,98 +1713,133 @@ fn render_world_party_pane(
     } else {
         state.mp.nick_input.clone()
     };
-    font::draw_text_clipped(fb, 43, 46, 126, &nick_disp, palette::INK_PLUM);
-    hits.push(HitRect::new(40, 43, 132, 11, UiAction::MpFocusInput("nick")));
+    font::draw_text_clipped(fb, 43, 46, 96, &nick_disp, palette::INK_PLUM);
+    hits.push(HitRect::new(40, 43, 102, 11, UiAction::MpFocusInput("nick")));
 
-    // Server URL input box (y=56..67)
-    let srv_foc = state.mp.focused_input == Some("server");
-    font::draw_text(fb, 13, 59, "HOST", palette::DEEP_SLATE);
-    fb.fill_rect(40, 56, 132, 11, palette::CREAM_PAPER);
-    fb.stroke_rect(
-        40,
-        56,
-        132,
-        11,
-        if srv_foc {
-            palette::AMBER_GOLD
-        } else {
-            palette::INK_PLUM
-        },
-    );
-    let srv_disp = if srv_foc {
-        format!("{}_", state.mp.server_url_input)
-    } else {
-        state.mp.server_url_input.clone()
-    };
-    font::draw_text_clipped(fb, 43, 59, 126, &srv_disp, palette::INK_PLUM);
-    hits.push(HitRect::new(40, 56, 132, 11, UiAction::MpFocusInput("server")));
-
-    // Connect / Disconnect button (y=70..81)
-    if connected || busy {
-        draw_button(
-            fb,
-            13,
-            70,
-            160,
-            11,
-            if is_id { "PUTUSKAN SERVER" } else { "DISCONNECT" },
-            palette::TERRACOTTA,
-            palette::CREAM_PAPER,
-            hits,
-            UiAction::MpDisconnect,
-        );
-    } else {
-        draw_button(
-            fb,
-            13,
-            70,
-            160,
-            11,
-            if is_id { "HUBUNGKAN SERVER" } else { "CONNECT SERVER" },
-            palette::SAGE_LEAF,
-            palette::CREAM_PAPER,
-            hits,
-            UiAction::MpConnect,
-        );
-    }
-
-    // Create Private / Public Room buttons (y=83..95)
     draw_button(
         fb,
-        13,
-        83,
-        78,
-        12,
-        if is_id { "+ PRIVAT" } else { "+ PRIVATE" },
-        if connected {
+        145,
+        43,
+        28,
+        11,
+        "LAN",
+        if state.mp.show_custom_host {
             palette::OAK_WARM
         } else {
             palette::PARCHMENT_MID
         },
-        if connected {
+        if state.mp.show_custom_host {
             palette::CREAM_PAPER
         } else {
-            palette::DEEP_SLATE
+            palette::INK_PLUM
         },
         hits,
-        UiAction::MpCreateRoom(false),
+        UiAction::MpToggleCustomHost,
     );
-    draw_button(
-        fb,
-        95,
-        83,
-        78,
-        12,
-        if is_id { "+ PUBLIK" } else { "+ PUBLIC" },
-        if connected {
-            palette::HONEY_GLOW
+
+    if state.mp.show_custom_host {
+        // Optional LAN / Custom Server URL editor
+        let srv_foc = state.mp.focused_input == Some("server");
+        font::draw_text(fb, 13, 59, "HOST", palette::DEEP_SLATE);
+        fb.fill_rect(40, 56, 132, 11, palette::CREAM_PAPER);
+        fb.stroke_rect(
+            40,
+            56,
+            132,
+            11,
+            if srv_foc {
+                palette::AMBER_GOLD
+            } else {
+                palette::INK_PLUM
+            },
+        );
+        let srv_disp = if srv_foc {
+            format!("{}_", state.mp.server_url_input)
         } else {
-            palette::PARCHMENT_MID
-        },
-        palette::INK_PLUM,
-        hits,
-        UiAction::MpCreateRoom(true),
-    );
+            state.mp.server_url_input.clone()
+        };
+        font::draw_text_clipped(fb, 43, 59, 126, &srv_disp, palette::INK_PLUM);
+        hits.push(HitRect::new(40, 56, 132, 11, UiAction::MpFocusInput("server")));
+
+        if connected || busy {
+            draw_button(
+                fb,
+                13,
+                70,
+                160,
+                11,
+                if is_id { "PUTUSKAN SERVER" } else { "DISCONNECT" },
+                palette::TERRACOTTA,
+                palette::CREAM_PAPER,
+                hits,
+                UiAction::MpDisconnect,
+            );
+        } else {
+            draw_button(
+                fb,
+                13,
+                70,
+                160,
+                11,
+                if is_id { "HUBUNGKAN SERVER" } else { "CONNECT SERVER" },
+                palette::SAGE_LEAF,
+                palette::CREAM_PAPER,
+                hits,
+                UiAction::MpConnect,
+            );
+        }
+
+        draw_button(
+            fb,
+            13,
+            83,
+            78,
+            12,
+            if is_id { "+ PRIVAT" } else { "+ PRIVATE" },
+            palette::OAK_WARM,
+            palette::CREAM_PAPER,
+            hits,
+            UiAction::MpCreateRoom(false),
+        );
+        draw_button(
+            fb,
+            95,
+            83,
+            78,
+            12,
+            if is_id { "+ PUBLIK" } else { "+ PUBLIC" },
+            palette::HONEY_GLOW,
+            palette::INK_PLUM,
+            hits,
+            UiAction::MpCreateRoom(true),
+        );
+    } else {
+        // Default 1-Click Cozy Mode: Auto-connects to wss://codock.distnc.my.id/ws!
+        draw_button(
+            fb,
+            13,
+            58,
+            160,
+            16,
+            if is_id { "+ BUAT ROOM PRIVAT" } else { "+ CREATE PRIVATE ROOM" },
+            palette::OAK_WARM,
+            palette::CREAM_PAPER,
+            hits,
+            UiAction::MpCreateRoom(false),
+        );
+        draw_button(
+            fb,
+            13,
+            78,
+            160,
+            16,
+            if is_id { "+ BUAT ROOM PUBLIK" } else { "+ CREATE PUBLIC ROOM" },
+            palette::HONEY_GLOW,
+            palette::INK_PLUM,
+            hits,
+            UiAction::MpCreateRoom(true),
+        );
+    }
 
     // Left Column Bottom Card (x=10..176, y=100..143): Join Code + Privacy + Status
     fb.fill_rect(10, 100, 166, 43, palette::CREAM_PAPER);
@@ -7682,6 +7718,11 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::SetWorldSubView(sub) => {
             state.world_sub_view = sub;
             state.close_story_letter();
+            if sub == WorldSubView::Party
+                && state.mp.status == crate::net::room::ConnectionStatus::Offline
+            {
+                state.mp_connect();
+            }
         }
         UiAction::OpenJournal => {
             state.active_tab = ActiveTab::World;
@@ -8281,6 +8322,12 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::MpToggleMuteGuestSfx => {
             state.save.settings.mp_mute_guest_sfx = !state.save.settings.mp_mute_guest_sfx;
             state.dirty_save = true;
+        }
+        UiAction::MpToggleCustomHost => {
+            state.mp.show_custom_host = !state.mp.show_custom_host;
+            if !state.mp.show_custom_host && state.mp.focused_input == Some("server") {
+                state.mp.focused_input = None;
+            }
         }
     }
     cmds

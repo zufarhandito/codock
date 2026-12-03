@@ -78,16 +78,19 @@ async fn shutdown_signal() {
 
 async fn health_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let (sessions, rooms) = state.hub.metrics();
-    Json(json!({
-        "status": "ok",
-        "service": "codock-server",
-        "version": env!("CARGO_PKG_VERSION"),
-        "protocol": PROTOCOL_VERSION,
-        "uptime_secs": state.started_at.elapsed().as_secs(),
-        "online_sessions": sessions,
-        "active_rooms": rooms,
-        "registered_players": state.db.total_registered_players(),
-    }))
+    (
+        [(axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")],
+        Json(json!({
+            "status": "ok",
+            "service": "codock-server",
+            "version": env!("CARGO_PKG_VERSION"),
+            "protocol": PROTOCOL_VERSION,
+            "uptime_secs": state.started_at.elapsed().as_secs(),
+            "online_sessions": sessions,
+            "active_rooms": rooms,
+            "registered_players": state.db.total_registered_players(),
+        })),
+    )
 }
 
 async fn ws_upgrade_handler(
