@@ -172,6 +172,24 @@ pub enum UiAction {
     FocusGoalInput,
     ClearFocusGoal,
     ToggleLaunchOnStartup,
+    // Feature 27 (Phase M1): Cozy Room Multiplayer (WORLD -> PARTY)
+    MpConnect,
+    MpDisconnect,
+    MpCreateRoom(bool),
+    MpJoinRoom(String),
+    MpJoinCodeInput,
+    MpLeaveRoom,
+    MpRefreshPublicRooms,
+    MpCopyRoomCode,
+    MpHostToggleLock,
+    MpHostKick(String),
+    MpSendEmote(String),
+    MpSendQuickPhrase(String),
+    MpSendChat,
+    MpFocusInput(&'static str),
+    MpToggleHideDeepWork,
+    MpToggleMuteChat,
+    MpToggleMuteGuestSfx,
 }
 
 #[derive(Debug, Clone)]
@@ -1197,26 +1215,34 @@ fn render_tab_world(
         hits
     };
 
-    // Level-2 Sub-Tab Bar (y=28..39): Icon + Label [SPOTS] | [JOURNAL] | [BUNDLES] | [FISHPEDIA] + recessed status pill
+    // Level-2 Sub-Tab Bar (y=28..39): [SPOTS] | [JOURN] | [BUNDL] | [DEX] | [PARTY] + status pill
     let sub_tabs = [
-        (WorldSubView::Spots, MiniIcon::MapPin, s.world_spots_lbl, 10, 52, false),
+        (WorldSubView::Spots, MiniIcon::MapPin, "SPOT", 10, 46, false),
         (
             WorldSubView::Journal,
             MiniIcon::Journal,
-            s.world_journal_lbl,
-            64,
-            64,
+            "JRNL",
+            58,
+            48,
             state.journal_has_notification(),
         ),
         (
             WorldSubView::Bundles,
             MiniIcon::Bundle,
-            s.world_bundles_lbl,
-            130,
-            64,
+            "BNDL",
+            108,
+            48,
             state.bundles_has_donatable(),
         ),
-        (WorldSubView::Fishpedia, MiniIcon::Fish, s.world_dex_lbl, 196, 74, false),
+        (WorldSubView::Fishpedia, MiniIcon::Fish, "DEX", 158, 42, false),
+        (
+            WorldSubView::Party,
+            MiniIcon::Party,
+            "PARTY",
+            202,
+            56,
+            state.mp.in_room(),
+        ),
     ];
     for (view, icon, lbl, bx, bw, has_dot) in sub_tabs {
         let act = sub == view;
@@ -1242,12 +1268,17 @@ fn render_tab_world(
             UiAction::SetWorldSubView(view),
         );
         if has_dot && !act {
-            fb.fill_rect(bx + bw - 5, 29, 4, 4, palette::AMBER_GOLD);
+            let dot_col = if view == WorldSubView::Party {
+                palette::SAGE_LEAF
+            } else {
+                palette::AMBER_GOLD
+            };
+            fb.fill_rect(bx + bw - 5, 29, 4, 4, dot_col);
             fb.stroke_rect(bx + bw - 5, 29, 4, 4, palette::INK_PLUM);
         }
     }
 
-    // Recessed right context pill (x=274..350, w=76)
+    // Recessed right context pill (x=262..350, w=88)
     let (pill_lbl, pill_bg, pill_fg) = match sub {
         WorldSubView::Spots => (
             state.active_biome().def().short_name(state.locale).to_string(),
@@ -1304,18 +1335,640 @@ fn render_tab_world(
                 },
             )
         }
+        WorldSubView::Party => {
+            use crate::net::room::ConnectionStatus;
+            if let Some(code) = state.mp.room_code.as_deref() {
+                (
+                    format!("{} ({})", code, state.mp.members.len().max(1)),
+                    palette::SAGE_LEAF,
+                    palette::CREAM_PAPER,
+                )
+            } else {
+                match state.mp.status {
+                    ConnectionStatus::Connected => (
+                        "ONLINE".to_string(),
+                        palette::CREAM_PAPER,
+                        palette::PINE_BASE,
+                    ),
+                    ConnectionStatus::Connecting | ConnectionStatus::Reconnecting => (
+                        "SYNC..".to_string(),
+                        palette::HONEY_GLOW,
+                        palette::INK_PLUM,
+                    ),
+                    ConnectionStatus::Offline => (
+                        "OFFLINE".to_string(),
+                        palette::PARCHMENT_MID,
+                        palette::DEEP_SLATE,
+                    ),
+                }
+            }
+        }
     };
-    draw_status_pill(fb, 274, 28, 76, 11, &pill_lbl, pill_bg, pill_fg);
+    draw_status_pill(fb, 262, 28, 88, 11, &pill_lbl, pill_bg, pill_fg);
 
     match sub {
         WorldSubView::Spots => render_world_spots_pane(fb, assets, state, s, pane_hits),
         WorldSubView::Journal => render_world_journal_pane(fb, state, s, pane_hits),
         WorldSubView::Bundles => render_world_bundles_pane(fb, assets, state, s, pane_hits),
         WorldSubView::Fishpedia => render_world_fishpedia_pane(fb, assets, state, s, pane_hits),
+        WorldSubView::Party => render_world_party_pane(fb, state, pane_hits),
     }
 
     if let Some(letter_id) = state.journal_letter_modal.as_deref() {
         render_story_letter_modal(fb, assets, state, s, letter_id, hits);
+    }
+}
+
+/// Feature 27 (Phase M1) — `WORLD -> PARTY`: Cozy Room Multiplayer Lobby & Ephemeral Chat.
+/// Strictly fits inside Expanded top content viewport `x = 10..350, y = 41..143` (102px tall)
+/// so the lower Companion Card & Live Diorama (`y = 148..240`) stay 100% unobstructed!
+fn render_world_party_pane(
+    fb: &mut Framebuffer,
+    state: &GameState,
+    hits: &mut Vec<HitRect>,
+) {
+    use crate::core::i18n::Locale;
+    use crate::net::protocol::EMOTE_IDS;
+    use crate::net::room::ConnectionStatus;
+
+    let is_id = state.locale == Locale::Id;
+
+    if state.mp.in_room() {
+        let code = state.mp.room_code.as_deref().unwrap_or("------");
+        let is_host = state.mp.is_host();
+        let active_biome = state.active_biome();
+        let visiting_locked = !state.is_biome_unlocked(active_biome);
+
+        // Top Room Header Bar (x=10..350, y=41..54, h=13)
+        fb.fill_rect(10, 41, 340, 13, palette::CREAM_PAPER);
+        fb.stroke_rect(10, 41, 340, 13, palette::INK_PLUM);
+        let code_lbl = format!("ROOM:{code}");
+        font::draw_text(fb, 13, 44, &code_lbl, palette::INK_PLUM);
+
+        draw_button(
+            fb,
+            82,
+            42,
+            32,
+            11,
+            "COPY",
+            palette::HONEY_GLOW,
+            palette::INK_PLUM,
+            hits,
+            UiAction::MpCopyRoomCode,
+        );
+
+        let spot_tag = if visiting_locked {
+            format!("{}*", active_biome.def().short_name(state.locale))
+        } else {
+            active_biome.def().short_name(state.locale).to_string()
+        };
+        draw_status_pill(
+            fb,
+            116,
+            42,
+            52,
+            11,
+            &spot_tag,
+            if visiting_locked {
+                palette::WATER_FOAM
+            } else {
+                palette::PARCHMENT_MID
+            },
+            palette::PINE_BASE,
+        );
+
+        if is_host {
+            let lock_lbl = if state.mp.room_locked { "LOCK" } else { "OPEN" };
+            draw_button(
+                fb,
+                170,
+                42,
+                34,
+                11,
+                lock_lbl,
+                if state.mp.room_locked {
+                    palette::AMBER_GOLD
+                } else {
+                    palette::PARCHMENT_MID
+                },
+                palette::INK_PLUM,
+                hits,
+                UiAction::MpHostToggleLock,
+            );
+        }
+
+        // Compact Privacy Toggles right in the header bar (x=207..296)
+        draw_button(
+            fb,
+            207,
+            42,
+            30,
+            11,
+            if state.save.settings.mp_mute_chat { "MUTE" } else { "CHAT" },
+            if state.save.settings.mp_mute_chat {
+                palette::TERRACOTTA
+            } else {
+                palette::SAGE_LEAF
+            },
+            palette::CREAM_PAPER,
+            hits,
+            UiAction::MpToggleMuteChat,
+        );
+        draw_button(
+            fb,
+            239,
+            42,
+            28,
+            11,
+            if state.save.settings.mp_hide_guests_deep_work { "HID" } else { "VIS" },
+            palette::PARCHMENT_MID,
+            palette::INK_PLUM,
+            hits,
+            UiAction::MpToggleHideDeepWork,
+        );
+        draw_button(
+            fb,
+            269,
+            42,
+            27,
+            11,
+            if state.save.settings.mp_mute_guest_sfx { "S:0" } else { "SFX" },
+            if state.save.settings.mp_mute_guest_sfx {
+                palette::PARCHMENT_MID
+            } else {
+                palette::HONEY_GLOW
+            },
+            palette::INK_PLUM,
+            hits,
+            UiAction::MpToggleMuteGuestSfx,
+        );
+
+        draw_button(
+            fb,
+            299,
+            42,
+            49,
+            11,
+            if is_id { "KELUAR" } else { "LEAVE" },
+            palette::TERRACOTTA,
+            palette::CREAM_PAPER,
+            hits,
+            UiAction::MpLeaveRoom,
+        );
+
+        // Left Column (x=10..136, y=56..143): Roster (56..113) + 6 Emotes (115..143)
+        fb.fill_rect(10, 56, 126, 57, palette::CREAM_PAPER);
+        fb.stroke_rect(10, 56, 126, 57, palette::INK_PLUM);
+        let vis_count = (1 + state.mp.visible_other_anglers().len()).min(4);
+        let roster_hdr = format!("ROSTER {} ({} VIS)", state.mp.members.len().max(1), vis_count);
+        font::draw_text_clipped(fb, 14, 58, 118, &roster_hdr, palette::BARK_DARK);
+        fb.fill_rect(12, 66, 122, 1, palette::PARCHMENT_MID);
+
+        let host_id = state.mp.host_id.as_deref().unwrap_or("");
+        for (idx, m) in state.mp.members.iter().take(4).enumerate() {
+            let ry = 68 + (idx as i32) * 11;
+            let dot = if m.is_focusing {
+                palette::SAGE_LEAF
+            } else {
+                palette::AMBER_GOLD
+            };
+            fb.fill_rect(14, ry + 3, 3, 3, dot);
+            fb.stroke_rect(13, ry + 2, 5, 5, palette::INK_PLUM);
+            let crown = if m.player_id == host_id { "*" } else { "" };
+            let row_txt = format!("{}{}", crown, m.nickname);
+            font::draw_text_clipped(fb, 20, ry + 1, 94, &row_txt, palette::INK_PLUM);
+            if is_host && m.player_id != state.mp.local_player_id {
+                draw_button(
+                    fb,
+                    120,
+                    ry,
+                    13,
+                    9,
+                    "X",
+                    palette::CORAL_FISH,
+                    palette::CREAM_PAPER,
+                    hits,
+                    UiAction::MpHostKick(m.player_id.clone()),
+                );
+            }
+        }
+
+        // 6 Cozy Pixel Emotes Strip (y=115..143, h=28)
+        fb.fill_rect(10, 115, 126, 28, palette::CREAM_PAPER);
+        fb.stroke_rect(10, 115, 126, 28, palette::INK_PLUM);
+        for (idx, (eid, lbl)) in EMOTE_IDS.iter().enumerate() {
+            let col = (idx % 3) as i32;
+            let row = (idx / 3) as i32;
+            let bx = 13 + col * 40;
+            let by = 118 + row * 12;
+            draw_button(
+                fb,
+                bx,
+                by,
+                38,
+                10,
+                lbl,
+                palette::PARCHMENT_MID,
+                palette::INK_PLUM,
+                hits,
+                UiAction::MpSendEmote((*eid).to_string()),
+            );
+        }
+
+        // Right Column (x=140..350, y=56..143, h=87): Ephemeral RAM Chat + Quick Phrases + Input
+        fb.fill_rect(140, 56, 210, 87, palette::CREAM_PAPER);
+        fb.stroke_rect(140, 56, 210, 87, palette::INK_PLUM);
+        font::draw_text(
+            fb,
+            144,
+            58,
+            if is_id { "CHAT ROOM (RAM ONLY)" } else { "ROOM CHAT (RAM ONLY)" },
+            palette::BARK_DARK,
+        );
+        fb.fill_rect(142, 66, 206, 1, palette::PARCHMENT_MID);
+
+        // Ephemeral chat feed (4 recent lines, y=68..108)
+        if state.mp.ephemeral_chat.is_empty() {
+            let empty_msg = if is_id {
+                "Auto-hapus saat keluar room!"
+            } else {
+                "Auto-wiped when room closes!"
+            };
+            font::draw_text_clipped(fb, 145, 84, 200, empty_msg, palette::DEEP_SLATE);
+        } else {
+            let total = state.mp.ephemeral_chat.len();
+            let skip = total.saturating_sub(4);
+            for (row_idx, entry) in state.mp.ephemeral_chat.iter().skip(skip).enumerate() {
+                let cy = 68 + (row_idx as i32) * 10;
+                let line = format!("{}: {}", entry.nickname, entry.text);
+                font::draw_text_clipped(fb, 144, cy, 202, &line, palette::INK_PLUM);
+            }
+        }
+
+        // 6 Quick Phrases compact row (y=111..122)
+        fb.fill_rect(142, 109, 206, 1, palette::PARCHMENT_MID);
+        let short_phrases = [
+            ("focus_go", "FOC"),
+            ("coffee_break", "COF"),
+            ("nice_catch", "NIC"),
+            ("keep_going", "GO!"),
+            ("hello_all", "HI!"),
+            ("gg_session", "GG!"),
+        ];
+        for (idx, (pid, lbl)) in short_phrases.iter().enumerate() {
+            let bx = 143 + (idx as i32) * 34;
+            draw_button(
+                fb,
+                bx,
+                111,
+                32,
+                11,
+                lbl,
+                palette::PARCHMENT_MID,
+                palette::INK_PLUM,
+                hits,
+                UiAction::MpSendQuickPhrase((*pid).to_string()),
+            );
+        }
+
+        // Custom Ephemeral Chat Input (y=125..139) + SEND button
+        let chat_focused = state.mp.focused_input == Some("chat");
+        fb.fill_rect(143, 125, 162, 14, palette::CREAM_PAPER);
+        fb.stroke_rect(
+            143,
+            125,
+            162,
+            14,
+            if chat_focused {
+                palette::AMBER_GOLD
+            } else {
+                palette::INK_PLUM
+            },
+        );
+        let chat_preview = if state.mp.chat_input.is_empty() && !chat_focused {
+            if is_id { "Ketik pesan (80 maks)..." } else { "Type msg (80 max)..." }
+        } else {
+            state.mp.chat_input.as_str()
+        };
+        let chat_col = if state.mp.chat_input.is_empty() && !chat_focused {
+            palette::DEEP_SLATE
+        } else {
+            palette::INK_PLUM
+        };
+        let shown_chat = if chat_focused {
+            format!("{}_", state.mp.chat_input)
+        } else {
+            chat_preview.to_string()
+        };
+        font::draw_text_clipped(fb, 146, 129, 156, &shown_chat, chat_col);
+        hits.push(HitRect::new(143, 125, 162, 14, UiAction::MpFocusInput("chat")));
+
+        draw_button(
+            fb,
+            308,
+            125,
+            39,
+            14,
+            if is_id { "KIRIM" } else { "SEND" },
+            palette::SAGE_LEAF,
+            palette::CREAM_PAPER,
+            hits,
+            UiAction::MpSendChat,
+        );
+        return;
+    }
+
+    // =========================================================================
+    // LOBBY VIEW (Not currently in a room — strictly fits y = 41..143!)
+    // =========================================================================
+    let connected = state.mp.status == ConnectionStatus::Connected;
+    let busy = matches!(
+        state.mp.status,
+        ConnectionStatus::Connecting | ConnectionStatus::Reconnecting
+    );
+
+    // Left Column Top Card (x=10..176, y=41..98): Identity, Host, Connect & Create Room
+    fb.fill_rect(10, 41, 166, 57, palette::CREAM_PAPER);
+    fb.stroke_rect(10, 41, 166, 57, palette::INK_PLUM);
+
+    // Nickname input box (y=44..54)
+    let nick_foc = state.mp.focused_input == Some("nick");
+    font::draw_text(fb, 13, 46, "NAME", palette::DEEP_SLATE);
+    fb.fill_rect(40, 43, 132, 11, palette::CREAM_PAPER);
+    fb.stroke_rect(
+        40,
+        43,
+        132,
+        11,
+        if nick_foc {
+            palette::AMBER_GOLD
+        } else {
+            palette::INK_PLUM
+        },
+    );
+    let nick_disp = if nick_foc {
+        format!("{}_", state.mp.nick_input)
+    } else {
+        state.mp.nick_input.clone()
+    };
+    font::draw_text_clipped(fb, 43, 46, 126, &nick_disp, palette::INK_PLUM);
+    hits.push(HitRect::new(40, 43, 132, 11, UiAction::MpFocusInput("nick")));
+
+    // Server URL input box (y=56..67)
+    let srv_foc = state.mp.focused_input == Some("server");
+    font::draw_text(fb, 13, 59, "HOST", palette::DEEP_SLATE);
+    fb.fill_rect(40, 56, 132, 11, palette::CREAM_PAPER);
+    fb.stroke_rect(
+        40,
+        56,
+        132,
+        11,
+        if srv_foc {
+            palette::AMBER_GOLD
+        } else {
+            palette::INK_PLUM
+        },
+    );
+    let srv_disp = if srv_foc {
+        format!("{}_", state.mp.server_url_input)
+    } else {
+        state.mp.server_url_input.clone()
+    };
+    font::draw_text_clipped(fb, 43, 59, 126, &srv_disp, palette::INK_PLUM);
+    hits.push(HitRect::new(40, 56, 132, 11, UiAction::MpFocusInput("server")));
+
+    // Connect / Disconnect button (y=70..81)
+    if connected || busy {
+        draw_button(
+            fb,
+            13,
+            70,
+            160,
+            11,
+            if is_id { "PUTUSKAN SERVER" } else { "DISCONNECT" },
+            palette::TERRACOTTA,
+            palette::CREAM_PAPER,
+            hits,
+            UiAction::MpDisconnect,
+        );
+    } else {
+        draw_button(
+            fb,
+            13,
+            70,
+            160,
+            11,
+            if is_id { "HUBUNGKAN SERVER" } else { "CONNECT SERVER" },
+            palette::SAGE_LEAF,
+            palette::CREAM_PAPER,
+            hits,
+            UiAction::MpConnect,
+        );
+    }
+
+    // Create Private / Public Room buttons (y=83..95)
+    draw_button(
+        fb,
+        13,
+        83,
+        78,
+        12,
+        if is_id { "+ PRIVAT" } else { "+ PRIVATE" },
+        if connected {
+            palette::OAK_WARM
+        } else {
+            palette::PARCHMENT_MID
+        },
+        if connected {
+            palette::CREAM_PAPER
+        } else {
+            palette::DEEP_SLATE
+        },
+        hits,
+        UiAction::MpCreateRoom(false),
+    );
+    draw_button(
+        fb,
+        95,
+        83,
+        78,
+        12,
+        if is_id { "+ PUBLIK" } else { "+ PUBLIC" },
+        if connected {
+            palette::HONEY_GLOW
+        } else {
+            palette::PARCHMENT_MID
+        },
+        palette::INK_PLUM,
+        hits,
+        UiAction::MpCreateRoom(true),
+    );
+
+    // Left Column Bottom Card (x=10..176, y=100..143): Join Code + Privacy + Status
+    fb.fill_rect(10, 100, 166, 43, palette::CREAM_PAPER);
+    fb.stroke_rect(10, 100, 166, 43, palette::INK_PLUM);
+    let code_foc = state.mp.focused_input == Some("code");
+    fb.fill_rect(13, 103, 102, 12, palette::CREAM_PAPER);
+    fb.stroke_rect(
+        13,
+        103,
+        102,
+        12,
+        if code_foc {
+            palette::AMBER_GOLD
+        } else {
+            palette::INK_PLUM
+        },
+    );
+    let code_disp = if state.mp.join_code_input.is_empty() && !code_foc {
+        "CODE: AB12CD".to_string()
+    } else if code_foc {
+        format!("{}_", state.mp.join_code_input)
+    } else {
+        state.mp.join_code_input.clone()
+    };
+    font::draw_text_clipped(
+        fb,
+        16,
+        106,
+        96,
+        &code_disp,
+        if state.mp.join_code_input.is_empty() && !code_foc {
+            palette::DEEP_SLATE
+        } else {
+            palette::INK_PLUM
+        },
+    );
+    hits.push(HitRect::new(13, 103, 102, 12, UiAction::MpFocusInput("code")));
+
+    draw_button(
+        fb,
+        118,
+        103,
+        55,
+        12,
+        if is_id { "GABUNG" } else { "JOIN" },
+        palette::SAGE_LEAF,
+        palette::CREAM_PAPER,
+        hits,
+        UiAction::MpJoinCodeInput,
+    );
+
+    // Privacy row (y=117..128)
+    draw_button(
+        fb,
+        13,
+        117,
+        52,
+        11,
+        if state.save.settings.mp_mute_chat { "CHAT:0" } else { "CHAT:1" },
+        if state.save.settings.mp_mute_chat {
+            palette::TERRACOTTA
+        } else {
+            palette::PARCHMENT_MID
+        },
+        if state.save.settings.mp_mute_chat {
+            palette::CREAM_PAPER
+        } else {
+            palette::INK_PLUM
+        },
+        hits,
+        UiAction::MpToggleMuteChat,
+    );
+    draw_button(
+        fb,
+        67,
+        117,
+        52,
+        11,
+        if state.save.settings.mp_hide_guests_deep_work { "DEEP:0" } else { "DEEP:1" },
+        palette::PARCHMENT_MID,
+        palette::INK_PLUM,
+        hits,
+        UiAction::MpToggleHideDeepWork,
+    );
+    draw_button(
+        fb,
+        121,
+        117,
+        52,
+        11,
+        if state.save.settings.mp_mute_guest_sfx { "SFX:0" } else { "SFX:1" },
+        palette::PARCHMENT_MID,
+        palette::INK_PLUM,
+        hits,
+        UiAction::MpToggleMuteGuestSfx,
+    );
+
+    let note = state.mp.last_status_note.as_deref().unwrap_or(if is_id {
+        "Bebas mampir | Host+3 | Chat RAM"
+    } else {
+        "Free visit | Host+3 | RAM Chat"
+    });
+    font::draw_text_clipped(fb, 14, 132, 158, note, palette::PINE_BASE);
+
+    // Right Column (x=180..350, w=170, y=41..143): Public Cozy Rooms Directory
+    fb.fill_rect(180, 41, 170, 102, palette::CREAM_PAPER);
+    fb.stroke_rect(180, 41, 170, 102, palette::INK_PLUM);
+    font::draw_text(
+        fb,
+        184,
+        45,
+        if is_id { "ROOM PUBLIK" } else { "PUBLIC ROOMS" },
+        palette::BARK_DARK,
+    );
+    draw_button(
+        fb,
+        294,
+        43,
+        52,
+        11,
+        if is_id { "SEGAR" } else { "REFRSH" },
+        palette::PARCHMENT_MID,
+        palette::INK_PLUM,
+        hits,
+        UiAction::MpRefreshPublicRooms,
+    );
+    fb.fill_rect(182, 56, 166, 1, palette::PARCHMENT_MID);
+
+    if state.mp.public_rooms.is_empty() {
+        let msg1 = if connected {
+            if is_id { "Belum ada room publik." } else { "No public rooms open." }
+        } else if is_id {
+            "Hubungkan ke server dulu"
+        } else {
+            "Connect to browse rooms"
+        };
+        let msg2 = if is_id { "Klik + PUBLIK untuk buka!" } else { "Click + PUBLIC to host!" };
+        font::draw_text_clipped(fb, 186, 84, 158, msg1, palette::DEEP_SLATE);
+        font::draw_text_clipped(fb, 186, 98, 158, msg2, palette::BARK_DARK);
+    } else {
+        for (idx, room) in state.mp.public_rooms.iter().take(3).enumerate() {
+            let ry = 59 + (idx as i32) * 27;
+            fb.fill_rect(184, ry, 162, 24, palette::PARCHMENT_MID);
+            fb.stroke_rect(184, ry, 162, 24, palette::INK_PLUM);
+            let b_short = BiomeId::from_id(&room.biome_id).def().short_name(state.locale);
+            let top_line = format!(
+                "{} | {} ({}/{})",
+                room.room_code, b_short, room.member_count, room.max_members
+            );
+            font::draw_text_clipped(fb, 188, ry + 3, 118, &top_line, palette::INK_PLUM);
+            let sub_line = format!("Host: {}", room.host_name);
+            font::draw_text_clipped(fb, 188, ry + 13, 118, &sub_line, palette::BARK_DARK);
+            draw_button(
+                fb,
+                310,
+                ry + 4,
+                32,
+                16,
+                "JOIN",
+                palette::SAGE_LEAF,
+                palette::CREAM_PAPER,
+                hits,
+                UiAction::MpJoinRoom(room.room_code.clone()),
+            );
+        }
     }
 }
 
@@ -7561,6 +8214,74 @@ pub fn apply_ui_action(state: &mut GameState, action: UiAction) -> Vec<SyncComma
         UiAction::ToggleLaunchOnStartup => {
             state.toggle_launch_on_startup();
         }
+        UiAction::MpConnect => {
+            state.mp.focused_input = None;
+            state.mp_connect();
+        }
+        UiAction::MpDisconnect => {
+            state.mp.focused_input = None;
+            state.mp_disconnect();
+        }
+        UiAction::MpCreateRoom(is_public) => {
+            state.mp.focused_input = None;
+            state.mp_create_room(is_public);
+        }
+        UiAction::MpJoinRoom(code) => {
+            state.mp.focused_input = None;
+            state.mp_join_room(&code);
+        }
+        UiAction::MpJoinCodeInput => {
+            state.mp.focused_input = None;
+            let code = state.mp.join_code_input.clone();
+            state.mp_join_room(&code);
+        }
+        UiAction::MpLeaveRoom => {
+            state.mp.focused_input = None;
+            state.mp_leave_room();
+        }
+        UiAction::MpRefreshPublicRooms => {
+            state.mp_refresh_public_rooms();
+        }
+        UiAction::MpCopyRoomCode => {
+            if let Some(code) = state.mp.room_code.clone() {
+                let _ = crate::platform::copy_text_to_clipboard(&code);
+                state.set_toast(format!("Copied room code: {code}"));
+            }
+        }
+        UiAction::MpHostToggleLock => {
+            state.mp_host_toggle_lock();
+        }
+        UiAction::MpHostKick(pid) => {
+            state.mp_host_kick(&pid);
+        }
+        UiAction::MpSendEmote(eid) => {
+            state.mp_send_emote(&eid);
+        }
+        UiAction::MpSendQuickPhrase(pid) => {
+            state.mp_send_quick_phrase(&pid);
+        }
+        UiAction::MpSendChat => {
+            let txt = state.mp.chat_input.clone();
+            state.mp_send_chat(&txt);
+        }
+        UiAction::MpFocusInput(which) => {
+            state.mp.focused_input = Some(which);
+            state.task_input_focused = false;
+            state.focus_goal_focused = false;
+        }
+        UiAction::MpToggleHideDeepWork => {
+            state.save.settings.mp_hide_guests_deep_work =
+                !state.save.settings.mp_hide_guests_deep_work;
+            state.dirty_save = true;
+        }
+        UiAction::MpToggleMuteChat => {
+            state.save.settings.mp_mute_chat = !state.save.settings.mp_mute_chat;
+            state.dirty_save = true;
+        }
+        UiAction::MpToggleMuteGuestSfx => {
+            state.save.settings.mp_mute_guest_sfx = !state.save.settings.mp_mute_guest_sfx;
+            state.dirty_save = true;
+        }
     }
     cmds
 }
@@ -7608,7 +8329,11 @@ pub fn handle_expanded_wheel(state: &mut GameState, step: i32) -> bool {
 /// Feature 22 & 24 — Lightweight keyboard shortcuts in Expanded Mode & Quick Popovers:
 /// `1..6` switch 6 Pillar tabs (Expanded), `Space` toggles Play/Pause, `M` toggles Mute, `Esc` dismisses/minimizes.
 pub fn handle_expanded_shortcut(state: &mut GameState, vk: u16) -> bool {
-    if state.ui_mode == UiMode::Minimized || state.task_input_focused || state.focus_goal_focused {
+    if state.ui_mode == UiMode::Minimized
+        || state.task_input_focused
+        || state.focus_goal_focused
+        || state.mp.focused_input.is_some()
+    {
         return false;
     }
     if state.ui_mode.is_popover() {

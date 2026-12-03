@@ -1,8 +1,77 @@
 use crate::core::config::{GameConfig, ItemDef};
 use crate::core::state::{TimeOfDay, WeatherKind};
+use crate::net::protocol::BaitNetworkSummary;
 
 pub const BITE_WINDOW_SECS: f64 = 2.2;
 pub const CAUGHT_CELEBRATION_SECS: f64 = 2.0;
+
+/// Future-proof Custom Bait Alchemy (*Racik Umpan Sendiri*) effect profile.
+///
+/// Phase M1 maps the existing preset baits (`bait_worm`, `bait_moss`, `bait_firefly`, `bait_star`)
+/// cleanly into this struct. Phase M2 (3-slot Base + Scent + Additive crafting) plugs directly
+/// into `BaitEffectProfile` & `BaitNetworkSummary` without changing any multiplayer wire format!
+#[derive(Debug, Clone, Default)]
+#[allow(dead_code)]
+pub struct BaitEffectProfile {
+    pub bait_id: String,
+    pub bait_name: String,
+    pub base_id: Option<String>,
+    pub scent_id: Option<String>,
+    pub additive_id: Option<String>,
+    pub bite_speed_bonus: f64,
+    pub luck_bonus: f64,
+    pub weight_bonus: f64,
+}
+
+impl BaitEffectProfile {
+    pub fn from_equipped_id(bait_id: &str) -> Option<Self> {
+        match bait_id {
+            "bait_worm" => Some(Self {
+                bait_id: bait_id.to_string(),
+                bait_name: "River Worm".to_string(),
+                base_id: Some("base_worm".to_string()),
+                bite_speed_bonus: 0.25,
+                ..Default::default()
+            }),
+            "bait_moss" => Some(Self {
+                bait_id: bait_id.to_string(),
+                bait_name: "Moss Pellet".to_string(),
+                base_id: Some("base_moss".to_string()),
+                bite_speed_bonus: 0.12,
+                luck_bonus: 0.10,
+                ..Default::default()
+            }),
+            "bait_firefly" => Some(Self {
+                bait_id: bait_id.to_string(),
+                bait_name: "Firefly Lure".to_string(),
+                base_id: Some("base_insect".to_string()),
+                additive_id: Some("add_glow".to_string()),
+                luck_bonus: 0.25,
+                ..Default::default()
+            }),
+            "bait_star" => Some(Self {
+                bait_id: bait_id.to_string(),
+                bait_name: "Starlight Bait".to_string(),
+                base_id: Some("base_starlight".to_string()),
+                scent_id: Some("scent_celestial".to_string()),
+                luck_bonus: 0.65,
+                weight_bonus: 0.15,
+                ..Default::default()
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn to_network_summary(&self) -> BaitNetworkSummary {
+        BaitNetworkSummary {
+            bait_id: self.bait_id.clone(),
+            bait_name: self.bait_name.clone(),
+            base_id: self.base_id.clone(),
+            scent_id: self.scent_id.clone(),
+            additive_id: self.additive_id.clone(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FishingPhase {

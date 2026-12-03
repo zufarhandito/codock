@@ -1,8 +1,8 @@
 # Codock — Complete Project Context & AI Agent Handoff Document
 
-> **Last Updated:** 2026-12-01  
+> **Last Updated:** 2026-12-03  
 > **Repository:** `D:\projects\codock` (`https://github.com/zufarhandito/codock.git`, branch `main`)  
-> **Current Status:** Production-ready Windows desktop companion — Features **01–26** complete, including **Feature 24 (`v0.2.0` Lo-Fi Music Engine + Quick Popovers)**, **Feature 25 (Windows Startup Toggle, Custom Timer + Focus Goal & Tray Audio Submenu)**, and **Feature 26 (Biome 5 — Frostpine Valley / *Lembah Pinus Salju* with 4-Layer Misty Pines, Organic Floating Silhouette, Bank-Seated Angler, Pettable Capybara & Shima-Enaga, 8 Winter Species, Chapter 5 + Bundle #5 `decor_yuzu_tub`, 4-Edge Winter Smart Notch, World Map Northeast Unlock & Winter Celesta Biome Radio)** — **55/55 tests pass, 0 warnings, 167/167 assets verified**.
+> **Current Status:** Production-ready Windows desktop companion — Features **01–27** complete, including **Feature 26 (`v0.3.0` Biome 5 — Frostpine Valley)** and **Feature 27 (Phase M1 Cozy Room Multiplayer: Host + 3 Visible Guests across all 5 Biomes, Free Biome Visiting, 3-Tier Ephemeral RAM-Only Chat, `WORLD -> PARTY` UI, Future-Proof `BaitEffectProfile`/`BaitNetworkSummary` Hooks, Standalone Rust `codock-server` in `server/`, Systemd VPS Deploy & GitHub Actions Linux Build)** — **56/56 client tests + 2/2 server tests pass, 0 warnings, 167/167 assets verified**.
 
 ---
 
@@ -23,7 +23,7 @@
 | Release Binary Size | **~3.3 MB** (single exe + `assets/` & `data/`) | Keep ultra-lean |
 | Live Private Memory | **~3.6 MB** | `< 40 MB` |
 | Live Working Set RAM | **~15 MB** | `< 40 MB` |
-| Unit Tests | **55 passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
+| Unit Tests | **56 client + 2 server passed, 0 failed** (`< 1s`) | 100% pass, 0 warnings |
 | Pixel Art Assets | **167 / 167 PASSED** automated strict QA | 100% palette & hard-alpha compliance |
 
 ---

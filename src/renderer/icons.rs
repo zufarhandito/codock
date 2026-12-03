@@ -47,6 +47,7 @@ pub enum MiniIcon {
     PinTiny,
     ExpandTiny,
     CloseTiny,
+    Party,
 }
 
 impl MiniIcon {
@@ -65,7 +66,8 @@ impl MiniIcon {
             | MiniIcon::Thunder
             | MiniIcon::PinTiny
             | MiniIcon::ExpandTiny
-            | MiniIcon::CloseTiny => (7, 7),
+            | MiniIcon::CloseTiny
+            | MiniIcon::Party => (7, 7),
             MiniIcon::RodCard | MiniIcon::BoatCard | MiniIcon::BasketCard => (14, 14),
             _ => (9, 9),
         }
@@ -536,6 +538,15 @@ pub fn draw_mini_icon(fb: &mut Framebuffer, icon: MiniIcon, x: i32, y: i32, fg: 
             "...#...",
             "..#.#..",
             ".#...#.",
+            ".......",
+        ],
+        MiniIcon::Party => &[
+            ".##.##.",
+            ".##.##.",
+            ".......",
+            "#######",
+            "#######",
+            ".##.##.",
             ".......",
         ],
     };

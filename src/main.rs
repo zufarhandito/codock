@@ -3,6 +3,7 @@
 mod assets;
 mod audio;
 mod core;
+mod net;
 mod platform;
 mod renderer;
 mod storage;
@@ -55,8 +56,9 @@ fn main() {
         mock_google,
     );
     let update_handle = updater::UpdateHandle::spawn(updates_dir, mock_update);
+    let net_handle = net::NetHandle::spawn();
 
-    if let Err(err) = platform::run_app(state, assets, save_path, sync_handle, update_handle) {
+    if let Err(err) = platform::run_app(state, assets, save_path, sync_handle, update_handle, net_handle) {
         eprintln!("Codock error: {err}");
     }
 }
@@ -1398,6 +1400,207 @@ fn dump_rust_ui_previews(root: &Path, assets: &AssetBank, state: &mut GameState)
     f24.adjust_custom_focus_minutes(10); // 45m focus
     ui::render_app(&mut world_fb, assets, &f24, &mut mv_hits);
     save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_focus_custom_2x.png"));
+
+    // 7. Feature 27 Preview: Cozy Room Multiplayer (Host + 3 Guests in Frostpine & Riverbank + WORLD -> PARTY)
+    let mut mp_state = GameState::new(state.cfg.clone(), core::state::SaveData::default(), true, Locale::Id);
+    mp_state.mp.status = net::room::ConnectionStatus::Connected;
+    mp_state.mp.nick_input = "Zufar".to_string();
+    mp_state.mp.server_url_input = "wss://mp.codock.app/ws".to_string();
+    mp_state.mp.public_rooms = vec![
+        net::protocol::PublicRoomSummary {
+            room_code: "FROS77".to_string(),
+            host_name: "Zufar".to_string(),
+            biome_id: "frostpine_valley".to_string(),
+            member_count: 4,
+            max_members: 8,
+            locked: false,
+        },
+        net::protocol::PublicRoomSummary {
+            room_code: "COZY24".to_string(),
+            host_name: "Ayu".to_string(),
+            biome_id: "cozy_riverbank".to_string(),
+            member_count: 2,
+            max_members: 8,
+            locked: false,
+        },
+        net::protocol::PublicRoomSummary {
+            room_code: "MAPL88".to_string(),
+            host_name: "Raka".to_string(),
+            biome_id: "maple_vale".to_string(),
+            member_count: 3,
+            max_members: 8,
+            locked: false,
+        },
+    ];
+    mp_state.ui_mode = UiMode::Expanded;
+    mp_state.active_tab = ActiveTab::World;
+    mp_state.world_sub_view = core::state::WorldSubView::Party;
+    ui::render_app(&mut world_fb, assets, &mp_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_party_lobby_2x.png"));
+
+    // Populate a cozy 4-player room (Host + 3 Guests with distinct Paper-Doll outfits, emotes, speech bubbles & catch!)
+    let local_id = mp_state.mp.local_player_id.clone();
+    let g1_app = net::protocol::GuestAppearanceDto {
+        skin: "skin_warm".to_string(),
+        hair: "hair_amber".to_string(),
+        hat: "hat_beanie".to_string(),
+        shirt: "shirt_sage".to_string(),
+        outer: "outer_none".to_string(),
+        scarf: "scarf_amber".to_string(),
+        pants: "pants_khaki".to_string(),
+        boots: "boots_rain".to_string(),
+        rod_level: 4,
+        boat_level: 2,
+        bobber: "bobber_classic".to_string(),
+    };
+    let g2_app = net::protocol::GuestAppearanceDto {
+        skin: "skin_tan".to_string(),
+        hair: "hair_night".to_string(),
+        hat: "hat_rainhood".to_string(),
+        shirt: "shirt_cream".to_string(),
+        outer: "outer_vest".to_string(),
+        scarf: "scarf_moss".to_string(),
+        pants: "pants_cargo".to_string(),
+        boots: "boots_sneaker".to_string(),
+        rod_level: 5,
+        boat_level: 3,
+        bobber: "bobber_lantern".to_string(),
+    };
+    let g3_app = net::protocol::GuestAppearanceDto {
+        skin: "skin_cream".to_string(),
+        hair: "hair_auburn".to_string(),
+        hat: "hat_cap".to_string(),
+        shirt: "shirt_coral".to_string(),
+        outer: "outer_overalls".to_string(),
+        scarf: "scarf_pearl".to_string(),
+        pants: "pants_slate".to_string(),
+        boots: "boots_moss".to_string(),
+        rod_level: 3,
+        boat_level: 1,
+        bobber: "bobber_classic".to_string(),
+    };
+    mp_state.mp.apply_server_msg(
+        net::protocol::ServerMsg::RoomSnapshot {
+            room_code: "FROS77".to_string(),
+            host_id: local_id.clone(),
+            biome_id: "frostpine_valley".to_string(),
+            is_public: true,
+            locked: false,
+            members: vec![
+                net::protocol::RoomMemberDto {
+                    player_id: local_id.clone(),
+                    nickname: "Zufar".to_string(),
+                    tier: "free".to_string(),
+                    appearance: mp_state.local_guest_appearance(),
+                    fishing_phase: "Waiting".to_string(),
+                    is_focusing: true,
+                    public_goal: Some("Coding Codock".to_string()),
+                },
+                net::protocol::RoomMemberDto {
+                    player_id: "g1".to_string(),
+                    nickname: "Ayu".to_string(),
+                    tier: "free".to_string(),
+                    appearance: g1_app,
+                    fishing_phase: "Waiting".to_string(),
+                    is_focusing: true,
+                    public_goal: None,
+                },
+                net::protocol::RoomMemberDto {
+                    player_id: "g2".to_string(),
+                    nickname: "Budi".to_string(),
+                    tier: "free".to_string(),
+                    appearance: g2_app,
+                    fishing_phase: "Reeling".to_string(),
+                    is_focusing: true,
+                    public_goal: None,
+                },
+                net::protocol::RoomMemberDto {
+                    player_id: "g3".to_string(),
+                    nickname: "Raka".to_string(),
+                    tier: "free".to_string(),
+                    appearance: g3_app,
+                    fishing_phase: "BreakCoffee".to_string(),
+                    is_focusing: false,
+                    public_goal: None,
+                },
+            ],
+            visible_guest_ids: vec!["g1".into(), "g2".into(), "g3".into()],
+            recent_chat: vec![
+                net::protocol::EphemeralChatDto {
+                    player_id: local_id.clone(),
+                    nickname: "Zufar".to_string(),
+                    text: "Halo semua, ayo fokus!".to_string(),
+                    phrase_id: None,
+                    ts_unix: 100,
+                },
+                net::protocol::EphemeralChatDto {
+                    player_id: "g1".to_string(),
+                    nickname: "Ayu".to_string(),
+                    text: "Adem banget saljunya!".to_string(),
+                    phrase_id: None,
+                    ts_unix: 101,
+                },
+            ],
+        },
+        Locale::Id,
+        false,
+    );
+    mp_state.mp.apply_server_msg(
+        net::protocol::ServerMsg::MemberChat {
+            entry: net::protocol::EphemeralChatDto {
+                player_id: "g1".to_string(),
+                nickname: "Ayu".to_string(),
+                text: "Adem banget!".to_string(),
+                phrase_id: None,
+                ts_unix: 102,
+            },
+        },
+        Locale::Id,
+        false,
+    );
+    mp_state.mp.apply_server_msg(
+        net::protocol::ServerMsg::MemberEmote {
+            player_id: "g3".to_string(),
+            emote_id: "coffee".to_string(),
+        },
+        Locale::Id,
+        false,
+    );
+    mp_state.mp.apply_server_msg(
+        net::protocol::ServerMsg::MemberCatch {
+            player_id: "g2".to_string(),
+            nickname: "Budi".to_string(),
+            fish_id: "fish_aurora_trout".to_string(),
+            weight_g: 890,
+            grade: 3,
+            bait: None,
+        },
+        Locale::Id,
+        false,
+    );
+    mp_state.mp.local_emote = Some(("wave".to_string(), 3.0));
+
+    // Render WORLD -> PARTY Active Room UI
+    ui::render_app(&mut world_fb, assets, &mp_state, &mut mv_hits);
+    save_fb_png_2x(&world_fb, &preview_dir.join("rust_tab_world_party_room_2x.png"));
+
+    // Render 4 Players live in Frostpine Valley (180x135)
+    mp_state.ui_mode = UiMode::Minimized;
+    mp_state.save.settings.dock_edge = core::dock::DockEdge::Floating;
+    mp_state.save.settings.notch_auto_hide = false;
+    mp_state.save.settings.time_mode = "day".to_string();
+    mp_state.save.settings.weather_mode = "sunny".to_string();
+    mp_state.fishing.phase = core::fishing::FishingPhase::Waiting;
+    mp_state.anim_time = 2.4;
+    let mut mp_frost_fb = Framebuffer::new(180, 135);
+    ui::render_app(&mut mp_frost_fb, assets, &mp_state, &mut mv_hits);
+    save_fb_png_2x(&mp_frost_fb, &preview_dir.join("rust_mp_frostpine_4players_2x.png"));
+
+    // Render 4 Players live in Cozy Riverbank (180x90)
+    mp_state.mp.room_biome = Some(core::biome::BiomeId::CozyRiverbank);
+    let mut mp_river_fb = Framebuffer::new(180, 90);
+    ui::render_app(&mut mp_river_fb, assets, &mp_state, &mut mv_hits);
+    save_fb_png_2x(&mp_river_fb, &preview_dir.join("rust_mp_riverbank_4players_2x.png"));
 }
 
 #[cfg(test)]
@@ -5266,5 +5469,212 @@ mod tests {
         synth.render_i16(&mut pcm);
         let peak = pcm.iter().map(|&s| s.unsigned_abs()).max().unwrap_or(0);
         assert!(peak > 120 && peak < i16::MAX as u16, "Frostpine audio peak out of bounds: {peak}");
+    }
+
+    #[test]
+    fn test_feature27_multiplayer_cozy_room_guests_ephemeral_chat_and_hard_alpha() {
+        use crate::core::biome::BiomeId;
+        use crate::core::dock::DockEdge;
+        use crate::core::fishing::{BaitEffectProfile, FishingPhase};
+        use crate::core::state::{ActiveTab, SaveData, UiMode, WorldSubView};
+        use crate::core::timer::{TimerMode, TimerPhase};
+        use crate::net::protocol::{
+            EphemeralChatDto, GuestAppearanceDto, RoomMemberDto, ServerMsg,
+        };
+        use crate::net::room::ConnectionStatus;
+        use crate::renderer::ui::{self, apply_ui_action, UiAction};
+
+        let root = resolve_resource_root();
+        let cfg = GameConfig::load(&root);
+        let bank = AssetBank::load_from_root(&root);
+        // Fresh guest save: ONLY cozy_riverbank is unlocked!
+        let mut state = GameState::new(cfg, SaveData::default(), true, Locale::Id);
+        assert!(!state.is_biome_unlocked(BiomeId::FrostpineValley));
+        assert_eq!(state.active_biome(), BiomeId::CozyRiverbank);
+
+        // 1. Future-proof BaitEffectProfile -> BaitNetworkSummary mapping
+        let star_prof = BaitEffectProfile::from_equipped_id("bait_star").unwrap();
+        let summary = star_prof.to_network_summary();
+        assert_eq!(summary.bait_id, "bait_star");
+        assert_eq!(summary.scent_id.as_deref(), Some("scent_celestial"));
+
+        // 2. Guest joins Host's Frostpine Valley room -> Free Biome Visiting without unlocking solo!
+        state.mp.status = ConnectionStatus::Connected;
+        let my_id = state.mp.local_player_id.clone();
+        state.mp.apply_server_msg(
+            ServerMsg::RoomSnapshot {
+                room_code: "COZY99".to_string(),
+                host_id: "host_1".to_string(),
+                biome_id: "frostpine_valley".to_string(),
+                is_public: true,
+                locked: false,
+                members: vec![
+                    RoomMemberDto {
+                        player_id: "host_1".to_string(),
+                        nickname: "Zufar".to_string(),
+                        tier: "free".to_string(),
+                        appearance: GuestAppearanceDto::default(),
+                        fishing_phase: "Waiting".to_string(),
+                        is_focusing: true,
+                        public_goal: None,
+                    },
+                    RoomMemberDto {
+                        player_id: my_id.clone(),
+                        nickname: "GuestMe".to_string(),
+                        tier: "free".to_string(),
+                        appearance: state.local_guest_appearance(),
+                        fishing_phase: "Waiting".to_string(),
+                        is_focusing: true,
+                        public_goal: None,
+                    },
+                    RoomMemberDto {
+                        player_id: "g2".to_string(),
+                        nickname: "Ayu".to_string(),
+                        tier: "free".to_string(),
+                        appearance: GuestAppearanceDto {
+                            rod_level: 4,
+                            boat_level: 2,
+                            ..Default::default()
+                        },
+                        fishing_phase: "Reeling".to_string(),
+                        is_focusing: true,
+                        public_goal: None,
+                    },
+                    RoomMemberDto {
+                        player_id: "g3".to_string(),
+                        nickname: "Budi".to_string(),
+                        tier: "free".to_string(),
+                        appearance: GuestAppearanceDto {
+                            rod_level: 5,
+                            boat_level: 3,
+                            ..Default::default()
+                        },
+                        fishing_phase: "BreakCoffee".to_string(),
+                        is_focusing: false,
+                        public_goal: None,
+                    },
+                ],
+                visible_guest_ids: vec!["g2".into(), "g3".into(), my_id.clone()],
+                recent_chat: vec![],
+            },
+            Locale::Id,
+            false,
+        );
+        assert!(state.mp.in_room());
+        assert_eq!(state.active_biome(), BiomeId::FrostpineValley);
+        assert!(
+            !state.is_biome_unlocked(BiomeId::FrostpineValley),
+            "Free Biome Visiting must NOT permanently unlock locked solo biomes!"
+        );
+        assert_eq!(state.mp.visible_other_anglers().len(), 3);
+
+        // 3. 3-Tier Ephemeral Chat (Custom msg + Quick Phrase + Emote + Catch Popup)
+        state.mp.apply_server_msg(
+            ServerMsg::MemberChat {
+                entry: EphemeralChatDto {
+                    player_id: "host_1".to_string(),
+                    nickname: "Zufar".to_string(),
+                    text: "Halo mabar!".to_string(),
+                    phrase_id: None,
+                    ts_unix: 1000,
+                },
+            },
+            Locale::Id,
+            false,
+        );
+        state.mp.apply_server_msg(
+            ServerMsg::MemberChat {
+                entry: EphemeralChatDto {
+                    player_id: "g2".to_string(),
+                    nickname: "Ayu".to_string(),
+                    text: "Let's focus together!".to_string(),
+                    phrase_id: Some("focus_go".to_string()),
+                    ts_unix: 1001,
+                },
+            },
+            Locale::Id,
+            false,
+        );
+        state.mp.apply_server_msg(
+            ServerMsg::MemberEmote {
+                player_id: "g3".to_string(),
+                emote_id: "coffee".to_string(),
+            },
+            Locale::Id,
+            false,
+        );
+        state.mp.apply_server_msg(
+            ServerMsg::MemberCatch {
+                player_id: "g2".to_string(),
+                nickname: "Ayu".to_string(),
+                fish_id: "fish_aurora_trout".to_string(),
+                weight_g: 850,
+                grade: 3,
+                bait: Some(summary),
+            },
+            Locale::Id,
+            false,
+        );
+        assert_eq!(state.mp.ephemeral_chat.len(), 2);
+        assert_eq!(state.mp.ephemeral_chat[1].text, "Ayo fokus!");
+
+        // 4. Render 4 Players (Host + 3 Guests) across ALL 5 Biomes -> strict hard binary alpha!
+        state.ui_mode = UiMode::Minimized;
+        state.save.settings.dock_edge = DockEdge::Floating;
+        state.save.settings.notch_auto_hide = false;
+        state.fishing.phase = FishingPhase::Waiting;
+        let mut hits = Vec::new();
+        for biome in [
+            BiomeId::CozyRiverbank,
+            BiomeId::BambooMistGorge,
+            BiomeId::CoralCove,
+            BiomeId::MapleVale,
+            BiomeId::FrostpineValley,
+        ] {
+            state.mp.room_biome = Some(biome);
+            let (pw, ph) = biome.peek_dimensions();
+            let mut fb = Framebuffer::new(pw, ph);
+            ui::render_app(&mut fb, &bank, &state, &mut hits);
+            for chunk in fb.pixels.chunks_exact(4) {
+                assert!(chunk[3] == 0 || chunk[3] == 255, "Non-binary alpha on {biome:?}");
+            }
+        }
+
+        // 5. Render WORLD -> PARTY In-Room & Lobby UI with strict binary alpha
+        state.ui_mode = UiMode::Expanded;
+        state.active_tab = ActiveTab::World;
+        state.world_sub_view = WorldSubView::Party;
+        let mut exp_fb = Framebuffer::new(ui::EXP_W, ui::EXP_H);
+        ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+        for chunk in exp_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
+
+        // 6. Privacy Guards: Deep Work hide-guests & Meeting Stealth
+        state.save.settings.mp_hide_guests_deep_work = true;
+        state.timer.mode = TimerMode::DeepWork;
+        state.timer.phase = TimerPhase::Focus;
+        state.timer.running = true;
+        assert!(state.should_hide_mp_guests());
+        state.save.settings.mp_hide_guests_deep_work = false;
+        assert!(!state.should_hide_mp_guests());
+        state.meeting_stealth_active = true;
+        assert!(state.should_hide_mp_guests());
+        state.meeting_stealth_active = false;
+
+        // 7. Leaving room completely WIPES ephemeral chat & restores guest's home biome!
+        apply_ui_action(&mut state, UiAction::MpLeaveRoom);
+        assert!(!state.mp.in_room());
+        assert!(
+            state.mp.ephemeral_chat.is_empty(),
+            "Ephemeral chat MUST be wiped to 0 on room leave!"
+        );
+        assert_eq!(state.active_biome(), BiomeId::CozyRiverbank);
+
+        // Lobby UI also renders strictly hard binary alpha
+        ui::render_app(&mut exp_fb, &bank, &state, &mut hits);
+        for chunk in exp_fb.pixels.chunks_exact(4) {
+            assert!(chunk[3] == 0 || chunk[3] == 255);
+        }
     }
 }

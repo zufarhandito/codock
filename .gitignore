@@ -1,5 +1,7 @@
 /target/
 /dist/
+/server/target/
+/server/data/
 scripts/__pycache__/
 *.tmp
 config/google_oauth.json

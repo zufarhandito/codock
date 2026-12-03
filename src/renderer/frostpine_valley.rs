@@ -1118,6 +1118,28 @@ pub fn render_frostpine_valley_diorama(
         }
     }
 
+    // Feature 27: Cozy Room Multiplayer — Render up to 3 Guests + local speech/emote bubbles!
+    crate::renderer::multiplayer::render_room_guests(
+        fb,
+        assets,
+        state,
+        crate::core::biome::BiomeId::FrostpineValley,
+        ox,
+        base_y,
+        min_y,
+        max_y,
+        tod,
+    );
+    crate::renderer::multiplayer::render_local_chat_and_emote(
+        fb,
+        state,
+        char_x,
+        char_y,
+        ox,
+        min_y,
+        max_y,
+    );
+
     // -------------------------------------------------------------------------
     // Layer 6D — Pettable Winter Wildlife: Capybara Yuzu, Shima-Enaga & Winter Ducks!
     // -------------------------------------------------------------------------

@@ -7,6 +7,8 @@ use crate::core::dock::{
     detect_drop_edge_multi, resolve_monitor_by_origin, DockEdge, SnapSlide, WorkArea,
 };
 use crate::core::state::{GameState, QuickPopoverKind, UiMode};
+use crate::net::room::OutgoingNetAction;
+use crate::net::{NetCmd, NetHandle};
 use crate::platform::tray::{
     TrayHandle, IDM_MUSIC_8BIT, IDM_MUSIC_BIOME, IDM_MUSIC_LOFI, IDM_MUSIC_OFF, IDM_MUSIC_PIANO,
     IDM_PRESET_CAMP, IDM_PRESET_LOFI, IDM_PRESET_WORK, IDM_PRESET_ZEN, IDM_QUICK_AGENDA,
@@ -35,7 +37,11 @@ use windows_sys::Win32::Graphics::Gdi::{
     BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC, HMONITOR,
     MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, RegisterHotKey, ReleaseCapture, SetCapture, TrackMouseEvent, UnregisterHotKey,
     MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_DOWN, VK_ESCAPE,
@@ -64,6 +70,31 @@ const HOTKEY_FOCUS: i32 = 104;
 
 fn wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub fn copy_text_to_clipboard(text: &str) -> bool {
+    const CF_UNICODETEXT: u32 = 13;
+    let wide = wide_null(text);
+    let bytes = wide.len() * std::mem::size_of::<u16>();
+    unsafe {
+        if OpenClipboard(ptr::null_mut()) == 0 {
+            return false;
+        }
+        EmptyClipboard();
+        let hmem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if hmem.is_null() {
+            CloseClipboard();
+            return false;
+        }
+        let locked = GlobalLock(hmem) as *mut u16;
+        if !locked.is_null() {
+            ptr::copy_nonoverlapping(wide.as_ptr(), locked, wide.len());
+            GlobalUnlock(hmem);
+            SetClipboardData(CF_UNICODETEXT, hmem);
+        }
+        CloseClipboard();
+        true
+    }
 }
 
 fn primary_work_area_rect() -> RECT {
@@ -235,6 +266,7 @@ struct AppRuntime {
     save_path: PathBuf,
     sync: SyncHandle,
     updater: UpdateHandle,
+    net: NetHandle,
     audio: AudioHandle,
     fb: Framebuffer,
     dib: DibSurface,
@@ -258,6 +290,26 @@ impl AppRuntime {
         self.audio.update(self.state.audio_snapshot());
         for ev in self.state.take_pending_sfx() {
             self.audio.play_sfx(ev);
+        }
+    }
+
+    fn pump_net(&mut self) {
+        while let Some(ev) = self.net.try_recv() {
+            self.state.apply_net_event(ev);
+        }
+        let pending = std::mem::take(&mut self.state.mp.pending_actions);
+        for act in pending {
+            match act {
+                OutgoingNetAction::Connect { url, hello } => {
+                    self.net.send(NetCmd::Connect { url, hello });
+                }
+                OutgoingNetAction::Disconnect => {
+                    self.net.send(NetCmd::Disconnect);
+                }
+                OutgoingNetAction::Send(msg) => {
+                    self.net.send(NetCmd::Send(msg));
+                }
+            }
         }
     }
 
@@ -853,6 +905,7 @@ impl AppRuntime {
                 self.open_almanac(open_new_event);
             }
             self.pump_updater();
+            self.pump_net();
             self.sync_audio();
             self.sync_adaptive_timer();
             self.render_and_present();
@@ -860,9 +913,10 @@ impl AppRuntime {
             return;
         }
 
-        // Clicked outside task/goal input -> unfocus inputs & start window drag!
+        // Clicked outside task/goal/party input -> unfocus inputs & start window drag!
         self.state.task_input_focused = false;
         self.state.focus_goal_focused = false;
+        self.state.mp.focused_input = None;
         let mut pt = POINT { x: 0, y: 0 };
         unsafe {
             GetCursorPos(&mut pt);
@@ -1190,7 +1244,9 @@ unsafe extern "system" fn wnd_proc(
 
             let _ = app.drain_sync_events();
             app.pump_updater();
+            app.pump_net();
             app.state.tick(dt);
+            app.pump_net();
             app.sync_audio();
             app.render_and_present();
             if app.almanac.is_some() {
@@ -1400,6 +1456,26 @@ unsafe extern "system" fn wnd_proc(
                             app.state.save.focus_goal.push(ch);
                             app.state.dirty_save = true;
                             app.render_and_present();
+                        } else if let Some(field) = app.state.mp.focused_input {
+                            match field {
+                                "nick" if app.state.mp.nick_input.len() < 16 => {
+                                    app.state.mp.nick_input.push(ch);
+                                    app.render_and_present();
+                                }
+                                "server" if app.state.mp.server_url_input.len() < 96 => {
+                                    app.state.mp.server_url_input.push(ch);
+                                    app.render_and_present();
+                                }
+                                "code" if app.state.mp.join_code_input.len() < 6 && ch.is_ascii_alphanumeric() => {
+                                    app.state.mp.join_code_input.push(ch.to_ascii_uppercase());
+                                    app.render_and_present();
+                                }
+                                "chat" if app.state.mp.chat_input.len() < crate::net::protocol::MAX_CHAT_CHARS => {
+                                    app.state.mp.chat_input.push(ch);
+                                    app.render_and_present();
+                                }
+                                _ => {}
+                            }
                         }
                     }
                 }
@@ -1453,6 +1529,53 @@ unsafe extern "system" fn wnd_proc(
                 } else if vk == VK_RETURN || vk == VK_ESCAPE {
                     app.state.focus_goal_focused = false;
                     app.flush_save(false);
+                    app.render_and_present();
+                }
+            } else if app.state.ui_mode != UiMode::Minimized && app.state.mp.focused_input.is_some() {
+                let field = app.state.mp.focused_input.unwrap();
+                if vk == VK_BACK {
+                    match field {
+                        "nick" => {
+                            app.state.mp.nick_input.pop();
+                        }
+                        "server" => {
+                            app.state.mp.server_url_input.pop();
+                        }
+                        "code" => {
+                            app.state.mp.join_code_input.pop();
+                        }
+                        "chat" => {
+                            app.state.mp.chat_input.pop();
+                        }
+                        _ => {}
+                    }
+                    app.render_and_present();
+                } else if vk == VK_RETURN {
+                    match field {
+                        "chat" => {
+                            let txt = app.state.mp.chat_input.clone();
+                            app.state.mp_send_chat(&txt);
+                            app.pump_net();
+                        }
+                        "code" => {
+                            let code = app.state.mp.join_code_input.clone();
+                            app.state.mp_join_room(&code);
+                            app.state.mp.focused_input = None;
+                            app.pump_net();
+                        }
+                        "nick" | "server" => {
+                            app.state.mp.focused_input = None;
+                            app.state.mp_connect();
+                            app.pump_net();
+                            app.flush_save(false);
+                        }
+                        _ => {
+                            app.state.mp.focused_input = None;
+                        }
+                    }
+                    app.render_and_present();
+                } else if vk == VK_ESCAPE {
+                    app.state.mp.focused_input = None;
                     app.render_and_present();
                 }
             } else if app.state.ui_mode != UiMode::Minimized
@@ -1574,6 +1697,7 @@ pub fn run_windows_app(
     save_path: PathBuf,
     sync: SyncHandle,
     updater: UpdateHandle,
+    net: NetHandle,
 ) -> Result<(), String> {
     unsafe {
         let hinstance = GetModuleHandleW(ptr::null());
@@ -1678,6 +1802,7 @@ pub fn run_windows_app(
             save_path,
             sync,
             updater,
+            net,
             audio,
             fb: Framebuffer::new(init_lw, init_lh),
             dib: DibSurface::new(),

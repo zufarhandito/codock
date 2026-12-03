@@ -828,6 +828,28 @@ pub fn render_maple_vale_diorama(
         }
     }
 
+    // Feature 27: Cozy Room Multiplayer — Render up to 3 Guests + local speech/emote bubbles!
+    crate::renderer::multiplayer::render_room_guests(
+        fb,
+        assets,
+        state,
+        crate::core::biome::BiomeId::MapleVale,
+        ox,
+        base_y,
+        min_y,
+        max_y,
+        tod,
+    );
+    crate::renderer::multiplayer::render_local_chat_and_emote(
+        fb,
+        state,
+        char_x,
+        char_y,
+        ox,
+        min_y,
+        max_y,
+    );
+
     // -------------------------------------------------------------------------
     // Layer 5 — Non-Boxy Foreground Frame + Crackling Campfire + Woodsmoke + Si Kodock + Dock Decor
     // -------------------------------------------------------------------------

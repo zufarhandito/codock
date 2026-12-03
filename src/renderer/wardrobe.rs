@@ -85,20 +85,43 @@ impl<const W: usize, const H: usize> MiniCanvas<W, H> {
         scale: i32,
         tod: Option<TimeOfDay>,
     ) {
+        self.blit_to_fb_ext(fb, dst_x, dst_y, scale, tod, false, i32::MIN, i32::MAX);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn blit_to_fb_ext(
+        &self,
+        fb: &mut Framebuffer,
+        dst_x: i32,
+        dst_y: i32,
+        scale: i32,
+        tod: Option<TimeOfDay>,
+        flip_x: bool,
+        min_y: i32,
+        max_y: i32,
+    ) {
         let s = scale.max(1);
         for y in 0..H as i32 {
             for x in 0..W as i32 {
-                let mut col = self.pixels[(y as usize) * W + (x as usize)];
+                let src_x = if flip_x { (W as i32) - 1 - x } else { x };
+                let mut col = self.pixels[(y as usize) * W + (src_x as usize)];
                 if col[3] == 0 {
                     continue;
                 }
                 if let Some(t) = tod {
                     col = apply_time_tint(col, t);
                 }
+                let py = dst_y + y * s;
                 if s == 1 {
-                    fb.put_pixel(dst_x + x, dst_y + y, col);
+                    if py >= min_y && py < max_y {
+                        fb.put_pixel(dst_x + x, py, col);
+                    }
                 } else {
-                    fb.fill_rect(dst_x + x * s, dst_y + y * s, s, s, col);
+                    for dy in 0..s {
+                        if py + dy >= min_y && py + dy < max_y {
+                            fb.fill_rect(dst_x + x * s, py + dy, s, 1, col);
+                        }
+                    }
                 }
             }
         }
@@ -380,6 +403,37 @@ pub fn render_angler_paperdoll(
     dst_y: i32,
     scale: i32,
     tod: Option<TimeOfDay>,
+) {
+    render_angler_paperdoll_ext(
+        fb,
+        assets,
+        appearance,
+        phase,
+        char_frame,
+        dst_x,
+        dst_y,
+        scale,
+        tod,
+        false,
+        i32::MIN,
+        i32::MAX,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn render_angler_paperdoll_ext(
+    fb: &mut Framebuffer,
+    assets: &AssetBank,
+    appearance: &AnglerAppearance,
+    phase: &FishingPhase,
+    char_frame: usize,
+    dst_x: i32,
+    dst_y: i32,
+    scale: i32,
+    tod: Option<TimeOfDay>,
+    flip_x: bool,
+    min_y: i32,
+    max_y: i32,
 ) {
     let f = char_frame % 4;
     let (head_dy, body_dx, body_dy, scarf_frame, expr, arms, show_steam) = match phase {
@@ -910,17 +964,27 @@ pub fn render_angler_paperdoll(
     }
 
     // Blit composite 32x32 paper-doll body onto target framebuffer
-    c.blit_to_fb(fb, dst_x, dst_y, scale, tod);
+    c.blit_to_fb_ext(fb, dst_x, dst_y, scale, tod, flip_x, min_y, max_y);
 
     // -------------------------------------------------------------------------
     // 10. Custom Hat Sprite Overlay (when wearing any non-default custom Hat)
     // -------------------------------------------------------------------------
     let hat_id = appearance.hat.as_str();
-    if !hat_id.is_empty() && hat_id != "hat_straw" && hat_id != "hat_none" && hat_id != "none" {
+    if !hat_id.is_empty()
+        && hat_id != "hat_straw"
+        && hat_id != "hat_none"
+        && hat_id != "none"
+        && crate::core::wardrobe::find_item(hat_id).is_some()
+    {
         let sheet = assets.get(hat_id);
-        let ox = dst_x + (8 + body_dx) * scale.max(1);
-        let oy = dst_y + (3 + head_dy + body_dy) * scale.max(1);
-        blit_sheet_scaled(fb, sheet, 0, ox, oy, scale.max(1), tod);
+        let s = scale.max(1);
+        let ox = if flip_x {
+            dst_x + (32 - (8 + body_dx) - sheet.frame_width as i32) * s
+        } else {
+            dst_x + (8 + body_dx) * s
+        };
+        let oy = dst_y + (3 + head_dy + body_dy) * s;
+        blit_sheet_scaled_ext(fb, sheet, 0, ox, oy, s, tod, flip_x, min_y, max_y);
     }
 }
 
@@ -933,10 +997,29 @@ fn blit_sheet_scaled(
     scale: i32,
     tod: Option<TimeOfDay>,
 ) {
+    blit_sheet_scaled_ext(fb, sheet, frame_idx, dst_x, dst_y, scale, tod, false, i32::MIN, i32::MAX);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_sheet_scaled_ext(
+    fb: &mut Framebuffer,
+    sheet: &crate::assets::sprite::SpriteSheet,
+    frame_idx: usize,
+    dst_x: i32,
+    dst_y: i32,
+    scale: i32,
+    tod: Option<TimeOfDay>,
+    flip_x: bool,
+    min_y: i32,
+    max_y: i32,
+) {
     let s = scale.max(1);
+    let fw = sheet.frame_width;
     for fy in 0..sheet.frame_height {
-        for fx in 0..sheet.frame_width {
-            let mut col = sheet.pixel_in_frame(frame_idx, fx, fy);
+        let py = dst_y + (fy as i32) * s;
+        for fx in 0..fw {
+            let src_x = if flip_x { fw - 1 - fx } else { fx };
+            let mut col = sheet.pixel_in_frame(frame_idx, src_x, fy);
             if col[3] == 0 {
                 continue;
             }
@@ -944,9 +1027,15 @@ fn blit_sheet_scaled(
                 col = apply_time_tint(col, t);
             }
             if s == 1 {
-                fb.put_pixel(dst_x + fx as i32, dst_y + fy as i32, col);
+                if py >= min_y && py < max_y {
+                    fb.put_pixel(dst_x + fx as i32, py, col);
+                }
             } else {
-                fb.fill_rect(dst_x + (fx as i32) * s, dst_y + (fy as i32) * s, s, s, col);
+                for dy in 0..s {
+                    if py + dy >= min_y && py + dy < max_y {
+                        fb.fill_rect(dst_x + (fx as i32) * s, py + dy, s, 1, col);
+                    }
+                }
             }
         }
     }

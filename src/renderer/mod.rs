@@ -5,6 +5,7 @@ pub mod font;
 pub mod frostpine_valley;
 pub mod icons;
 pub mod maple_vale;
+pub mod multiplayer;
 pub mod notch_ui;
 pub mod palette;
 pub mod scene;

@@ -923,6 +923,13 @@ fn render_top_organic_biome_notch(
     let dx = tx + tw + 4;
     fb.fill_rect(dx + 1, ty + 1, 4, 4, status_col);
     fb.stroke_rect(dx, ty, 6, 6, palette::INK_PLUM);
+
+    // Subtle online room member pill when hanging out in a Cozy Room
+    if state.mp.in_room() && !stealth {
+        let count = state.mp.members.len().max(1);
+        let badge = format!("P:{count}");
+        font::draw_text_outlined(fb, dx + 8, ty, &badge, palette::SAGE_LEAF, palette::INK_PLUM);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

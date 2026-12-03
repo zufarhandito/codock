@@ -13,6 +13,11 @@ use crate::core::i18n::Locale;
 use crate::core::journal::{self, JournalSaveData};
 use crate::core::timer::{FocusTimer, TimerEvent, TimerMode, TimerPhase};
 use crate::core::wardrobe::{self, AnglerAppearance, OutfitFilter, WardrobeSlot};
+use crate::net::protocol::{
+    sanitize_line, ClientMsg, GuestAppearanceDto, MAX_CHAT_CHARS, PROTOCOL_VERSION,
+};
+use crate::net::room::{ConnectionStatus, MultiplayerState, OutgoingNetAction};
+use crate::net::NetEvent;
 use crate::renderer::palette;
 use crate::sync::db::{CalendarEventRow, CalendarRow, GoogleTaskRow, TaskListRow};
 use crate::sync::{GoogleAccountView, SyncEvent, SyncFeatureFlags, SyncStatus};
@@ -147,6 +152,7 @@ pub enum WorldSubView {
     Journal,
     Bundles,
     Fishpedia,
+    Party,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -350,6 +356,14 @@ fn default_custom_break_minutes() -> u32 {
     5
 }
 
+fn default_mp_nickname() -> String {
+    "Angler".to_string()
+}
+
+fn default_mp_server_url() -> String {
+    "ws://127.0.0.1:8080/ws".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FocusSessionLog {
     pub date: String,
@@ -426,6 +440,19 @@ pub struct SettingsData {
     pub focus_keywords: Vec<String>,
     #[serde(default = "default_meeting_keywords")]
     pub meeting_keywords: Vec<String>,
+    /// Phase M1: Cozy Room Multiplayer preferences (100% opt-in, offline by default).
+    #[serde(default = "default_mp_nickname")]
+    pub mp_nickname: String,
+    #[serde(default = "default_mp_server_url")]
+    pub mp_server_url: String,
+    #[serde(default)]
+    pub mp_guest_id: String,
+    #[serde(default)]
+    pub mp_hide_guests_deep_work: bool,
+    #[serde(default)]
+    pub mp_mute_chat: bool,
+    #[serde(default)]
+    pub mp_mute_guest_sfx: bool,
 }
 
 impl SettingsData {
@@ -477,6 +504,12 @@ impl Default for SettingsData {
             avatar_use_mascot: false,
             focus_keywords: default_focus_keywords(),
             meeting_keywords: default_meeting_keywords(),
+            mp_nickname: default_mp_nickname(),
+            mp_server_url: default_mp_server_url(),
+            mp_guest_id: String::new(),
+            mp_hide_guests_deep_work: false,
+            mp_mute_chat: false,
+            mp_mute_guest_sfx: false,
         }
     }
 }
@@ -977,6 +1010,7 @@ pub struct GameState {
     pub update_dismissed_version: Option<String>,
     pub pending_update_cmd: Option<crate::updater::UpdateCommand>,
     pub pending_restart_staging: Option<std::path::PathBuf>,
+    pub mp: MultiplayerState,
     pub pending_sfx: Vec<SfxEvent>,
     pub rng: fastrand::Rng,
 }
@@ -1140,6 +1174,20 @@ impl GameState {
                 economy::generate_daily_orders_for_biomes(&today, &effective_unlocked, &cfg);
         }
         let mut rng = fastrand::Rng::new();
+        if save.settings.mp_guest_id.trim().is_empty() {
+            save.settings.mp_guest_id = format!("guest_{:08x}{:08x}", rng.u32(..), rng.u32(..));
+            migrated_journal = true;
+        }
+        if save.settings.mp_nickname.trim().is_empty() {
+            save.settings.mp_nickname = default_mp_nickname();
+        }
+        if save.settings.mp_server_url.trim().is_empty() {
+            save.settings.mp_server_url = default_mp_server_url();
+        }
+        let mut mp = MultiplayerState::default();
+        mp.local_player_id = save.settings.mp_guest_id.clone();
+        mp.nick_input = save.settings.mp_nickname.clone();
+        mp.server_url_input = save.settings.mp_server_url.clone();
         let wildlife = AmbientWildlife::new(fast_demo, &mut rng);
         let weather_timer = if fast_demo { 28.0 } else { 300.0 };
         let frenzy_cooldown = if fast_demo { 22.0 } else { 210.0 };
@@ -1234,6 +1282,7 @@ impl GameState {
             update_dismissed_version: None,
             pending_update_cmd: None,
             pending_restart_staging: None,
+            mp,
             pending_sfx: Vec::new(),
             rng,
         }
@@ -3016,7 +3065,18 @@ impl GameState {
         }
     }
 
+    /// Effective biome rendered, fished, and scored for audio.
+    /// When visiting a Cozy Room as a guest, returns the Host's room biome (Free Biome Visiting!)
+    /// without mutating `save.active_biome` or unlocking `save.unlocked_biomes` permanently.
     pub fn active_biome(&self) -> BiomeId {
+        if let Some(room_biome) = self.mp.room_biome {
+            return room_biome;
+        }
+        BiomeId::from_id(&self.save.active_biome)
+    }
+
+    #[allow(dead_code)]
+    pub fn home_biome(&self) -> BiomeId {
         BiomeId::from_id(&self.save.active_biome)
     }
 
@@ -3404,6 +3464,14 @@ impl GameState {
             return false;
         }
         self.save.active_biome = biome.id().to_string();
+        if self.mp.in_room() && self.mp.is_host() {
+            self.mp.room_biome = Some(biome);
+            self.mp
+                .pending_actions
+                .push(OutgoingNetAction::Send(ClientMsg::HostSwitchBiome {
+                    biome_id: biome.id().to_string(),
+                }));
+        }
         self.log_biome_filter = biome;
         self.log_page = 0;
         self.biome_transition_timer = 0.55;
@@ -3549,6 +3617,18 @@ impl GameState {
             is_rare,
         });
         let eq = self.save.equipped_bait.clone();
+        let caught_bait_summary = crate::core::fishing::BaitEffectProfile::from_equipped_id(&eq)
+            .map(|p| p.to_network_summary());
+        if self.mp.in_room() {
+            self.mp
+                .pending_actions
+                .push(OutgoingNetAction::Send(ClientMsg::ReportCatch {
+                    fish_id: outcome.item_id.clone(),
+                    weight_g: outcome.weight_g,
+                    grade: outcome.grade,
+                    bait: caught_bait_summary,
+                }));
+        }
         if matches!(
             eq.as_str(),
             "bait_worm" | "bait_moss" | "bait_firefly" | "bait_star"
@@ -4118,6 +4198,308 @@ impl GameState {
             self.hovered_action = None;
             self.hovered_action_rect = None;
             self.hovered_action_timer = 0.0;
+        }
+
+        // Tick Cozy Room Multiplayer timers & broadcast deduplicated pose deltas
+        self.mp.tick(dt);
+        self.sync_mp_pose_if_changed();
+    }
+
+    // -------------------------------------------------------------------------
+    // Feature 27: Cozy Room Multiplayer (Phase M1 — Modul A)
+    // -------------------------------------------------------------------------
+
+    pub fn local_guest_appearance(&self) -> GuestAppearanceDto {
+        GuestAppearanceDto::from_angler(
+            &self.angler_appearance(),
+            self.save.rod_level,
+            self.save.boat_level,
+            &self.save.equipped_bobber,
+        )
+    }
+
+    pub fn local_fishing_phase_str(&self) -> &'static str {
+        match &self.fishing.phase {
+            FishingPhase::BreakCoffee => "BreakCoffee",
+            FishingPhase::Casting => "Casting",
+            FishingPhase::Waiting => "Waiting",
+            FishingPhase::Reeling => "Reeling",
+            FishingPhase::Caught { .. } => "Caught",
+        }
+    }
+
+    pub fn should_hide_mp_guests(&self) -> bool {
+        if self.meeting_stealth_active {
+            return true;
+        }
+        if self.save.settings.mp_hide_guests_deep_work
+            && self.timer.mode == TimerMode::DeepWork
+            && self.timer.phase == TimerPhase::Focus
+            && self.timer.running
+        {
+            return true;
+        }
+        false
+    }
+
+    pub fn mp_connect(&mut self) {
+        let nick = sanitize_line(&self.mp.nick_input, 16);
+        let nick = if nick.is_empty() {
+            "Angler".to_string()
+        } else {
+            nick
+        };
+        let url = sanitize_line(&self.mp.server_url_input, 128);
+        if !url.starts_with("ws://") && !url.starts_with("wss://") {
+            self.mp.last_status_note = Some(match self.locale {
+                Locale::En => "URL must start with ws:// or wss://".to_string(),
+                Locale::Id => "URL harus diawali ws:// atau wss://".to_string(),
+            });
+            return;
+        }
+        self.save.settings.mp_nickname = nick.clone();
+        self.save.settings.mp_server_url = url.clone();
+        self.mp.nick_input = nick.clone();
+        self.mp.server_url_input = url.clone();
+        self.dirty_save = true;
+
+        let (player_id, auth_provider) = if let Some(acc) = &self.sync_ui.account {
+            if !acc.email.is_empty() {
+                (format!("g_{}", acc.email), "google".to_string())
+            } else {
+                (self.save.settings.mp_guest_id.clone(), "guest".to_string())
+            }
+        } else {
+            (self.save.settings.mp_guest_id.clone(), "guest".to_string())
+        };
+        self.mp.local_player_id = player_id.clone();
+        self.mp.status = ConnectionStatus::Connecting;
+        self.mp.last_status_note = Some(match self.locale {
+            Locale::En => "Connecting...".to_string(),
+            Locale::Id => "Menghubungkan...".to_string(),
+        });
+        let hello = ClientMsg::Hello {
+            protocol: PROTOCOL_VERSION,
+            player_id,
+            nickname: nick,
+            auth_provider,
+            appearance: self.local_guest_appearance(),
+            client_version: crate::updater::CURRENT_VERSION.to_string(),
+        };
+        self.mp
+            .pending_actions
+            .push(OutgoingNetAction::Connect { url, hello });
+    }
+
+    pub fn mp_disconnect(&mut self) {
+        self.mp.clear_room();
+        self.mp.status = ConnectionStatus::Offline;
+        self.mp.session_id = None;
+        self.mp.public_rooms.clear();
+        self.mp.last_status_note = Some(match self.locale {
+            Locale::En => "Offline (ephemeral room cleared)".to_string(),
+            Locale::Id => "Offline (chat sementara dihapus)".to_string(),
+        });
+        self.mp.pending_actions.push(OutgoingNetAction::Disconnect);
+    }
+
+    pub fn mp_create_room(&mut self, is_public: bool) {
+        if self.mp.status != ConnectionStatus::Connected {
+            self.mp_connect();
+            return;
+        }
+        let biome_id = self.home_biome().id().to_string();
+        self.mp
+            .pending_actions
+            .push(OutgoingNetAction::Send(ClientMsg::CreateRoom {
+                biome_id,
+                is_public,
+                max_members: 8,
+            }));
+    }
+
+    pub fn mp_join_room(&mut self, raw_code: &str) {
+        let code: String = raw_code
+            .trim()
+            .to_uppercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .take(6)
+            .collect();
+        if code.len() < 4 {
+            self.mp.last_status_note = Some(match self.locale {
+                Locale::En => "Enter a 6-char room code!".to_string(),
+                Locale::Id => "Masukkan 6 karakter kode room!".to_string(),
+            });
+            return;
+        }
+        if self.mp.status != ConnectionStatus::Connected {
+            self.mp.last_status_note = Some(match self.locale {
+                Locale::En => "Connect to server first!".to_string(),
+                Locale::Id => "Hubungkan ke server dulu!".to_string(),
+            });
+            return;
+        }
+        self.mp
+            .pending_actions
+            .push(OutgoingNetAction::Send(ClientMsg::JoinRoom {
+                room_code: code,
+            }));
+    }
+
+    pub fn mp_leave_room(&mut self) {
+        if self.mp.in_room() {
+            self.mp
+                .pending_actions
+                .push(OutgoingNetAction::Send(ClientMsg::LeaveRoom));
+            self.mp.clear_room();
+            self.mp.last_status_note = Some(match self.locale {
+                Locale::En => "Left room (ephemeral chat cleared)".to_string(),
+                Locale::Id => "Keluar room (chat sementara dihapus)".to_string(),
+            });
+        }
+    }
+
+    pub fn mp_refresh_public_rooms(&mut self) {
+        if self.mp.status == ConnectionStatus::Connected {
+            self.mp
+                .pending_actions
+                .push(OutgoingNetAction::Send(ClientMsg::ListPublicRooms));
+        }
+    }
+
+    pub fn mp_send_emote(&mut self, emote_id: &str) {
+        if !self.mp.in_room() {
+            return;
+        }
+        self.mp
+            .pending_actions
+            .push(OutgoingNetAction::Send(ClientMsg::SendEmote {
+                emote_id: emote_id.to_string(),
+            }));
+    }
+
+    pub fn mp_send_quick_phrase(&mut self, phrase_id: &str) {
+        if !self.mp.in_room() {
+            return;
+        }
+        self.mp
+            .pending_actions
+            .push(OutgoingNetAction::Send(ClientMsg::SendQuickPhrase {
+                phrase_id: phrase_id.to_string(),
+            }));
+    }
+
+    pub fn mp_send_chat(&mut self, raw: &str) {
+        if !self.mp.in_room() {
+            return;
+        }
+        let text = sanitize_line(raw, MAX_CHAT_CHARS);
+        if text.is_empty() {
+            return;
+        }
+        self.mp
+            .pending_actions
+            .push(OutgoingNetAction::Send(ClientMsg::SendChat { text }));
+        self.mp.chat_input.clear();
+    }
+
+    pub fn mp_host_toggle_lock(&mut self) {
+        if self.mp.in_room() && self.mp.is_host() {
+            self.mp
+                .pending_actions
+                .push(OutgoingNetAction::Send(ClientMsg::HostToggleLock));
+        }
+    }
+
+    pub fn mp_host_kick(&mut self, target_player_id: &str) {
+        if self.mp.in_room() && self.mp.is_host() && target_player_id != self.mp.local_player_id {
+            self.mp
+                .pending_actions
+                .push(OutgoingNetAction::Send(ClientMsg::HostKick {
+                    target_player_id: target_player_id.to_string(),
+                }));
+        }
+    }
+
+    pub fn apply_net_event(&mut self, ev: NetEvent) {
+        match ev {
+            NetEvent::Connecting => {
+                self.mp.status = ConnectionStatus::Connecting;
+            }
+            NetEvent::Connected => {
+                self.mp.status = ConnectionStatus::Connected;
+            }
+            NetEvent::Reconnecting { attempt, reason } => {
+                self.mp.status = ConnectionStatus::Reconnecting;
+                self.mp.clear_room();
+                self.mp.last_status_note = Some(format!("Reconnecting (#{attempt}): {reason}"));
+            }
+            NetEvent::Disconnected { reason } => {
+                self.mp.status = ConnectionStatus::Offline;
+                self.mp.clear_room();
+                self.mp.last_status_note = Some(reason);
+            }
+            NetEvent::Message(srv) => {
+                let sfx_hint =
+                    self.mp
+                        .apply_server_msg(srv, self.locale, self.save.settings.mp_mute_chat);
+                if !self.save.settings.mp_mute_guest_sfx && !self.meeting_stealth_active {
+                    match sfx_hint {
+                        Some("join") | Some("emote") | Some("chat") => {
+                            self.push_sfx(SfxEvent::CoinClink);
+                        }
+                        Some("biome") => {
+                            self.biome_transition_timer = 0.55;
+                            self.push_sfx(SfxEvent::SailWhoosh);
+                        }
+                        Some("guest_catch") => {
+                            self.push_sfx(SfxEvent::Bite);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    fn sync_mp_pose_if_changed(&mut self) {
+        if !self.mp.in_room() || self.mp.status != ConnectionStatus::Connected {
+            return;
+        }
+        let phase = self.local_fishing_phase_str();
+        let is_focusing = self.timer.phase == TimerPhase::Focus && self.timer.running;
+        let goal = if self.save.focus_goal.trim().is_empty() {
+            None
+        } else {
+            Some(sanitize_line(&self.save.focus_goal, 32))
+        };
+        let app = self.local_guest_appearance();
+        let key = format!(
+            "{phase}|{is_focusing}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            goal,
+            app.skin,
+            app.hair,
+            app.hat,
+            app.shirt,
+            app.outer,
+            app.scarf,
+            app.pants,
+            app.boots,
+            app.rod_level,
+            app.boat_level,
+            app.bobber
+        );
+        if key != self.mp.last_sent_pose_key {
+            self.mp.last_sent_pose_key = key;
+            self.mp
+                .pending_actions
+                .push(OutgoingNetAction::Send(ClientMsg::UpdatePose {
+                    fishing_phase: phase.to_string(),
+                    is_focusing,
+                    public_goal: goal,
+                    appearance: Some(app),
+                }));
         }
     }
 

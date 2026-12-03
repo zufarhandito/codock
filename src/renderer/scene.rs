@@ -1040,6 +1040,28 @@ pub fn render_diorama(
         );
     }
 
+    // Feature 27: Cozy Room Multiplayer — Render up to 3 Guests + local speech/emote bubbles!
+    crate::renderer::multiplayer::render_room_guests(
+        fb,
+        assets,
+        state,
+        biome,
+        ox,
+        oy,
+        oy,
+        oy + 90,
+        tod,
+    );
+    crate::renderer::multiplayer::render_local_chat_and_emote(
+        fb,
+        state,
+        char_x,
+        char_y,
+        ox,
+        oy,
+        oy + 90,
+    );
+
     // -------------------------------------------------------------------------
     // Layer 7 — Foreground Organic Shoreline Framing (Per-Biome Composition!)
     // Riverbank: Left bush/rock + Cedar wooden pier + Pier lantern
